@@ -1,0 +1,2042 @@
+package com.expenseless.app.ui.screens
+
+import android.app.TimePickerDialog
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.expenseless.app.data.AccountEntity
+import com.expenseless.app.data.CardEntity
+import com.expenseless.app.data.CategoryEntity
+import com.expenseless.app.data.GeminiAdvisorService
+import com.expenseless.app.domain.DriveConnectionMode
+import com.expenseless.app.domain.DriveSyncState
+import com.expenseless.app.ui.theme.CurrencyFormatConfig
+import com.expenseless.app.ui.theme.LocalIsNothingTheme
+import com.expenseless.app.ui.theme.NothingRed
+import com.expenseless.app.ui.theme.WarmEmerald
+import com.expenseless.app.ui.theme.WarmViolet
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsSheet(
+    initialStartDay: Int,
+    initialBudget: Double,
+    cards: List<CardEntity>,
+    categories: List<CategoryEntity>,
+    isOngoingNotificationEnabled: Boolean,
+    isAutoDetectNotificationsEnabled: Boolean,
+    isAppLockEnabled: Boolean = false,
+    isNothingTheme: Boolean = false,
+    appThemeStyle: String = if (isNothingTheme) "NOTHING" else "WARM_LIGHT",
+    currencySymbol: String = "€",
+    onSelectCurrencySymbol: (String) -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
+    onToggleOngoingNotification: (Boolean) -> Unit,
+    onToggleAutoDetectNotifications: (Boolean) -> Unit,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    isDailySummaryEnabled: Boolean = true,
+    dailySummaryHour: Int = 21,
+    dailySummaryMinute: Int = 0,
+    isDailySummaryExcludeFixed: Boolean = true,
+    onToggleDailySummary: (Boolean) -> Unit = {},
+    onChangeDailySummaryTime: (Int, Int) -> Unit = { _, _ -> },
+    onToggleDailySummaryExcludeFixed: (Boolean) -> Unit = {},
+    onSendTestDailySummary: () -> Unit = {},
+    geminiApiKey: String = "",
+    geminiModelId: String = GeminiAdvisorService.DEFAULT_MODEL_ID,
+    geminiThinkingLevel: String = GeminiAdvisorService.DEFAULT_THINKING_LEVEL,
+    onSaveGeminiConfig: (String, String, String) -> Unit = { _, _, _ -> },
+    finnhubApiKey: String = "",
+    onSaveFinnhubApiKey: (String) -> Unit = {},
+    onToggleNothingTheme: (Boolean) -> Unit = {},
+    onSelectAppThemeStyle: (String) -> Unit = { style -> onToggleNothingTheme(style == "NOTHING") },
+    onDismiss: () -> Unit,
+    onSaveCycleSettings: (Int, Double) -> Unit,
+    accounts: List<AccountEntity> = emptyList(),
+    onAddCard: (String) -> Unit,
+    onAddCardConfigured: ((
+        name: String,
+        settlementMode: String,
+        cutoffDay: Int,
+        debitDay: Int,
+        linkedAccountId: String?,
+        createMatchingAccount: Boolean
+    ) -> Unit)? = null,
+    onUpdateCard: (CardEntity) -> Unit = {},
+    onDeleteCard: (CardEntity) -> Unit,
+    onAddCategory: (String) -> Unit,
+    onDeleteCategory: (CategoryEntity) -> Unit,
+    onExportFullBackup: () -> Unit = {},
+    onRestoreFullBackup: () -> Unit = {},
+    onRestoreSampleData: () -> Unit,
+    onClearAllData: () -> Unit,
+    driveSyncState: DriveSyncState = DriveSyncState(),
+    onLinkDriveNewFile: () -> Unit = {},
+    onLinkDriveExistingFile: () -> Unit = {},
+    onPickGoogleAccount: () -> Unit = {},
+    onStartGoogleDriveOAuth: (String) -> Unit = {},
+    onSyncDriveNow: () -> Unit = {},
+    onToggleDriveAutoSync: (Boolean) -> Unit = {},
+    onDisconnectDrive: () -> Unit = {},
+    onCopyGeminiGemPrompt: () -> Unit = {},
+    onGenerateSnapshotPreview: () -> String = { "" }
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isNothing = isNothingTheme || LocalIsNothingTheme.current || appThemeStyle == "NOTHING"
+    val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
+    val sheetCorner = if (isNothing) 20.dp else 28.dp
+    val cardCorner = if (isNothing) 10.dp else 18.dp
+    val buttonCorner = if (isNothing) 8.dp else 14.dp
+    val buttonFont = if (isNothing) FontFamily.Monospace else FontFamily.Default
+
+    var startDayText by remember { mutableStateOf(initialStartDay.toString()) }
+    var budgetText by remember { mutableStateOf(initialBudget.toInt().toString()) }
+    var newCardName by remember { mutableStateOf("") }
+    var editingCard by remember { mutableStateOf<CardEntity?>(null) }
+    var showAddCardDialog by remember { mutableStateOf(false) }
+    var newCategoryName by remember { mutableStateOf("") }
+    var showRestoreBackupConfirm by remember { mutableStateOf(false) }
+
+    var geminiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+    var geminiModelDraft by remember(geminiModelId) { mutableStateOf(geminiModelId) }
+    var geminiThinkingDraft by remember(geminiThinkingLevel) { mutableStateOf(geminiThinkingLevel) }
+    var showGeminiKey by remember { mutableStateOf(false) }
+    var finnhubKeyDraft by remember(finnhubApiKey) { mutableStateOf(finnhubApiKey) }
+    var showFinnhubKey by remember { mutableStateOf(false) }
+    var driveOAuthClientDraft by remember(driveSyncState.oauthClientId) {
+        mutableStateOf(driveSyncState.oauthClientId)
+    }
+    var showDriveOAuthPanel by remember { mutableStateOf(false) }
+    var previewSnapshotMarkdown by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isNothing) "SETTINGS // v2.8.0 (DB v7)" else "Settings • v2.8.0 (DB v7)",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close")
+                }
+            }
+
+            // Appearance & Theme Selector
+            Text(
+                text = if (isNothing) "00 / SELECT THEME" else "Appearance & Theme",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeOptionCard(
+                    emoji = "☀️",
+                    title = "Warm & Playful (Light)",
+                    subtitle = "Soft cream, coral accents & colorful icons",
+                    badgeText = "DEFAULT",
+                    badgeColor = WarmEmerald,
+                    swatchColors = listOf(Color(0xFFFF6B6B), Color(0xFFFFB347)),
+                    swatchBorderColor = null,
+                    isSelected = appThemeStyle == "WARM_LIGHT",
+                    isNothingTheme = isNothing,
+                    onClick = { onSelectAppThemeStyle("WARM_LIGHT") }
+                )
+                ThemeOptionCard(
+                    emoji = "🌙",
+                    title = "Warm & Playful (Cozy Dark)",
+                    subtitle = "Deep plum slate with warm sunset tones",
+                    badgeText = null,
+                    badgeColor = WarmEmerald,
+                    swatchColors = listOf(Color(0xFF2D2640), Color(0xFFE85D75)),
+                    swatchBorderColor = null,
+                    isSelected = appThemeStyle == "WARM_DARK",
+                    isNothingTheme = isNothing,
+                    onClick = { onSelectAppThemeStyle("WARM_DARK") }
+                )
+                ThemeOptionCard(
+                    emoji = "🤖",
+                    title = "Nothing OS (Terminal)",
+                    subtitle = "Pure black, monospace & high-contrast red",
+                    badgeText = "CLASSIC",
+                    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    swatchColors = listOf(Color(0xFF000000), Color(0xFF171717)),
+                    swatchBorderColor = Color(0xFF3F3F46),
+                    isSelected = appThemeStyle == "NOTHING",
+                    isNothingTheme = isNothing,
+                    onClick = { onSelectAppThemeStyle("NOTHING") }
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 1. Billing Cycle, Currency & Budget
+            Text(
+                text = if (isNothing) "01 / PAY CYCLE, CURRENCY & BUDGET" else "Pay Cycle, Currency & Budget",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CurrencyFormatConfig.supportedCurrencies.forEach { symbol ->
+                    val isSelected = currencySymbol == symbol
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectCurrencySymbol(symbol) },
+                        leadingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        label = {
+                            Text(
+                                text = symbol,
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primaryAccent,
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White
+                        )
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = startDayText,
+                    onValueChange = { startDayText = it },
+                    label = { Text(if (isNothing) "START DAY (1-28)" else "Start day (1–28)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = budgetText,
+                    onValueChange = { budgetText = it },
+                    label = { Text(if (isNothing) "BUDGET ($currencySymbol)" else "Budget ($currencySymbol)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+            }
+
+            Button(
+                onClick = {
+                    val day = startDayText.toIntOrNull() ?: initialStartDay
+                    val budget = budgetText.replace(",", ".").toDoubleOrNull() ?: initialBudget
+                    onSaveCycleSettings(day, budget)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primaryAccent,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(buttonCorner),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isNothing) "UPDATE CYCLE & BUDGET" else "Update cycle & budget",
+                    fontFamily = buttonFont,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 2. Payment Cards Management
+            Text(
+                text = if (isNothing) "02 / PAYMENT CARDS (${cards.size})" else "Payment Cards (${cards.size})",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Tap any card to configure Immediate vs Deferred Monthly debit timing & linked account.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            val accountNameById = remember(accounts) { accounts.associate { it.id to it.name } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                cards.forEach { card ->
+                    val modeTag = when (card.settlementMode) {
+                        "DEFERRED_MONTHLY" -> "DEFERRED • Cutoff ${card.billingCutoffDay} -> Debit ${card.debitDayOfMonth}"
+                        "RINGFENCED" -> "RING-FENCED VOUCHER"
+                        else -> "IMMEDIATE"
+                    }
+                    val linkedName = card.linkedAccountId?.let { accountNameById[it] } ?: "Unlinked"
+                    Surface(
+                        shape = RoundedCornerShape(buttonCorner),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editingCard = card }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = card.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "$modeTag • $linkedName",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteCard(card) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Delete ${card.name}",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = newCardName,
+                    onValueChange = { newCardName = it },
+                    placeholder = { Text("New card (e.g. BoursoBank)") },
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                Button(
+                    onClick = { showAddCardDialog = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(buttonCorner)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Card", modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isNothing) "ADD" else "Add",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 3. Categories Management
+            Text(
+                text = if (isNothing) "03 / CATEGORIES (${categories.size})" else "Categories (${categories.size})",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                categories.forEach { cat ->
+                    RemovableNothingPill(
+                        label = cat.name,
+                        isNothingTheme = isNothing,
+                        onRemove = { onDeleteCategory(cat) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = newCategoryName,
+                    onValueChange = { newCategoryName = it },
+                    placeholder = { Text("New category (e.g. Health, NDF)") },
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        if (newCategoryName.isNotBlank()) {
+                            onAddCategory(newCategoryName)
+                            newCategoryName = ""
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(buttonCorner)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Category", modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isNothing) "ADD" else "Add",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 04 / QUICK ACCESS & NOTIFICATIONS
+            Text(
+                text = if (isNothing) "04 / QUICK ACCESS & NOTIFICATIONS" else "Quick Access & Security",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Surface(
+                shape = RoundedCornerShape(cardCorner),
+                color = if (isNothing) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Row 1: Ongoing Quick Add
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Notification Shade Quick Add",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Persistent notification widget to log with 1-tap",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isOngoingNotificationEnabled,
+                            onCheckedChange = onToggleOngoingNotification,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                    // Row 2: Auto-detect bank payments
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-Detect Bank Payments",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Suggests 1-tap logging when AMEX, SG, Edenred or Revolut alerts arrive",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isAutoDetectNotificationsEnabled,
+                            onCheckedChange = onToggleAutoDetectNotifications,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    val context = LocalContext.current
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                        },
+                        shape = RoundedCornerShape(buttonCorner),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isNothing) MaterialTheme.colorScheme.outline else primaryAccent.copy(alpha = 0.45f)
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (isNothing) MaterialTheme.colorScheme.onSurface else primaryAccent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isNothing) {
+                                "GRANT NOTIFICATION ACCESS PERMISSION"
+                            } else {
+                                "Grant notification access permission"
+                            },
+                            fontFamily = buttonFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (isNothing) 11.sp else 12.sp
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                    // Row 3: App Lock on Launch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "App Lock on Launch",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Require device PIN, pattern, or biometrics when opening or resuming Expenseless",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isAppLockEnabled,
+                            onCheckedChange = onToggleAppLock,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                    // Row 4: Daily Spending Summary Notification
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daily Spending Summary Notification",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Evening recap of today's merchants, limit check & new daily pace",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isDailySummaryEnabled,
+                            onCheckedChange = onToggleDailySummary,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    val timeFormatted = String.format(
+                        Locale.US,
+                        "%02d:%02d",
+                        dailySummaryHour,
+                        dailySummaryMinute
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, selectedHour, selectedMinute ->
+                                    onChangeDailySummaryTime(selectedHour, selectedMinute)
+                                },
+                                dailySummaryHour,
+                                dailySummaryMinute,
+                                true
+                            ).show()
+                        },
+                        enabled = isDailySummaryEnabled,
+                        shape = RoundedCornerShape(buttonCorner),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isNothing) {
+                                "SUMMARY TIME: $timeFormatted"
+                            } else {
+                                "Summary time: $timeFormatted (tap to change)"
+                            },
+                            fontFamily = buttonFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (isNothing) 11.sp else 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Exclude Fixed Bills (Rent/Loans) from Daily Limit Alert",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Lists fixed bills in today's recap without triggering over-limit warnings",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isDailySummaryExcludeFixed,
+                            onCheckedChange = onToggleDailySummaryExcludeFixed,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onSendTestDailySummary,
+                        shape = RoundedCornerShape(buttonCorner),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isNothing) MaterialTheme.colorScheme.outline else primaryAccent.copy(alpha = 0.45f)
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (isNothing) MaterialTheme.colorScheme.onSurface else primaryAccent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isNothing) {
+                                "PREVIEW / SEND TEST SUMMARY"
+                            } else {
+                                "Preview / Send test summary"
+                            },
+                            fontFamily = buttonFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (isNothing) 11.sp else 12.sp
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 5. Full App Backup & Database Actions
+            Text(
+                text = if (isNothing) "05 / BACKUP & DATABASE ACTIONS" else "Backup & Database Actions",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text(
+                text = "Export or restore your full app state (cards, categories, cycles, plans, subscriptions, loans, transactions & NDF batches) as JSON.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onExportFullBackup,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "EXPORT JSON" else "Export JSON",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showRestoreBackupConfirm = true },
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "RESTORE JSON" else "Restore JSON",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onRestoreSampleData,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isNothing) "LOAD SAMPLE" else "Load sample",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onClearAllData,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) {
+                            Color.Transparent
+                        } else {
+                            primaryAccent.copy(alpha = 0.08f)
+                        },
+                        contentColor = primaryAccent
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isNothing) "CLEAR ALL" else "Clear all",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onReplayOnboarding,
+                shape = RoundedCornerShape(buttonCorner),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isNothing) {
+                        Color.Transparent
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    },
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isNothing) "RE-RUN SETUP WIZARD" else "Re-run setup wizard",
+                    fontFamily = buttonFont,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 6. Gemini 3.8 Flash Advisor (Opt-In BYOK)
+            val geminiAccent = if (isNothing) NothingRed else WarmViolet
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = geminiAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (isNothing) "06 / GEMINI 3.8 FLASH ADVISOR" else "Gemini 3.8 Flash Advisor (Optional BYOK)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(cardCorner),
+                color = if (isNothing) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Enter your Google AI Studio API key to enable interactive Ask Gemini coaching on budgets and foreseen scheduled bills.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = geminiKeyDraft,
+                        onValueChange = { geminiKeyDraft = it },
+                        label = { Text(if (isNothing) "GEMINI API KEY" else "Gemini API key") },
+                        placeholder = { Text("AIza...") },
+                        singleLine = true,
+                        visualTransformation = if (showGeminiKey) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
+                                Icon(
+                                    imageVector = if (showGeminiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle API key visibility"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(buttonCorner),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = geminiModelDraft,
+                        onValueChange = { geminiModelDraft = it },
+                        label = { Text(if (isNothing) "MODEL ID" else "Model ID") },
+                        placeholder = { Text(GeminiAdvisorService.DEFAULT_MODEL_ID) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(buttonCorner),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        GeminiAdvisorService.FALLBACK_MODEL_IDS.forEach { preset ->
+                            val isSelected = geminiModelDraft.trim().equals(preset, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { geminiModelDraft = preset },
+                                label = {
+                                    Text(
+                                        text = preset,
+                                        fontFamily = buttonFont,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = geminiAccent,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Auto-fallback tries backup Flash models if the primary model hits HTTP 503 high demand.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text(
+                        text = if (isNothing) "THINKING LEVEL" else "Thinking level",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("low", "medium", "high").forEach { level ->
+                            val isSelected = geminiThinkingDraft.equals(level, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { geminiThinkingDraft = level },
+                                label = {
+                                    Text(
+                                        text = if (isNothing) level.uppercase(Locale.ROOT) else level.replaceFirstChar { it.uppercase() },
+                                        fontFamily = buttonFont,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = geminiAccent,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (geminiApiKey.isNotBlank() || geminiKeyDraft.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    geminiKeyDraft = ""
+                                    onSaveGeminiConfig("", geminiModelDraft, geminiThinkingDraft)
+                                },
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isNothing) "CLEAR KEY" else "Clear key",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                onSaveGeminiConfig(geminiKeyDraft, geminiModelDraft, geminiThinkingDraft)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = geminiAccent,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(buttonCorner),
+                            modifier = Modifier.weight(1.4f)
+                        ) {
+                            Text(
+                                text = if (isNothing) "SAVE GEMINI CONFIG" else "Save Gemini config",
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 7. Google Drive & Gemini App Integration
+            val driveAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
+            val isDriveConnected = driveSyncState.isConnected
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (isDriveConnected) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                    contentDescription = null,
+                    tint = if (isDriveConnected) WarmEmerald else driveAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (isNothing) {
+                        "07 / GOOGLE DRIVE & GEMINI APP SYNC"
+                    } else {
+                        "Google Drive & Gemini Integration"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(cardCorner),
+                color = if (isNothing) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isDriveConnected) WarmEmerald.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val lastSyncedLabel = remember(driveSyncState.lastSyncedEpochMs) {
+                        driveSyncState.lastSyncedEpochMs?.let { ts ->
+                            DateTimeFormatter.ofPattern("dd MMM, HH:mm", Locale.getDefault())
+                                .withZone(ZoneId.systemDefault())
+                                .format(Instant.ofEpochMilli(ts))
+                        } ?: "Never synced yet"
+                    }
+                    val statusHeadline = when {
+                        driveSyncState.mode == DriveConnectionMode.GOOGLE_DRIVE_API -> {
+                            "Connected: ${driveSyncState.accountEmail ?: "Google Account"}"
+                        }
+                        driveSyncState.mode == DriveConnectionMode.SAF_DRIVE_FILE -> {
+                            val who = driveSyncState.accountEmail?.let { " ($it)" }.orEmpty()
+                            "Linked: ${driveSyncState.linkedFileName ?: "Expenseless_Finance_Brief.md"}$who"
+                        }
+                        else -> "Not Connected"
+                    }
+                    val modeLabel = when (driveSyncState.mode) {
+                        DriveConnectionMode.GOOGLE_DRIVE_API -> "DRIVE API • drive.file"
+                        DriveConnectionMode.SAF_DRIVE_FILE -> "GOOGLE DRIVE PICKER"
+                        DriveConnectionMode.NONE -> "OFFLINE ONLY"
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = statusHeadline,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDriveConnected) WarmEmerald else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isDriveConnected) {
+                                    "Last synced: $lastSyncedLabel"
+                                } else {
+                                    "Sync Expenseless_Finance_Brief.md to Google Drive for a Custom \"My CFO\" Gem."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isDriveConnected) {
+                                WarmEmerald.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Text(
+                                text = modeLabel,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isDriveConnected) WarmEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (!driveSyncState.lastError.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = NothingRed.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, NothingRed.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = driveSyncState.lastError,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NothingRed,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    if (!isDriveConnected) {
+                        Button(
+                            onClick = onLinkDriveNewFile,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = driveAccent,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(buttonCorner),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isNothing) {
+                                    "SIGN IN / LINK GOOGLE DRIVE"
+                                } else {
+                                    "Sign In / Link Google Drive File"
+                                },
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLinkDriveExistingFile,
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isNothing) "EXISTING FILE" else "Existing file",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onPickGoogleAccount,
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = driveSyncState.accountEmail?.substringBefore('@')
+                                        ?: if (isNothing) "ACCOUNT" else "Google account",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        TextButton(
+                            onClick = { showDriveOAuthPanel = !showDriveOAuthPanel },
+                            modifier = Modifier.align(Alignment.Start)
+                        ) {
+                            Text(
+                                text = if (showDriveOAuthPanel) {
+                                    "Hide Direct OAuth (drive.file) Sign-In"
+                                } else {
+                                    "Advanced: Direct Google OAuth Sign-In (drive.file)"
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+
+                        if (showDriveOAuthPanel) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Optional: enter an Android Google Cloud OAuth Client ID (redirect URI: com.expenseless.app:/oauth2redirect) for direct silent drive.file sync without Android picker prompts.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = driveOAuthClientDraft,
+                                    onValueChange = { driveOAuthClientDraft = it },
+                                    label = { Text("OAuth Android Client ID") },
+                                    placeholder = { Text("123456-abc.apps.googleusercontent.com") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(buttonCorner),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = { onStartGoogleDriveOAuth(driveOAuthClientDraft) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = WarmEmerald,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(buttonCorner),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = if (isNothing) "SIGN IN WITH GOOGLE" else "Sign In with Google (drive.file)",
+                                        fontFamily = buttonFont,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onSyncDriveNow,
+                                enabled = !driveSyncState.isSyncing,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = WarmEmerald,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(buttonCorner),
+                                modifier = Modifier.weight(1.4f)
+                            ) {
+                                if (driveSyncState.isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isNothing) "SYNCING..." else "Syncing...",
+                                        fontFamily = buttonFont,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isNothing) "SYNC NOW" else "Sync now",
+                                        fontFamily = buttonFont,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onPickGoogleAccount,
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = driveSyncState.accountEmail?.substringBefore('@')
+                                        ?: if (isNothing) "ACCOUNT" else "Account",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isNothing) "AUTO-SYNC ON CHANGES" else "Auto-Sync on Changes",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Automatically updates Expenseless_Finance_Brief.md ~3.5s after expenses, accounts, or portfolio updates.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = driveSyncState.autoSyncEnabled,
+                                onCheckedChange = onToggleDriveAutoSync,
+                                colors = SwitchDefaults.colors(checkedTrackColor = WarmEmerald)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLinkDriveNewFile,
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isNothing) "RELINK FILE" else "Change file",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onDisconnectDrive,
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, NothingRed.copy(alpha = 0.55f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = NothingRed),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isNothing) "DISCONNECT" else "Disconnect",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onCopyGeminiGemPrompt,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = geminiAccent,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(buttonCorner),
+                            modifier = Modifier.weight(1.4f)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isNothing) "COPY GEM PROMPT" else "Copy Gemini Gem Prompt",
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { previewSnapshotMarkdown = onGenerateSnapshotPreview() },
+                            shape = RoundedCornerShape(buttonCorner),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.weight(0.9f)
+                        ) {
+                            Text(
+                                text = if (isNothing) "PREVIEW .MD" else "Preview Brief",
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Setup in Gemini App (30s): 1) Link & Sync Expenseless_Finance_Brief.md above -> 2) Tap Copy Gemini Gem Prompt -> 3) In Gemini > Explore Gems > New Gem, paste the prompt & attach the Drive file.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // 8. Market Data Fallback (Optional Finnhub Key)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                    contentDescription = null,
+                    tint = WarmEmerald,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (isNothing) "08 / MARKET DATA (FINNHUB)" else "Market Data (Optional Finnhub Key)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(cardCorner),
+                color = if (isNothing) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Live watchlist quotes work keyless via Yahoo Finance. Optionally add a free Finnhub key as a secondary quote backup.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = finnhubKeyDraft,
+                        onValueChange = { finnhubKeyDraft = it },
+                        label = { Text(if (isNothing) "FINNHUB API KEY" else "Finnhub API key (optional)") },
+                        placeholder = { Text("c...") },
+                        singleLine = true,
+                        visualTransformation = if (showFinnhubKey) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showFinnhubKey = !showFinnhubKey }) {
+                                Icon(
+                                    imageVector = if (showFinnhubKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle Finnhub key visibility"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(buttonCorner),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (finnhubApiKey.isNotBlank() || finnhubKeyDraft.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    finnhubKeyDraft = ""
+                                    onSaveFinnhubApiKey("")
+                                },
+                                shape = RoundedCornerShape(buttonCorner),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isNothing) "CLEAR KEY" else "Clear key",
+                                    fontFamily = buttonFont,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { onSaveFinnhubApiKey(finnhubKeyDraft) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WarmEmerald,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(buttonCorner),
+                            modifier = Modifier.weight(1.4f)
+                        ) {
+                            Text(
+                                text = if (isNothing) "SAVE FINNHUB KEY" else "Save Finnhub key",
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(cardCorner),
+                color = WarmEmerald.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, WarmEmerald.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(WarmEmerald.copy(alpha = 0.20f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            tint = WarmEmerald,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = WarmEmerald,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isNothing) {
+                                    "LOCAL-FIRST & PRIVATE BY DEFAULT"
+                                } else {
+                                    "Local-First & Private by Default"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = WarmEmerald
+                            )
+                        }
+                        Text(
+                            text = "Your Room ledger, daily summary schedule & backups stay 100% on-device with zero telemetry. Internet is used only for live stock quotes, when you ask Gemini, or when you explicitly sync Expenseless_Finance_Brief.md to your personal Google Drive (drive.file).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    if (previewSnapshotMarkdown != null) {
+        AlertDialog(
+            onDismissRequest = { previewSnapshotMarkdown = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = if (isNothing) "EXPENSELESS_FINANCE_BRIEF.MD" else "Snapshot Preview (Expenseless_Finance_Brief.md)",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = previewSnapshotMarkdown.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .height(340.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        previewSnapshotMarkdown = null
+                        onSyncDriveNow()
+                    },
+                    enabled = driveSyncState.isConnected && !driveSyncState.isSyncing,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WarmEmerald,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(buttonCorner)
+                ) {
+                    Text(
+                        text = if (isNothing) "SYNC NOW" else "Sync Now",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { previewSnapshotMarkdown = null }) {
+                    Text(
+                        text = if (isNothing) "CLOSE" else "Close",
+                        fontFamily = buttonFont
+                    )
+                }
+            }
+        )
+    }
+
+    if (showRestoreBackupConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreBackupConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = if (isNothing) "RESTORE JSON BACKUP?" else "Restore JSON Backup?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Restoring from a JSON backup replaces your current transactions, cards, categories, accounts, internal transfers, income sources & entries, BNPL plans, subscriptions, loans, pay cycle settings, and tracked stocks.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRestoreBackupConfirm = false
+                        onRestoreFullBackup()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(buttonCorner)
+                ) {
+                    Text(
+                        text = if (isNothing) "SELECT JSON FILE" else "Select JSON file",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreBackupConfirm = false }) {
+                    Text(
+                        text = if (isNothing) "CANCEL" else "Cancel",
+                        fontFamily = buttonFont
+                    )
+                }
+            }
+        )
+    }
+
+    editingCard?.let { cardToEdit ->
+        CardSettlementConfigDialog(
+            card = cardToEdit,
+            accounts = accounts,
+            onSave = { updated ->
+                onUpdateCard(updated)
+                editingCard = null
+            },
+            onDismiss = { editingCard = null }
+        )
+    }
+
+    if (showAddCardDialog) {
+        AddCardDialog(
+            initialName = newCardName,
+            accounts = accounts,
+            onConfirm = { cardName, mode, cutoff, debitDay, linkedAccId, createAcc ->
+                if (onAddCardConfigured != null) {
+                    onAddCardConfigured(cardName, mode, cutoff, debitDay, linkedAccId, createAcc)
+                } else {
+                    onAddCard(cardName)
+                }
+                newCardName = ""
+            },
+            onDismiss = { showAddCardDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun RemovableNothingPill(
+    label: String,
+    isNothingTheme: Boolean,
+    onRemove: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(if (isNothingTheme) 6.dp else 999.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isNothingTheme) label.uppercase() else label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Remove $label",
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CsvImportGuideDialog(
+    onDismiss: () -> Unit,
+    onDownloadTemplate: () -> Unit,
+    onSelectCsvFile: () -> Unit
+) {
+    val isNothing = LocalIsNothingTheme.current
+    val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
+    val buttonCorner = if (isNothing) 8.dp else 14.dp
+    val buttonFont = if (isNothing) FontFamily.Monospace else FontFamily.Default
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = if (isNothing) "CSV IMPORT // FORMAT GUIDE" else "CSV Import Format Guide",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Prepare your CSV file using the following 6-column order:",
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 8.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "1. Date      (dd/MM/yyyy or yyyy-MM-dd)\n" +
+                                "2. Place     (Merchant name)\n" +
+                                "3. Comments  (Optional notes)\n" +
+                                "4. Amount    (e.g. 65.00 or -75.00 for NDF)\n" +
+                                "5. Card      (e.g. AMEX, SG, Edenred)\n" +
+                                "6. Category  (e.g. Groceries, NDF)",
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+
+                Text(
+                    text = "• Header row: Optional (automatically detected & skipped if kept).\n" +
+                        "• Separator: Semicolon (;) or Comma (,).\n" +
+                        "• Unknown Cards or Categories are created automatically.\n" +
+                        "• Negative amounts (e.g. -75.00) are treated as NDF / reimbursements.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedButton(
+                    onClick = onDownloadTemplate,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "DOWNLOAD SAMPLE TEMPLATE" else "Download sample template",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    onSelectCsvFile()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primaryAccent,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(buttonCorner)
+            ) {
+                Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isNothing) "SELECT CSV FILE" else "Select CSV file",
+                    fontFamily = buttonFont,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = if (isNothing) "CANCEL" else "Cancel",
+                    fontFamily = buttonFont
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun ThemeOptionCard(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    badgeText: String?,
+    badgeColor: Color,
+    swatchColors: List<Color>,
+    swatchBorderColor: Color?,
+    isSelected: Boolean,
+    isNothingTheme: Boolean,
+    onClick: () -> Unit
+) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    val borderColor = if (isSelected) activeColor else MaterialTheme.colorScheme.outline
+    val containerColor = if (isSelected) MaterialTheme.colorScheme.outlineVariant else Color.Transparent
+
+    Surface(
+        shape = RoundedCornerShape(if (isNothingTheme) 10.dp else 16.dp),
+        color = containerColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(colors = swatchColors))
+                        .then(
+                            if (swatchBorderColor != null) {
+                                Modifier.border(1.dp, swatchBorderColor, RoundedCornerShape(12.dp))
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = emoji, fontSize = 18.sp)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (badgeText != null) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = badgeColor.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .border(
+                        width = 2.dp,
+                        color = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(activeColor)
+                    )
+                }
+            }
+        }
+    }
+}

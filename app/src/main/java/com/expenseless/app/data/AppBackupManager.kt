@@ -1,0 +1,844 @@
+package com.expenseless.app.data
+
+import com.expenseless.app.domain.InstallmentPlanManager
+import kotlin.math.abs
+
+data class AppBackupSnapshot(
+    val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
+    val appVersion: String = "2.8.0",
+    val exportedAtEpochMs: Long = System.currentTimeMillis(),
+    val cycleSetting: CycleSettingEntity? = null,
+    val cards: List<CardEntity> = emptyList(),
+    val categories: List<CategoryEntity> = emptyList(),
+    val installmentPlans: List<InstallmentPlanEntity> = emptyList(),
+    val installmentSlices: List<InstallmentSliceEntity> = emptyList(),
+    val subscriptions: List<SubscriptionEntity> = emptyList(),
+    val loans: List<LoanEntity> = emptyList(),
+    val transactions: List<TransactionEntity> = emptyList(),
+    val incomeSources: List<IncomeSourceEntity> = emptyList(),
+    val trackedStocks: List<TrackedStockEntity> = emptyList(),
+    val accounts: List<AccountEntity> = emptyList(),
+    val accountTransfers: List<AccountTransferEntity> = emptyList(),
+    val incomeEntries: List<IncomeEntryEntity> = emptyList()
+)
+
+object AppBackupManager {
+
+    const val CURRENT_SCHEMA_VERSION = 5
+
+    fun exportJson(snapshot: AppBackupSnapshot): String {
+        val sb = StringBuilder(4096)
+        sb.append("{\n")
+        sb.append("  \"schemaVersion\": ").append(snapshot.schemaVersion).append(",\n")
+        sb.append("  \"appVersion\": ").append(jsonString(snapshot.appVersion)).append(",\n")
+        sb.append("  \"exportedAtEpochMs\": ").append(snapshot.exportedAtEpochMs).append(",\n")
+
+        sb.append("  \"cycle_settings\": ")
+        if (snapshot.cycleSetting == null) {
+            sb.append("null,\n")
+        } else {
+            val cs = snapshot.cycleSetting
+            sb.append("{\n")
+            sb.append("    \"id\": ").append(cs.id).append(",\n")
+            sb.append("    \"startDay\": ").append(cs.startDay).append(",\n")
+            sb.append("    \"monthlyBudget\": ").append(jsonNumber(cs.monthlyBudget)).append("\n")
+            sb.append("  },\n")
+        }
+
+        appendObjectArray(sb, "cards", snapshot.cards) { c ->
+            listOf(
+                "id" to jsonString(c.id),
+                "name" to jsonString(c.name),
+                "colorHex" to jsonString(c.colorHex),
+                "type" to jsonString(c.type),
+                "billingCutoffDay" to c.billingCutoffDay.toString(),
+                "settlementMode" to jsonString(c.settlementMode),
+                "debitDayOfMonth" to c.debitDayOfMonth.toString(),
+                "linkedAccountId" to jsonNullableString(c.linkedAccountId)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "categories", snapshot.categories) { cat ->
+            listOf(
+                "id" to jsonString(cat.id),
+                "name" to jsonString(cat.name),
+                "iconName" to jsonString(cat.iconName),
+                "colorHex" to jsonString(cat.colorHex)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "installment_plans", snapshot.installmentPlans) { p ->
+            listOf(
+                "id" to jsonString(p.id),
+                "title" to jsonString(p.title),
+                "totalAmount" to jsonNumber(p.totalAmount),
+                "installmentAmount" to jsonNumber(p.installmentAmount),
+                "totalInstallments" to p.totalInstallments.toString(),
+                "paidInstallments" to p.paidInstallments.toString(),
+                "cardId" to jsonNullableString(p.cardId),
+                "categoryId" to jsonNullableString(p.categoryId),
+                "startDateEpochDay" to p.startDateEpochDay.toString(),
+                "status" to jsonString(p.status),
+                "comments" to jsonString(p.comments),
+                "tripTag" to jsonNullableString(p.tripTag),
+                "autoScheduleFuture" to p.autoScheduleFuture.toString()
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "installment_slices", snapshot.installmentSlices) { sl ->
+            listOf(
+                "id" to jsonString(sl.id),
+                "planId" to jsonString(sl.planId),
+                "installmentIndex" to sl.installmentIndex.toString(),
+                "amount" to jsonNumber(sl.amount),
+                "dueDateEpochDay" to sl.dueDateEpochDay.toString(),
+                "paidDateEpochDay" to jsonNullableLong(sl.paidDateEpochDay),
+                "status" to jsonString(sl.status),
+                "transactionId" to jsonNullableString(sl.transactionId)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "subscriptions", snapshot.subscriptions) { s ->
+            listOf(
+                "id" to jsonString(s.id),
+                "title" to jsonString(s.title),
+                "amount" to jsonNumber(s.amount),
+                "billingDayOfMonth" to s.billingDayOfMonth.toString(),
+                "startDateEpochDay" to s.startDateEpochDay.toString(),
+                "endDateEpochDay" to jsonNullableLong(s.endDateEpochDay),
+                "cardId" to jsonString(s.cardId),
+                "categoryId" to jsonString(s.categoryId),
+                "status" to jsonString(s.status)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "loans", snapshot.loans) { l ->
+            listOf(
+                "id" to jsonString(l.id),
+                "title" to jsonString(l.title),
+                "startDateEpochDay" to l.startDateEpochDay.toString(),
+                "durationMonths" to l.durationMonths.toString(),
+                "paymentDayOfMonth" to l.paymentDayOfMonth.toString(),
+                "monthlyInstallment" to jsonNumber(l.monthlyInstallment),
+                "cardId" to jsonString(l.cardId),
+                "categoryId" to jsonString(l.categoryId),
+                "status" to jsonString(l.status)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "transactions", snapshot.transactions) { tx ->
+            listOf(
+                "id" to jsonString(tx.id),
+                "dateEpochDay" to tx.dateEpochDay.toString(),
+                "place" to jsonString(tx.place),
+                "comments" to jsonString(tx.comments),
+                "amount" to jsonNumber(tx.amount),
+                "cardId" to jsonNullableString(tx.cardId),
+                "categoryId" to jsonNullableString(tx.categoryId),
+                "isNdf" to tx.isNdf.toString(),
+                "isInstallment" to tx.isInstallment.toString(),
+                "installmentIndex" to jsonNullableInt(tx.installmentIndex),
+                "installmentTotal" to jsonNullableInt(tx.installmentTotal),
+                "splitGroupId" to jsonNullableString(tx.splitGroupId),
+                "tripTag" to jsonNullableString(tx.tripTag),
+                "installmentPlanId" to jsonNullableString(tx.installmentPlanId),
+                "transactionStatus" to jsonString(tx.transactionStatus),
+                "ndfStatus" to jsonString(tx.ndfStatus),
+                "ndfBatchId" to jsonNullableString(tx.ndfBatchId),
+                "subscriptionId" to jsonNullableString(tx.subscriptionId),
+                "loanId" to jsonNullableString(tx.loanId)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "income_sources", snapshot.incomeSources) { inc ->
+            listOf(
+                "id" to jsonString(inc.id),
+                "title" to jsonString(inc.title),
+                "monthlyAmount" to jsonNumber(inc.monthlyAmount),
+                "payDayOfMonth" to inc.payDayOfMonth.toString(),
+                "isActive" to inc.isActive.toString(),
+                "targetAccountId" to jsonNullableString(inc.targetAccountId),
+                "targetCardId" to jsonNullableString(inc.targetCardId),
+                "incomeKind" to jsonString(inc.incomeKind)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "tracked_stocks", snapshot.trackedStocks) { stock ->
+            listOf(
+                "symbol" to jsonString(stock.symbol),
+                "displayName" to jsonString(stock.displayName),
+                "exchange" to jsonString(stock.exchange),
+                "currency" to jsonString(stock.currency),
+                "assetType" to jsonString(stock.assetType),
+                "lastPrice" to jsonNumber(stock.lastPrice),
+                "previousClose" to jsonNumber(stock.previousClose),
+                "changeAmount" to jsonNumber(stock.changeAmount),
+                "changePercent" to jsonNumber(stock.changePercent),
+                "dayHigh" to jsonNumber(stock.dayHigh),
+                "dayLow" to jsonNumber(stock.dayLow),
+                "sparklineCsv" to jsonString(stock.sparklineCsv),
+                "lastUpdatedEpochMs" to stock.lastUpdatedEpochMs.toString(),
+                "addedAtEpochMs" to stock.addedAtEpochMs.toString(),
+                "sharesOwned" to jsonNumber(stock.sharesOwned),
+                "averageBuyPrice" to jsonNumber(stock.averageBuyPrice),
+                "holdingAccountId" to jsonNullableString(stock.holdingAccountId)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "accounts", snapshot.accounts) { acc ->
+            listOf(
+                "id" to jsonString(acc.id),
+                "name" to jsonString(acc.name),
+                "type" to jsonString(acc.type),
+                "colorHex" to jsonString(acc.colorHex),
+                "balance" to jsonNumber(acc.balance),
+                "minimumBuffer" to jsonNumber(acc.minimumBuffer),
+                "targetBalance" to jsonNullableDouble(acc.targetBalance),
+                "apyPercent" to jsonNullableDouble(acc.apyPercent),
+                "lastReconciledEpochMs" to acc.lastReconciledEpochMs.toString(),
+                "isArchived" to acc.isArchived.toString()
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "account_transfers", snapshot.accountTransfers) { tr ->
+            listOf(
+                "id" to jsonString(tr.id),
+                "dateEpochDay" to tr.dateEpochDay.toString(),
+                "fromAccountId" to jsonString(tr.fromAccountId),
+                "toAccountId" to jsonString(tr.toAccountId),
+                "amount" to jsonNumber(tr.amount),
+                "note" to jsonString(tr.note),
+                "kind" to jsonString(tr.kind)
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "income_entries", snapshot.incomeEntries) { entry ->
+            listOf(
+                "id" to jsonString(entry.id),
+                "sourceId" to jsonNullableString(entry.sourceId),
+                "title" to jsonString(entry.title),
+                "targetAccountId" to jsonNullableString(entry.targetAccountId),
+                "targetCardId" to jsonNullableString(entry.targetCardId),
+                "expectedDateEpochDay" to entry.expectedDateEpochDay.toString(),
+                "expectedAmount" to jsonNumber(entry.expectedAmount),
+                "actualAmount" to jsonNullableDouble(entry.actualAmount),
+                "receivedDateEpochDay" to jsonNullableLong(entry.receivedDateEpochDay),
+                "status" to jsonString(entry.status),
+                "notes" to jsonString(entry.notes)
+            )
+        }
+        sb.append("\n}")
+        return sb.toString()
+    }
+
+    fun importJson(jsonString: String): AppBackupSnapshot {
+        val trimmed = jsonString.trim()
+        if (trimmed.isEmpty()) {
+            throw IllegalArgumentException("Backup file is empty")
+        }
+        val root = JsonParser(trimmed).parseRootObject()
+        val hasKnownSection = listOf(
+            "cards",
+            "categories",
+            "transactions",
+            "installment_plans",
+            "installment_slices",
+            "subscriptions",
+            "loans",
+            "cycle_settings",
+            "income_sources",
+            "tracked_stocks",
+            "accounts",
+            "account_transfers",
+            "income_entries"
+        ).any { root.containsKey(it) }
+        if (!hasKnownSection) {
+            throw IllegalArgumentException("File does not contain valid Expenseless backup data")
+        }
+
+        val schemaVersion = root.intOr("schemaVersion", CURRENT_SCHEMA_VERSION)
+        if (schemaVersion < 1) {
+            throw IllegalArgumentException("Unsupported backup schema version: $schemaVersion")
+        }
+        val appVersion = root.stringOr("appVersion", "1.4.0")
+        val exportedAt = root.longOr("exportedAtEpochMs", System.currentTimeMillis())
+
+        val cycleObj = root.objectOrNull("cycle_settings")
+        val cycleSetting = cycleObj?.let { obj ->
+            CycleSettingEntity(
+                id = obj.intOr("id", 1),
+                startDay = obj.intOr("startDay", 26).coerceIn(1, 28),
+                monthlyBudget = obj.doubleOr("monthlyBudget", 2200.0).coerceAtLeast(0.0)
+            )
+        }
+
+        val cards = root.arrayOfObjects("cards").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = obj.stringOr("name", "Card")
+            val type = obj.stringOr("type", "DEBIT")
+            val nameLower = name.lowercase()
+            val inferredMode = when {
+                id == "card_amex" || nameLower.contains("amex") || nameLower.contains("american express") -> "DEFERRED_MONTHLY"
+                id == "card_edenred" || type == "MEAL_VOUCHER" || nameLower.contains("edenred") || nameLower.contains("swile") || nameLower.contains("ticket") -> "RINGFENCED"
+                else -> "IMMEDIATE"
+            }
+            val inferredDebitDay = when (inferredMode) {
+                "DEFERRED_MONTHLY" -> 2
+                "RINGFENCED" -> 31
+                else -> 2
+            }
+            val inferredLinkedAccount = when {
+                inferredMode == "RINGFENCED" -> "acc_edenred"
+                id == "card_revolut" || nameLower.contains("revolut") -> null
+                else -> "acc_sg"
+            }
+            CardEntity(
+                id = id,
+                name = name,
+                colorHex = obj.stringOr("colorHex", "#64748B"),
+                type = type,
+                billingCutoffDay = obj.intOr("billingCutoffDay", 25).coerceIn(1, 31),
+                settlementMode = obj.stringOrNull("settlementMode")?.takeIf { it.isNotBlank() } ?: inferredMode,
+                debitDayOfMonth = obj.intOr("debitDayOfMonth", inferredDebitDay).coerceIn(1, 31),
+                linkedAccountId = if (obj.containsKey("linkedAccountId")) {
+                    obj.stringOrNull("linkedAccountId")
+                } else {
+                    inferredLinkedAccount
+                }
+            )
+        }
+
+        val categories = root.arrayOfObjects("categories").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            CategoryEntity(
+                id = id,
+                name = obj.stringOr("name", "Other"),
+                iconName = obj.stringOr("iconName", "Category"),
+                colorHex = obj.stringOr("colorHex", "#94A3B8")
+            )
+        }
+
+        val plans = root.arrayOfObjects("installment_plans").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            InstallmentPlanEntity(
+                id = id,
+                title = obj.stringOr("title", "Installment Plan"),
+                totalAmount = obj.doubleOr("totalAmount", 0.0),
+                installmentAmount = obj.doubleOr("installmentAmount", 0.0),
+                totalInstallments = obj.intOr("totalInstallments", 1).coerceAtLeast(1),
+                paidInstallments = obj.intOr("paidInstallments", 0).coerceAtLeast(0),
+                cardId = obj.stringOrNull("cardId"),
+                categoryId = obj.stringOrNull("categoryId"),
+                startDateEpochDay = obj.longOr("startDateEpochDay", 0L),
+                status = obj.stringOr("status", "ACTIVE"),
+                comments = obj.stringOr("comments", ""),
+                tripTag = obj.stringOrNull("tripTag"),
+                autoScheduleFuture = obj.booleanOr("autoScheduleFuture", true)
+            )
+        }
+
+        val parsedSlices = root.arrayOfObjects("installment_slices").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val planId = obj.stringOrNull("planId")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            InstallmentSliceEntity(
+                id = id,
+                planId = planId,
+                installmentIndex = obj.intOr("installmentIndex", 1).coerceAtLeast(1),
+                amount = obj.doubleOr("amount", 0.0).coerceAtLeast(0.0),
+                dueDateEpochDay = obj.longOr("dueDateEpochDay", 0L),
+                paidDateEpochDay = obj.longOrNull("paidDateEpochDay"),
+                status = obj.stringOr("status", "UNPAID"),
+                transactionId = obj.stringOrNull("transactionId")
+            )
+        }
+
+        val subscriptions = root.arrayOfObjects("subscriptions").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SubscriptionEntity(
+                id = id,
+                title = obj.stringOr("title", "Subscription"),
+                amount = obj.doubleOr("amount", 0.0),
+                billingDayOfMonth = obj.intOr("billingDayOfMonth", 1).coerceIn(1, 31),
+                startDateEpochDay = obj.longOr("startDateEpochDay", 0L),
+                endDateEpochDay = obj.longOrNull("endDateEpochDay"),
+                cardId = obj.stringOr("cardId", ""),
+                categoryId = obj.stringOr("categoryId", ""),
+                status = obj.stringOr("status", "ACTIVE")
+            )
+        }
+
+        val loans = root.arrayOfObjects("loans").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            LoanEntity(
+                id = id,
+                title = obj.stringOr("title", "Loan"),
+                startDateEpochDay = obj.longOr("startDateEpochDay", 0L),
+                durationMonths = obj.intOr("durationMonths", 12).coerceAtLeast(1),
+                paymentDayOfMonth = obj.intOr("paymentDayOfMonth", 5).coerceIn(1, 31),
+                monthlyInstallment = obj.doubleOr("monthlyInstallment", 0.0),
+                cardId = obj.stringOr("cardId", ""),
+                categoryId = obj.stringOr("categoryId", ""),
+                status = obj.stringOr("status", "ACTIVE")
+            )
+        }
+
+        val transactions = root.arrayOfObjects("transactions").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            TransactionEntity(
+                id = id,
+                dateEpochDay = obj.longOr("dateEpochDay", 0L),
+                place = obj.stringOr("place", ""),
+                comments = obj.stringOr("comments", ""),
+                amount = obj.doubleOr("amount", 0.0),
+                cardId = obj.stringOrNull("cardId"),
+                categoryId = obj.stringOrNull("categoryId"),
+                isNdf = obj.booleanOr("isNdf", false),
+                isInstallment = obj.booleanOr("isInstallment", false),
+                installmentIndex = obj.intOrNull("installmentIndex"),
+                installmentTotal = obj.intOrNull("installmentTotal"),
+                splitGroupId = obj.stringOrNull("splitGroupId"),
+                tripTag = obj.stringOrNull("tripTag"),
+                installmentPlanId = obj.stringOrNull("installmentPlanId"),
+                transactionStatus = obj.stringOr("transactionStatus", "CONFIRMED"),
+                ndfStatus = obj.stringOr("ndfStatus", "NONE"),
+                ndfBatchId = obj.stringOrNull("ndfBatchId"),
+                subscriptionId = obj.stringOrNull("subscriptionId"),
+                loanId = obj.stringOrNull("loanId")
+            )
+        }
+
+        val incomeSources = root.arrayOfObjects("income_sources").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val parsedTargetAccount = if (obj.containsKey("targetAccountId")) {
+                obj.stringOrNull("targetAccountId")
+            } else {
+                "acc_sg"
+            }
+            IncomeSourceEntity(
+                id = id,
+                title = obj.stringOr("title", "Income"),
+                monthlyAmount = obj.doubleOr("monthlyAmount", 0.0).coerceAtLeast(0.0),
+                payDayOfMonth = obj.intOr("payDayOfMonth", 26).coerceIn(1, 31),
+                isActive = obj.booleanOr("isActive", true),
+                targetAccountId = parsedTargetAccount,
+                targetCardId = obj.stringOrNull("targetCardId"),
+                incomeKind = obj.stringOr("incomeKind", "FIXED")
+            )
+        }
+
+        val trackedStocks = root.arrayOfObjects("tracked_stocks").mapNotNull { obj ->
+            val symbol = obj.stringOrNull("symbol")?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            TrackedStockEntity(
+                symbol = symbol,
+                displayName = obj.stringOr("displayName", symbol),
+                exchange = obj.stringOr("exchange", ""),
+                currency = obj.stringOr("currency", "USD"),
+                assetType = obj.stringOr("assetType", "STOCK"),
+                lastPrice = obj.doubleOr("lastPrice", 0.0),
+                previousClose = obj.doubleOr("previousClose", 0.0),
+                changeAmount = obj.doubleOr("changeAmount", 0.0),
+                changePercent = obj.doubleOr("changePercent", 0.0),
+                dayHigh = obj.doubleOr("dayHigh", 0.0),
+                dayLow = obj.doubleOr("dayLow", 0.0),
+                sparklineCsv = obj.stringOr("sparklineCsv", ""),
+                lastUpdatedEpochMs = obj.longOr("lastUpdatedEpochMs", 0L),
+                addedAtEpochMs = obj.longOr("addedAtEpochMs", System.currentTimeMillis()),
+                sharesOwned = obj.doubleOr("sharesOwned", 0.0).coerceAtLeast(0.0),
+                averageBuyPrice = obj.doubleOr("averageBuyPrice", 0.0).coerceAtLeast(0.0),
+                holdingAccountId = obj.stringOrNull("holdingAccountId")
+            )
+        }
+
+        val accounts = root.arrayOfObjects("accounts").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AccountEntity(
+                id = id,
+                name = obj.stringOr("name", "Account"),
+                type = obj.stringOr("type", "CHECKING"),
+                colorHex = obj.stringOr("colorHex", "#1E293B"),
+                balance = obj.doubleOr("balance", 0.0),
+                minimumBuffer = obj.doubleOr("minimumBuffer", 0.0).coerceAtLeast(0.0),
+                targetBalance = obj.doubleOrNull("targetBalance"),
+                apyPercent = obj.doubleOrNull("apyPercent"),
+                lastReconciledEpochMs = obj.longOr("lastReconciledEpochMs", exportedAt),
+                isArchived = obj.booleanOr("isArchived", false)
+            )
+        }
+
+        val accountTransfers = root.arrayOfObjects("account_transfers").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AccountTransferEntity(
+                id = id,
+                dateEpochDay = obj.longOr("dateEpochDay", 0L),
+                fromAccountId = obj.stringOr("fromAccountId", ""),
+                toAccountId = obj.stringOr("toAccountId", ""),
+                amount = obj.doubleOr("amount", 0.0),
+                note = obj.stringOr("note", ""),
+                kind = obj.stringOr("kind", "TRANSFER")
+            )
+        }
+
+        val incomeEntries = root.arrayOfObjects("income_entries").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            IncomeEntryEntity(
+                id = id,
+                sourceId = obj.stringOrNull("sourceId"),
+                title = obj.stringOr("title", "Income"),
+                targetAccountId = obj.stringOrNull("targetAccountId"),
+                targetCardId = obj.stringOrNull("targetCardId"),
+                expectedDateEpochDay = obj.longOr("expectedDateEpochDay", 0L),
+                expectedAmount = obj.doubleOr("expectedAmount", 0.0),
+                actualAmount = obj.doubleOrNull("actualAmount"),
+                receivedDateEpochDay = obj.longOrNull("receivedDateEpochDay"),
+                status = obj.stringOr("status", "EXPECTED"),
+                notes = obj.stringOr("notes", "")
+            )
+        }
+
+        val resolvedSlices = if (parsedSlices.isNotEmpty()) {
+            parsedSlices
+        } else if (plans.isNotEmpty()) {
+            InstallmentPlanManager.synthesizeSlicesForPlans(plans, transactions)
+        } else {
+            emptyList()
+        }
+
+        return AppBackupSnapshot(
+            schemaVersion = schemaVersion,
+            appVersion = appVersion,
+            exportedAtEpochMs = exportedAt,
+            cycleSetting = cycleSetting,
+            cards = cards,
+            categories = categories,
+            installmentPlans = plans,
+            installmentSlices = resolvedSlices,
+            subscriptions = subscriptions,
+            loans = loans,
+            transactions = transactions,
+            incomeSources = incomeSources,
+            trackedStocks = trackedStocks,
+            accounts = accounts,
+            accountTransfers = accountTransfers,
+            incomeEntries = incomeEntries
+        )
+    }
+
+    private fun <T> appendObjectArray(
+        sb: StringBuilder,
+        key: String,
+        items: List<T>,
+        fieldsProvider: (T) -> List<Pair<String, String>>
+    ) {
+        sb.append("  \"").append(key).append("\": [")
+        if (items.isEmpty()) {
+            sb.append("]")
+            return
+        }
+        sb.append("\n")
+        items.forEachIndexed { index, item ->
+            sb.append("    {\n")
+            val fields = fieldsProvider(item)
+            fields.forEachIndexed { fIdx, (fKey, fVal) ->
+                sb.append("      \"").append(fKey).append("\": ").append(fVal)
+                if (fIdx < fields.lastIndex) sb.append(",")
+                sb.append("\n")
+            }
+            sb.append("    }")
+            if (index < items.lastIndex) sb.append(",")
+            sb.append("\n")
+        }
+        sb.append("  ]")
+    }
+
+    private fun jsonString(value: String): String {
+        val sb = StringBuilder(value.length + 4)
+        sb.append('"')
+        for (ch in value) {
+            when (ch) {
+                '"' -> sb.append("\\\"")
+                '\\' -> sb.append("\\\\")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                else -> {
+                    if (ch.code < 0x20) {
+                        sb.append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                    } else {
+                        sb.append(ch)
+                    }
+                }
+            }
+        }
+        sb.append('"')
+        return sb.toString()
+    }
+
+    private fun jsonNullableString(value: String?): String =
+        if (value == null) "null" else jsonString(value)
+
+    private fun jsonNullableInt(value: Int?): String =
+        value?.toString() ?: "null"
+
+    private fun jsonNullableLong(value: Long?): String =
+        value?.toString() ?: "null"
+
+    private fun jsonNullableDouble(value: Double?): String =
+        if (value == null || !value.isFinite()) "null" else jsonNumber(value)
+
+    private fun jsonNumber(value: Double): String {
+        if (!value.isFinite()) return "0"
+        if (abs(value) == 0.0) return "0.0"
+        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().let { bd ->
+            val plain = bd.toPlainString()
+            if ('.' in plain) plain else "$plain.0"
+        }
+    }
+
+    private class JsonParser(private val src: String) {
+        private var pos = 0
+
+        fun parseRootObject(): Map<String, Any?> {
+            skipWhitespace()
+            val obj = parseObject()
+            skipWhitespace()
+            if (pos != src.length) {
+                throw IllegalArgumentException("Unexpected trailing JSON content at index $pos")
+            }
+            return obj
+        }
+
+        private fun parseValue(): Any? {
+            skipWhitespace()
+            if (pos >= src.length) throw IllegalArgumentException("Unexpected end of JSON")
+            return when (val ch = src[pos]) {
+                '{' -> parseObject()
+                '[' -> parseArray()
+                '"' -> parseString()
+                't', 'f' -> parseBoolean()
+                'n' -> parseNull()
+                '-', in '0'..'9' -> parseNumber()
+                else -> throw IllegalArgumentException("Unexpected JSON character '$ch' at index $pos")
+            }
+        }
+
+        private fun parseObject(): Map<String, Any?> {
+            expect('{')
+            val map = LinkedHashMap<String, Any?>()
+            skipWhitespace()
+            if (peek('}')) {
+                pos++
+                return map
+            }
+            while (true) {
+                skipWhitespace()
+                val key = parseString()
+                skipWhitespace()
+                expect(':')
+                val value = parseValue()
+                map[key] = value
+                skipWhitespace()
+                when {
+                    peek(',') -> pos++
+                    peek('}') -> {
+                        pos++
+                        return map
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or '}' at index $pos")
+                }
+            }
+        }
+
+        private fun parseArray(): List<Any?> {
+            expect('[')
+            val list = ArrayList<Any?>()
+            skipWhitespace()
+            if (peek(']')) {
+                pos++
+                return list
+            }
+            while (true) {
+                val value = parseValue()
+                list.add(value)
+                skipWhitespace()
+                when {
+                    peek(',') -> pos++
+                    peek(']') -> {
+                        pos++
+                        return list
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or ']' at index $pos")
+                }
+            }
+        }
+
+        private fun parseString(): String {
+            expect('"')
+            val sb = StringBuilder()
+            while (pos < src.length) {
+                val ch = src[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (pos >= src.length) throw IllegalArgumentException("Unterminated escape at index $pos")
+                        when (val esc = src[pos++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (pos + 4 > src.length) {
+                                    throw IllegalArgumentException("Invalid unicode escape at index $pos")
+                                }
+                                val hex = src.substring(pos, pos + 4)
+                                sb.append(hex.toInt(16).toChar())
+                                pos += 4
+                            }
+                            else -> throw IllegalArgumentException("Invalid escape '\\$esc' at index ${pos - 1}")
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            throw IllegalArgumentException("Unterminated string literal")
+        }
+
+        private fun parseNumber(): Number {
+            val start = pos
+            if (src[pos] == '-') pos++
+            while (pos < src.length && src[pos].isDigit()) pos++
+            var isFloat = false
+            if (pos < src.length && src[pos] == '.') {
+                isFloat = true
+                pos++
+                if (pos >= src.length || !src[pos].isDigit()) {
+                    throw IllegalArgumentException("Invalid decimal number at index $pos")
+                }
+                while (pos < src.length && src[pos].isDigit()) pos++
+            }
+            if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+                isFloat = true
+                pos++
+                if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+                if (pos >= src.length || !src[pos].isDigit()) {
+                    throw IllegalArgumentException("Invalid exponent in number at index $pos")
+                }
+                while (pos < src.length && src[pos].isDigit()) pos++
+            }
+            val token = src.substring(start, pos)
+            return if (isFloat) {
+                token.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid double '$token'")
+            } else {
+                token.toLongOrNull() ?: token.toDoubleOrNull()
+                ?: throw IllegalArgumentException("Invalid integer '$token'")
+            }
+        }
+
+        private fun parseBoolean(): Boolean {
+            return if (src.startsWith("true", pos)) {
+                pos += 4
+                true
+            } else if (src.startsWith("false", pos)) {
+                pos += 5
+                false
+            } else {
+                throw IllegalArgumentException("Invalid boolean literal at index $pos")
+            }
+        }
+
+        private fun parseNull(): Any? {
+            if (src.startsWith("null", pos)) {
+                pos += 4
+                return null
+            }
+            throw IllegalArgumentException("Invalid null literal at index $pos")
+        }
+
+        private fun skipWhitespace() {
+            while (pos < src.length && src[pos].isWhitespace()) pos++
+        }
+
+        private fun peek(expected: Char): Boolean = pos < src.length && src[pos] == expected
+
+        private fun expect(expected: Char) {
+            if (pos >= src.length || src[pos] != expected) {
+                throw IllegalArgumentException("Expected '$expected' at index $pos")
+            }
+            pos++
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.objectOrNull(key: String): Map<String, Any?>? =
+        this[key] as? Map<String, Any?>
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.arrayOfObjects(key: String): List<Map<String, Any?>> {
+        val list = this[key] as? List<*> ?: return emptyList()
+        return list.mapNotNull { it as? Map<String, Any?> }
+    }
+
+    private fun Map<String, Any?>.stringOrNull(key: String): String? =
+        when (val v = this[key]) {
+            null -> null
+            is String -> v
+            else -> v.toString()
+        }
+
+    private fun Map<String, Any?>.stringOr(key: String, default: String): String =
+        stringOrNull(key) ?: default
+
+    private fun Map<String, Any?>.intOrNull(key: String): Int? =
+        when (val v = this[key]) {
+            is Number -> v.toInt()
+            is String -> v.toIntOrNull()
+            else -> null
+        }
+
+    private fun Map<String, Any?>.intOr(key: String, default: Int): Int =
+        intOrNull(key) ?: default
+
+    private fun Map<String, Any?>.longOrNull(key: String): Long? =
+        when (val v = this[key]) {
+            is Number -> v.toLong()
+            is String -> v.toLongOrNull()
+            else -> null
+        }
+
+    private fun Map<String, Any?>.longOr(key: String, default: Long): Long =
+        longOrNull(key) ?: default
+
+    private fun Map<String, Any?>.doubleOrNull(key: String): Double? =
+        when (val v = this[key]) {
+            is Number -> v.toDouble()
+            is String -> v.toDoubleOrNull()
+            else -> null
+        }
+
+    private fun Map<String, Any?>.doubleOr(key: String, default: Double): Double =
+        doubleOrNull(key) ?: default
+
+    private fun Map<String, Any?>.booleanOr(key: String, default: Boolean): Boolean =
+        when (val v = this[key]) {
+            is Boolean -> v
+            is String -> v.toBooleanStrictOrNull() ?: default
+            else -> default
+        }
+}

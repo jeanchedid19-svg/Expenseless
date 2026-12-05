@@ -1,0 +1,206 @@
+package com.expenseless.app.domain
+
+import com.expenseless.app.data.AccountEntity
+import com.expenseless.app.data.TrackedStockEntity
+
+data class PositionValuation(
+    val stock: TrackedStockEntity,
+    val sharesOwned: Double,
+    val averageBuyPrice: Double,
+    val effectivePrice: Double,
+    val marketValue: Double,
+    val costBasis: Double,
+    val unrealizedGainLoss: Double,
+    val unrealizedGainPercent: Double,
+    val dayChangeValue: Double,
+    val holdingAccountName: String?,
+    val hasHolding: Boolean
+)
+
+data class PortfolioSummary(
+    val totalMarketValue: Double = 0.0,
+    val totalCostBasis: Double = 0.0,
+    val totalUnrealizedGainLoss: Double = 0.0,
+    val totalUnrealizedGainPercent: Double = 0.0,
+    val totalDayChangeValue: Double = 0.0,
+    val totalDayChangePercent: Double = 0.0,
+    val holdingCount: Int = 0,
+    val positions: List<PositionValuation> = emptyList()
+)
+
+data class NetWorthSummary(
+    val cashAndSavingsTotal: Double = 0.0,
+    val portfolioValue: Double = 0.0,
+    val unlinkedInvestmentVaultsTotal: Double = 0.0,
+    val voucherTotal: Double = 0.0,
+    val includeVouchers: Boolean = false,
+    val totalAssets: Double = 0.0,
+    val unsettledDeferredCards: Double = 0.0,
+    val remainingLoanDebt: Double = 0.0,
+    val outstandingBnpl: Double = 0.0,
+    val totalLiabilities: Double = 0.0,
+    val netWorth: Double = 0.0,
+    val cashAllocationPercent: Double = 0.0,
+    val equityAllocationPercent: Double = 0.0,
+    val debtToAssetPercent: Double = 0.0
+)
+
+object PortfolioAnalyticsCalculator {
+
+    fun computePortfolio(
+        trackedStocks: List<TrackedStockEntity>,
+        accounts: List<AccountEntity>
+    ): PortfolioSummary {
+        val accountMap = accounts.filter { !it.isArchived }.associateBy { it.id }
+
+        var totalMarketValue = 0.0
+        var totalCostBasis = 0.0
+        var totalDayChangeValue = 0.0
+        var totalPreviousCloseBasis = 0.0
+        var holdingCount = 0
+
+        val positions = trackedStocks.map { stock ->
+            val shares = stock.sharesOwned.coerceAtLeast(0.0)
+            val pru = stock.averageBuyPrice.coerceAtLeast(0.0)
+            val hasHolding = shares > 0.0
+            val effectivePrice = if (stock.lastPrice > 0.0) stock.lastPrice else pru
+
+            if (hasHolding) {
+                holdingCount++
+                val marketValue = shares * effectivePrice
+                val costBasis = shares * pru
+                val unrealizedGainLoss = marketValue - costBasis
+                val unrealizedGainPercent = if (costBasis > 0.0) {
+                    (unrealizedGainLoss / costBasis) * 100.0
+                } else {
+                    0.0
+                }
+                val dayChangeValue = if (stock.lastPrice > 0.0) shares * stock.changeAmount else 0.0
+                val prevPrice = when {
+                    stock.previousClose > 0.0 -> stock.previousClose
+                    stock.lastPrice > 0.0 -> (stock.lastPrice - stock.changeAmount).coerceAtLeast(0.0)
+                    else -> effectivePrice
+                }
+
+                totalMarketValue += marketValue
+                totalCostBasis += costBasis
+                totalDayChangeValue += dayChangeValue
+                totalPreviousCloseBasis += shares * prevPrice
+
+                PositionValuation(
+                    stock = stock,
+                    sharesOwned = shares,
+                    averageBuyPrice = pru,
+                    effectivePrice = effectivePrice,
+                    marketValue = marketValue,
+                    costBasis = costBasis,
+                    unrealizedGainLoss = unrealizedGainLoss,
+                    unrealizedGainPercent = unrealizedGainPercent,
+                    dayChangeValue = dayChangeValue,
+                    holdingAccountName = stock.holdingAccountId?.let { accountMap[it]?.name },
+                    hasHolding = true
+                )
+            } else {
+                PositionValuation(
+                    stock = stock,
+                    sharesOwned = 0.0,
+                    averageBuyPrice = 0.0,
+                    effectivePrice = effectivePrice,
+                    marketValue = 0.0,
+                    costBasis = 0.0,
+                    unrealizedGainLoss = 0.0,
+                    unrealizedGainPercent = 0.0,
+                    dayChangeValue = 0.0,
+                    holdingAccountName = stock.holdingAccountId?.let { accountMap[it]?.name },
+                    hasHolding = false
+                )
+            }
+        }
+
+        val totalUnrealizedGainLoss = totalMarketValue - totalCostBasis
+        val totalUnrealizedGainPercent = if (totalCostBasis > 0.0) {
+            (totalUnrealizedGainLoss / totalCostBasis) * 100.0
+        } else {
+            0.0
+        }
+        val totalDayChangePercent = if (totalPreviousCloseBasis > 0.0) {
+            (totalDayChangeValue / totalPreviousCloseBasis) * 100.0
+        } else {
+            0.0
+        }
+
+        return PortfolioSummary(
+            totalMarketValue = totalMarketValue,
+            totalCostBasis = totalCostBasis,
+            totalUnrealizedGainLoss = totalUnrealizedGainLoss,
+            totalUnrealizedGainPercent = totalUnrealizedGainPercent,
+            totalDayChangeValue = totalDayChangeValue,
+            totalDayChangePercent = totalDayChangePercent,
+            holdingCount = holdingCount,
+            positions = positions
+        )
+    }
+
+    fun computeNetWorth(
+        forecastSummary: CashFlowForecastSummary,
+        portfolioSummary: PortfolioSummary,
+        loanHubSummary: LoanHubSummary,
+        installmentHubSummary: InstallmentHubSummary,
+        accounts: List<AccountEntity>,
+        includeVouchers: Boolean = false
+    ): NetWorthSummary {
+        val cashAndSavings = forecastSummary.checkingTotal + forecastSummary.savingsTotal
+        // Avoid double-counting an INVESTMENT vault when tracked stock positions explicitly link into that vault.
+        val linkedInvestmentAccountIds = portfolioSummary.positions
+            .filter { it.hasHolding }
+            .mapNotNull { it.stock.holdingAccountId }
+            .toSet()
+        val unlinkedInvestmentVaults = accounts
+            .filter { !it.isArchived && it.type == "INVESTMENT" && it.id !in linkedInvestmentAccountIds }
+            .sumOf { it.balance }
+
+        val voucherIncluded = if (includeVouchers) forecastSummary.voucherTotal else 0.0
+        val equitiesAndVaultsTotal = portfolioSummary.totalMarketValue + unlinkedInvestmentVaults
+        val totalAssets = cashAndSavings + equitiesAndVaultsTotal + voucherIncluded
+
+        val unsettledDeferred = forecastSummary.totalUnsettledDeferred.coerceAtLeast(0.0)
+        val remainingLoanDebt = loanHubSummary.totalRemainingDebt.coerceAtLeast(0.0)
+        val outstandingBnpl = installmentHubSummary.totalOutstandingLiability.coerceAtLeast(0.0)
+        val totalLiabilities = unsettledDeferred + remainingLoanDebt + outstandingBnpl
+
+        val netWorth = totalAssets - totalLiabilities
+        val positiveAssetBase = (cashAndSavings.coerceAtLeast(0.0) + equitiesAndVaultsTotal.coerceAtLeast(0.0) + voucherIncluded.coerceAtLeast(0.0))
+        val cashAllocationPercent = if (positiveAssetBase > 0.0) {
+            ((cashAndSavings.coerceAtLeast(0.0) / positiveAssetBase) * 100.0).coerceIn(0.0, 100.0)
+        } else {
+            0.0
+        }
+        val equityAllocationPercent = if (positiveAssetBase > 0.0) {
+            ((equitiesAndVaultsTotal.coerceAtLeast(0.0) / positiveAssetBase) * 100.0).coerceIn(0.0, 100.0)
+        } else {
+            0.0
+        }
+        val debtToAssetPercent = if (totalAssets > 0.0) {
+            ((totalLiabilities / totalAssets) * 100.0).coerceAtLeast(0.0)
+        } else {
+            0.0
+        }
+
+        return NetWorthSummary(
+            cashAndSavingsTotal = cashAndSavings,
+            portfolioValue = portfolioSummary.totalMarketValue,
+            unlinkedInvestmentVaultsTotal = unlinkedInvestmentVaults,
+            voucherTotal = forecastSummary.voucherTotal,
+            includeVouchers = includeVouchers,
+            totalAssets = totalAssets,
+            unsettledDeferredCards = unsettledDeferred,
+            remainingLoanDebt = remainingLoanDebt,
+            outstandingBnpl = outstandingBnpl,
+            totalLiabilities = totalLiabilities,
+            netWorth = netWorth,
+            cashAllocationPercent = cashAllocationPercent,
+            equityAllocationPercent = equityAllocationPercent,
+            debtToAssetPercent = debtToAssetPercent
+        )
+    }
+}

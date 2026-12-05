@@ -1,0 +1,392 @@
+package com.expenseless.app.service
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.expenseless.app.MainActivity
+import com.expenseless.app.R
+import com.expenseless.app.data.AppDatabase
+import com.expenseless.app.domain.BillingCycleCalculator
+import com.expenseless.app.domain.DailyLimitVerdict
+import com.expenseless.app.domain.DailySummaryCalculator
+import com.expenseless.app.domain.DailySummaryReport
+import com.expenseless.app.domain.DashboardAnalytics
+import com.expenseless.app.receiver.QuickLogReceiver
+import com.expenseless.app.widget.ExpenselessWidgetProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.util.Locale
+
+object QuickNotificationManager {
+
+    const val CHANNEL_PERSISTENT_ID = "channel_expenseless_persistent"
+    const val CHANNEL_DETECTIONS_ID = "channel_expenseless_detections"
+    const val CHANNEL_DAILY_SUMMARY_ID = "channel_expenseless_daily_summary"
+    private const val NOTIFICATION_PERSISTENT_ID = 1001
+    private const val NOTIFICATION_DAILY_SUMMARY_ID = 1002
+    private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun createNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationManager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            val persistentChannel = NotificationChannel(
+                CHANNEL_PERSISTENT_ID,
+                "Persistent Quick Add",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Shows current cycle spend and a 1-tap button to add an expense"
+                setShowBadge(false)
+            }
+
+            val detectionsChannel = NotificationChannel(
+                CHANNEL_DETECTIONS_ID,
+                "Bank Payment Detections",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts when a bank payment notification is detected with 1-tap logging"
+                enableVibration(true)
+                setShowBadge(true)
+            }
+
+            val dailySummaryChannel = NotificationChannel(
+                CHANNEL_DAILY_SUMMARY_ID,
+                "Daily Spending Summary",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Evening summary of today's merchants, limit check & updated daily pace"
+                enableVibration(true)
+                setShowBadge(true)
+            }
+
+            notificationManager.createNotificationChannel(persistentChannel)
+            notificationManager.createNotificationChannel(detectionsChannel)
+            notificationManager.createNotificationChannel(dailySummaryChannel)
+        }
+    }
+
+    private fun canPostNotifications(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun refreshOngoingIfEnabled(context: Context) {
+        val prefs = context.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
+        val isEnabled = prefs.getBoolean("pref_ongoing_quick_add", false)
+        if (isEnabled) {
+            updateOngoingNotification(context, true)
+        }
+    }
+
+    fun updateOngoingNotification(context: Context, isEnabled: Boolean) {
+        val appContext = context.applicationContext
+        val notificationManager =
+            appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        if (!isEnabled) {
+            notificationManager.cancel(NOTIFICATION_PERSISTENT_ID)
+            return
+        }
+
+        if (!canPostNotifications(appContext)) return
+
+        createNotificationChannels(appContext)
+
+        notificationScope.launch {
+            try {
+                val db = AppDatabase.getInstance(appContext)
+                val dao = db.expenseDao()
+                val setting = dao.getCycleSettingOnce()
+                val startDay = setting?.startDay ?: 26
+                val budget = setting?.monthlyBudget ?: 2200.0
+
+                val cycleWindow = BillingCycleCalculator.calculateCycle(
+                    referenceDate = LocalDate.now(),
+                    startDay = startDay,
+                    cycleOffset = 0
+                )
+
+                val transactions = dao.getTransactionsInRangeOnce(
+                    cycleWindow.startEpochDay,
+                    cycleWindow.endEpochDay
+                )
+
+                val summary = DashboardAnalytics.computeSummary(
+                    cycleWindow = cycleWindow,
+                    monthlyBudget = budget,
+                    cycleTransactions = transactions
+                )
+
+                val openIntent = Intent(appContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val openPendingIntent = PendingIntent.getActivity(
+                    appContext,
+                    101,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val quickAddIntent = Intent(appContext, MainActivity::class.java).apply {
+                    action = ExpenselessWidgetProvider.ACTION_QUICK_ADD
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val quickAddPendingIntent = PendingIntent.getActivity(
+                    appContext,
+                    102,
+                    quickAddIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val prefs = appContext.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
+                val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
+                val spentFormatted = String.format(Locale.US, "%.2f %s", summary.netSpend, currencySymbol)
+                val allowanceFormatted = String.format(Locale.US, "%.2f %s/d remaining", summary.recommendedDailyAllowance, currencySymbol)
+
+                val notification = NotificationCompat.Builder(appContext, CHANNEL_PERSISTENT_ID)
+                    .setSmallIcon(R.drawable.ic_stat_expenseless)
+                    .setContentTitle("EXPENSELESS // $spentFormatted SPENT")
+                    .setContentText("$allowanceFormatted (${cycleWindow.daysRemaining}d left)")
+                    .setOngoing(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setContentIntent(openPendingIntent)
+                    .addAction(
+                        R.drawable.ic_add_white,
+                        "+ QUICK ADD",
+                        quickAddPendingIntent
+                    )
+                    .build()
+
+                notificationManager.notify(NOTIFICATION_PERSISTENT_ID, notification)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    fun postDetectedPaymentNotification(
+        context: Context,
+        amount: Double,
+        place: String,
+        cardId: String?,
+        cardName: String?,
+        categoryId: String? = null,
+        rawDetectionId: Int = ((System.currentTimeMillis() and 0x7FFFFFFF) % 80000 + 2000).toInt()
+    ) {
+        val appContext = context.applicationContext
+        if (!canPostNotifications(appContext)) return
+
+        createNotificationChannels(appContext)
+
+        val notificationManager =
+            appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val prefs = appContext.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
+        val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
+        val displayCard = cardName ?: "Card"
+        val formattedAmount = String.format(Locale.US, "%.2f %s", amount, currencySymbol)
+
+        // 1. Confirm & Log right away (1-Tap background save!)
+        val confirmIntent = Intent(appContext, QuickLogReceiver::class.java).apply {
+            action = QuickLogReceiver.ACTION_CONFIRM_QUICK_LOG
+            putExtra(QuickLogReceiver.EXTRA_AMOUNT, amount)
+            putExtra(QuickLogReceiver.EXTRA_PLACE, place)
+            putExtra(QuickLogReceiver.EXTRA_CARD_ID, cardId)
+            putExtra(QuickLogReceiver.EXTRA_CATEGORY_ID, categoryId)
+            putExtra(QuickLogReceiver.EXTRA_NOTIFICATION_ID, rawDetectionId)
+        }
+        val confirmPendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            rawDetectionId,
+            confirmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // 2. Edit & Review before saving
+        val editIntent = Intent(appContext, MainActivity::class.java).apply {
+            action = ExpenselessWidgetProvider.ACTION_QUICK_ADD
+            putExtra(MainActivity.EXTRA_PREFILL_AMOUNT, amount)
+            putExtra(MainActivity.EXTRA_PREFILL_PLACE, place)
+            putExtra(MainActivity.EXTRA_PREFILL_CARD_ID, cardId)
+            putExtra(MainActivity.EXTRA_PREFILL_CATEGORY_ID, categoryId)
+            putExtra(QuickLogReceiver.EXTRA_NOTIFICATION_ID, rawDetectionId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val editPendingIntent = PendingIntent.getActivity(
+            appContext,
+            rawDetectionId + 1000,
+            editIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // 3. Dismiss Intent
+        val dismissIntent = Intent(appContext, QuickLogReceiver::class.java).apply {
+            action = QuickLogReceiver.ACTION_DISMISS_NOTIFICATION
+            putExtra(QuickLogReceiver.EXTRA_NOTIFICATION_ID, rawDetectionId)
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            rawDetectionId + 2000,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_DETECTIONS_ID)
+            .setSmallIcon(R.drawable.ic_stat_expenseless)
+            .setContentTitle("Log $formattedAmount at $place?")
+            .setContentText("Detected on $displayCard • Tap to record or edit")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(editPendingIntent)
+            .addAction(
+                R.drawable.ic_stat_expenseless,
+                "✓ LOG NOW",
+                confirmPendingIntent
+            )
+            .addAction(
+                R.drawable.ic_add_white,
+                "EDIT",
+                editPendingIntent
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "IGNORE",
+                dismissPendingIntent
+            )
+            .build()
+
+        notificationManager.notify(rawDetectionId, notification)
+    }
+
+    fun sendDailySummaryNow(context: Context) {
+        val appContext = context.applicationContext
+        notificationScope.launch {
+            try {
+                sendDailySummaryInternal(appContext)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    suspend fun sendDailySummaryInternal(context: Context) {
+        val appContext = context.applicationContext
+        val db = AppDatabase.getInstance(appContext)
+        val dao = db.expenseDao()
+        val setting = dao.getCycleSettingOnce()
+        val startDay = setting?.startDay ?: 26
+        val budget = setting?.monthlyBudget ?: 2200.0
+        val today = LocalDate.now()
+
+        val cycleWindow = BillingCycleCalculator.calculateCycle(
+            referenceDate = today,
+            startDay = startDay,
+            cycleOffset = 0
+        )
+        val cycleTransactions = dao.getTransactionsInRangeOnce(
+            cycleWindow.startEpochDay,
+            cycleWindow.endEpochDay
+        )
+
+        val prefs = appContext.getSharedPreferences(DailySummaryScheduler.PREFS_NAME, Context.MODE_PRIVATE)
+        val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
+        val excludeFixed = prefs.getBoolean(DailySummaryScheduler.PREF_DAILY_SUMMARY_EXCLUDE_FIXED, true)
+
+        val report = DailySummaryCalculator.compute(
+            today = today,
+            cycleWindow = cycleWindow,
+            monthlyBudget = budget,
+            cycleTransactions = cycleTransactions,
+            currencySymbol = currencySymbol,
+            excludeFixedBillsFromLimit = excludeFixed
+        )
+
+        postDailySummaryNotification(appContext, report)
+        ExpenselessWidgetProvider.updateAllWidgets(appContext)
+    }
+
+    fun postDailySummaryNotification(context: Context, report: DailySummaryReport) {
+        val appContext = context.applicationContext
+        if (!canPostNotifications(appContext)) return
+        createNotificationChannels(appContext)
+
+        val notificationManager =
+            appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val openSummaryIntent = Intent(appContext, MainActivity::class.java).apply {
+            action = DailySummaryScheduler.ACTION_OPEN_DAILY_SUMMARY
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openSummaryPendingIntent = PendingIntent.getActivity(
+            appContext,
+            105,
+            openSummaryIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (report.todayTransactions.isEmpty()) {
+            "Daily Summary • Zero-spend day!"
+        } else {
+            "Daily Summary • ${DailySummaryCalculator.formatMoney(report.todayTotalSpend, report.currencySymbol)} spent"
+        }
+        val updatedLimitText = "New daily limit: ${DailySummaryCalculator.formatMoney(report.updatedDailyLimit, report.currencySymbol)}/day"
+        val summaryLine = "${report.statusNote} • $updatedLimitText"
+
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(title)
+            .setSummaryText(updatedLimitText)
+
+        if (report.todayTransactions.isEmpty()) {
+            inboxStyle.addLine("No confirmed purchases logged today.")
+        } else {
+            report.todayTransactions.take(5).forEach { item ->
+                val fixedTag = if (item.isFixedBill) " [Fixed]" else ""
+                inboxStyle.addLine(
+                    "• ${item.place} — ${DailySummaryCalculator.formatMoney(item.amount, report.currencySymbol)} (${item.cardName})$fixedTag"
+                )
+            }
+            if (report.todayTransactions.size > 5) {
+                inboxStyle.addLine("+${report.todayTransactions.size - 5} more transactions today")
+            }
+        }
+        inboxStyle.addLine(report.statusNote)
+        inboxStyle.addLine(
+            "Updated limit: ${DailySummaryCalculator.formatMoney(report.updatedDailyLimit, report.currencySymbol)}/day (${report.remainingDaysAfterToday}d left)"
+        )
+
+        val priority = if (report.verdict == DailyLimitVerdict.OVER_LIMIT) {
+            NotificationCompat.PRIORITY_HIGH
+        } else {
+            NotificationCompat.PRIORITY_DEFAULT
+        }
+
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_DAILY_SUMMARY_ID)
+            .setSmallIcon(R.drawable.ic_stat_expenseless)
+            .setContentTitle(title)
+            .setContentText(summaryLine)
+            .setStyle(inboxStyle)
+            .setPriority(priority)
+            .setAutoCancel(true)
+            .setContentIntent(openSummaryPendingIntent)
+            .build()
+
+        notificationManager.notify(NOTIFICATION_DAILY_SUMMARY_ID, notification)
+    }
+}

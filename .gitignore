@@ -1,0 +1,31 @@
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.cxx/
+
+# Local config & signing keys
+local.properties
+*.jks
+*.keystore
+
+# IDE files
+.idea/
+*.iml
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Release/debug APKs & local archive
+*.apk
+archive/
+
+# Local-only docs, agent rules, setup helpers & sample CSV
+ROADMAP.md
+AGENTS.md
+setup_dev_environment.bat
+setup_dev_environment.ps1
+sample_expenses_26_10_to_25_11.csv

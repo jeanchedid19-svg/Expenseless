@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Main wallet shadow / offset depth -->
+    <path
+        android:fillColor="#291F1A24"
+        android:pathData="M35,38 H71 A7,7 0 0,1 78,45 V69 A7,7 0 0,1 71,76 H35 A7,7 0 0,1 28,69 V45 A7,7 0 0,1 35,38 Z" />
+
+    <!-- Primary rounded wallet body (safe zone 28..79) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35,36 H71 A7,7 0 0,1 78,43 V67 A7,7 0 0,1 71,74 H35 A7,7 0 0,1 28,67 V43 A7,7 0 0,1 35,36 Z" />
+
+    <!-- Top subtle card crease stripe -->
+    <path
+        android:fillColor="#FFFDE8DF"
+        android:pathData="M34,42 H60 A1.5,1.5 0 0,1 61.5,43.5 V44 A1.5,1.5 0 0,1 60,45.5 H34 A1.5,1.5 0 0,1 32.5,44 V43.5 A1.5,1.5 0 0,1 34,42 Z" />
+
+    <!-- Rising expense / insight bars inside wallet -->
+    <path
+        android:fillColor="#FFFF6B6B"
+        android:pathData="M35,57 H38 A1.5,1.5 0 0,1 39.5,58.5 V65 A1.5,1.5 0 0,1 38,66.5 H35 A1.5,1.5 0 0,1 33.5,65 V58.5 A1.5,1.5 0 0,1 35,57 Z" />
+    <path
+        android:fillColor="#FFFF8E53"
+        android:pathData="M43,53 H46 A1.5,1.5 0 0,1 47.5,54.5 V65 A1.5,1.5 0 0,1 46,66.5 H43 A1.5,1.5 0 0,1 41.5,65 V54.5 A1.5,1.5 0 0,1 43,53 Z" />
+    <path
+        android:fillColor="#FF10B981"
+        android:pathData="M51,48 H54 A1.5,1.5 0 0,1 55.5,49.5 V65 A1.5,1.5 0 0,1 54,66.5 H51 A1.5,1.5 0 0,1 49.5,65 V49.5 A1.5,1.5 0 0,1 51,48 Z" />
+
+    <!-- Wallet clasp tab -->
+    <path
+        android:fillColor="#FF1F1A24"
+        android:pathData="M65,50 H79 A3,3 0 0,1 82,53 V57 A3,3 0 0,1 79,60 H65 A5,5 0 0,1 60,55 V55 A5,5 0 0,1 65,50 Z" />
+
+    <!-- Clasp pin dot -->
+    <path
+        android:fillColor="#FFFFB347"
+        android:pathData="M65.5,55 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+
+    <!-- Top-right Expenseless spark emblem -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M74,27 Q74,33.5 80.5,33.5 Q74,33.5 74,40 Q74,33.5 67.5,33.5 Q74,33.5 74,27 Z" />
+</vector>

@@ -1,0 +1,405 @@
+package com.expenseless.app.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+@Database(
+    entities = [
+        CardEntity::class,
+        CategoryEntity::class,
+        TransactionEntity::class,
+        CycleSettingEntity::class,
+        InstallmentPlanEntity::class,
+        InstallmentSliceEntity::class,
+        SubscriptionEntity::class,
+        LoanEntity::class,
+        IncomeSourceEntity::class,
+        TrackedStockEntity::class,
+        AccountEntity::class,
+        AccountTransferEntity::class,
+        IncomeEntryEntity::class
+    ],
+    version = 7,
+    exportSchema = false
+)
+abstract class AppDatabase : RoomDatabase() {
+
+    abstract fun expenseDao(): ExpenseDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `installment_plans` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `totalAmount` REAL NOT NULL,
+                        `installmentAmount` REAL NOT NULL,
+                        `totalInstallments` INTEGER NOT NULL,
+                        `paidInstallments` INTEGER NOT NULL,
+                        `cardId` TEXT,
+                        `categoryId` TEXT,
+                        `startDateEpochDay` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `installmentPlanId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `transactionStatus` TEXT NOT NULL DEFAULT 'CONFIRMED'")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `ndfStatus` TEXT NOT NULL DEFAULT 'NONE'")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `ndfBatchId` TEXT DEFAULT NULL")
+
+                // Backfill NDF statuses for existing v1.0.0 user data
+                db.execSQL("UPDATE `transactions` SET `ndfStatus` = 'OPEN' WHERE `isNdf` = 1 AND `amount` > 0")
+                db.execSQL("UPDATE `transactions` SET `ndfStatus` = 'REFUND' WHERE `isNdf` = 1 AND `amount` < 0")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `subscriptions` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `billingDayOfMonth` INTEGER NOT NULL,
+                        `startDateEpochDay` INTEGER NOT NULL,
+                        `endDateEpochDay` INTEGER,
+                        `cardId` TEXT NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `loans` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `startDateEpochDay` INTEGER NOT NULL,
+                        `durationMonths` INTEGER NOT NULL,
+                        `paymentDayOfMonth` INTEGER NOT NULL,
+                        `monthlyInstallment` REAL NOT NULL,
+                        `cardId` TEXT NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `subscriptionId` TEXT")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `loanId` TEXT")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `income_sources` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `monthlyAmount` REAL NOT NULL,
+                        `payDayOfMonth` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `tracked_stocks` (
+                        `symbol` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `exchange` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `assetType` TEXT NOT NULL,
+                        `lastPrice` REAL NOT NULL,
+                        `previousClose` REAL NOT NULL,
+                        `changeAmount` REAL NOT NULL,
+                        `changePercent` REAL NOT NULL,
+                        `dayHigh` REAL NOT NULL,
+                        `dayLow` REAL NOT NULL,
+                        `sparklineCsv` TEXT NOT NULL,
+                        `lastUpdatedEpochMs` INTEGER NOT NULL,
+                        `addedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`symbol`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `settlementMode` TEXT NOT NULL DEFAULT 'IMMEDIATE'")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `debitDayOfMonth` INTEGER NOT NULL DEFAULT 2")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `linkedAccountId` TEXT DEFAULT NULL")
+
+                db.execSQL("ALTER TABLE `income_sources` ADD COLUMN `targetAccountId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `income_sources` ADD COLUMN `targetCardId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `income_sources` ADD COLUMN `incomeKind` TEXT NOT NULL DEFAULT 'FIXED'")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `accounts` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `colorHex` TEXT NOT NULL,
+                        `balance` REAL NOT NULL,
+                        `minimumBuffer` REAL NOT NULL,
+                        `targetBalance` REAL,
+                        `apyPercent` REAL,
+                        `lastReconciledEpochMs` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `account_transfers` (
+                        `id` TEXT NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `fromAccountId` TEXT NOT NULL,
+                        `toAccountId` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `income_entries` (
+                        `id` TEXT NOT NULL,
+                        `sourceId` TEXT,
+                        `title` TEXT NOT NULL,
+                        `targetAccountId` TEXT,
+                        `targetCardId` TEXT,
+                        `expectedDateEpochDay` INTEGER NOT NULL,
+                        `expectedAmount` REAL NOT NULL,
+                        `actualAmount` REAL,
+                        `receivedDateEpochDay` INTEGER,
+                        `status` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+
+                val nowMs = System.currentTimeMillis()
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `accounts` (`id`, `name`, `type`, `colorHex`, `balance`, `minimumBuffer`, `targetBalance`, `apyPercent`, `lastReconciledEpochMs`, `isArchived`) " +
+                        "VALUES ('acc_sg', 'SG Checking', 'CHECKING', '#1E293B', 0.0, 300.0, NULL, NULL, $nowMs, 0)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `accounts` (`id`, `name`, `type`, `colorHex`, `balance`, `minimumBuffer`, `targetBalance`, `apyPercent`, `lastReconciledEpochMs`, `isArchived`) " +
+                        "VALUES ('acc_livret_a', 'Livret A', 'SAVINGS', '#10B981', 0.0, 0.0, 10000.0, 2.4, $nowMs, 0)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `accounts` (`id`, `name`, `type`, `colorHex`, `balance`, `minimumBuffer`, `targetBalance`, `apyPercent`, `lastReconciledEpochMs`, `isArchived`) " +
+                        "VALUES ('acc_edenred', 'Edenred', 'VOUCHER', '#FF5A5F', 0.0, 0.0, NULL, NULL, $nowMs, 0)"
+                )
+
+                // Backfill settlement behaviors and linked accounts for existing cards without losing user data
+                db.execSQL(
+                    "UPDATE `cards` SET `settlementMode` = 'DEFERRED_MONTHLY', `debitDayOfMonth` = 2, `linkedAccountId` = 'acc_sg' " +
+                        "WHERE `id` = 'card_amex' OR LOWER(`name`) LIKE '%amex%' OR LOWER(`name`) LIKE '%american express%'"
+                )
+                db.execSQL(
+                    "UPDATE `cards` SET `settlementMode` = 'RINGFENCED', `debitDayOfMonth` = 31, `linkedAccountId` = 'acc_edenred' " +
+                        "WHERE `id` = 'card_edenred' OR `type` = 'MEAL_VOUCHER' OR LOWER(`name`) LIKE '%edenred%' OR LOWER(`name`) LIKE '%swile%' OR LOWER(`name`) LIKE '%ticket%'"
+                )
+                db.execSQL(
+                    "UPDATE `cards` SET `settlementMode` = 'IMMEDIATE', `linkedAccountId` = 'acc_sg' WHERE `linkedAccountId` IS NULL"
+                )
+                db.execSQL(
+                    "UPDATE `income_sources` SET `targetAccountId` = 'acc_sg' WHERE `targetAccountId` IS NULL"
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tracked_stocks` ADD COLUMN `sharesOwned` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `tracked_stocks` ADD COLUMN `averageBuyPrice` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `tracked_stocks` ADD COLUMN `holdingAccountId` TEXT DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `installment_plans` ADD COLUMN `comments` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `installment_plans` ADD COLUMN `tripTag` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `installment_plans` ADD COLUMN `autoScheduleFuture` INTEGER NOT NULL DEFAULT 1")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `installment_slices` (
+                        `id` TEXT NOT NULL,
+                        `planId` TEXT NOT NULL,
+                        `installmentIndex` INTEGER NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `dueDateEpochDay` INTEGER NOT NULL,
+                        `paidDateEpochDay` INTEGER,
+                        `status` TEXT NOT NULL,
+                        `transactionId` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_installment_slices_planId` ON `installment_slices` (`planId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_installment_slices_transactionId` ON `installment_slices` (`transactionId`)")
+
+                // Backfill installment_slices from existing plans & linked transactions without data loss
+                val plansCursor = db.query(
+                    "SELECT `id`, `totalAmount`, `installmentAmount`, `totalInstallments`, `paidInstallments`, `startDateEpochDay` FROM `installment_plans`"
+                )
+                plansCursor.use { pc ->
+                    while (pc.moveToNext()) {
+                        val planId = pc.getString(0)
+                        val totalAmount = pc.getDouble(1)
+                        val perSliceAmount = pc.getDouble(2)
+                        val totalInstallments = pc.getInt(3).coerceAtLeast(1)
+                        val legacyPaidCount = pc.getInt(4).coerceIn(0, totalInstallments)
+                        val startDateEpoch = pc.getLong(5)
+
+                        data class LinkedTxRow(
+                            val id: String,
+                            val dateEpochDay: Long,
+                            val amount: Double,
+                            val installmentIndex: Int?,
+                            val transactionStatus: String,
+                            val tripTag: String?
+                        )
+
+                        val linkedTxs = mutableListOf<LinkedTxRow>()
+                        db.query(
+                            "SELECT `id`, `dateEpochDay`, `amount`, `installmentIndex`, `transactionStatus`, `tripTag` FROM `transactions` WHERE `installmentPlanId` = ? ORDER BY COALESCE(`installmentIndex`, 999999) ASC, `dateEpochDay` ASC",
+                            arrayOf(planId)
+                        ).use { tc ->
+                            while (tc.moveToNext()) {
+                                linkedTxs.add(
+                                    LinkedTxRow(
+                                        id = tc.getString(0),
+                                        dateEpochDay = tc.getLong(1),
+                                        amount = tc.getDouble(2),
+                                        installmentIndex = if (tc.isNull(3)) null else tc.getInt(3),
+                                        transactionStatus = tc.getString(4) ?: "CONFIRMED",
+                                        tripTag = if (tc.isNull(5)) null else tc.getString(5)
+                                    )
+                                )
+                            }
+                        }
+
+                        val inferredTripTag = linkedTxs.firstNotNullOfOrNull { it.tripTag?.takeIf { tag -> tag.isNotBlank() } }
+                        val inferredAutoSchedule = if (linkedTxs.size >= totalInstallments || totalInstallments <= 1) 1 else 0
+
+                        val remainingPool = linkedTxs.toMutableList()
+                        var paidCount = 0
+
+                        for (idx in 1..totalInstallments) {
+                            val matchedTx = remainingPool.firstOrNull { it.installmentIndex == idx }
+                                ?: remainingPool.firstOrNull()
+                            if (matchedTx != null) {
+                                remainingPool.remove(matchedTx)
+                            }
+                            val defaultDue = startDateEpoch + (idx - 1) * 30L
+                            val defaultAmount = if (idx == totalInstallments && totalAmount > 0.0) {
+                                kotlin.math.max(0.0, kotlin.math.round((totalAmount - perSliceAmount * (totalInstallments - 1)) * 100.0) / 100.0)
+                            } else {
+                                perSliceAmount
+                            }
+
+                            val isPaid = if (matchedTx != null) {
+                                matchedTx.transactionStatus != "SCHEDULED"
+                            } else {
+                                linkedTxs.isEmpty() && idx <= legacyPaidCount
+                            }
+                            if (isPaid) paidCount++
+
+                            val dueEpoch = matchedTx?.dateEpochDay ?: defaultDue
+                            val paidEpoch = if (isPaid) (matchedTx?.dateEpochDay ?: dueEpoch) else null
+                            val amount = matchedTx?.amount ?: defaultAmount
+                            val sliceStatus = if (isPaid) "PAID" else "UNPAID"
+                            val sliceId = "slice_${planId}_$idx"
+
+                            db.execSQL(
+                                "INSERT OR REPLACE INTO `installment_slices` (`id`, `planId`, `installmentIndex`, `amount`, `dueDateEpochDay`, `paidDateEpochDay`, `status`, `transactionId`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                arrayOf<Any?>(
+                                    sliceId,
+                                    planId,
+                                    idx,
+                                    amount,
+                                    dueEpoch,
+                                    paidEpoch,
+                                    sliceStatus,
+                                    matchedTx?.id
+                                )
+                            )
+                        }
+
+                        val planStatus = if (paidCount >= totalInstallments) "COMPLETED" else "ACTIVE"
+                        db.execSQL(
+                            "UPDATE `installment_plans` SET `tripTag` = ?, `autoScheduleFuture` = ?, `paidInstallments` = ?, `status` = ? WHERE `id` = ?",
+                            arrayOf<Any?>(inferredTripTag, inferredAutoSchedule, paidCount, planStatus, planId)
+                        )
+                    }
+                }
+            }
+        }
+
+        fun getInstance(context: Context): AppDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "expenseless.db"
+                )
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addCallback(object : Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            super.onCreate(db)
+                            CoroutineScope(Dispatchers.IO).launch {
+                                INSTANCE?.expenseDao()?.let { dao ->
+                                    if (dao.getAccountCount() == 0) {
+                                        dao.insertAccounts(SeedData.defaultAccounts)
+                                    }
+                                    if (dao.getCardCount() == 0) {
+                                        dao.insertCards(SeedData.defaultCards)
+                                    }
+                                    if (dao.getCategoryCount() == 0) {
+                                        dao.insertCategories(SeedData.defaultCategories)
+                                    }
+                                    if (dao.getCycleSettingOnce() == null) {
+                                        dao.upsertCycleSetting(SeedData.defaultCycleSetting)
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    .fallbackToDestructiveMigration()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
+        }
+    }
+}

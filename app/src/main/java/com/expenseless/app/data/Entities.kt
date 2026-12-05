@@ -1,0 +1,249 @@
+package com.expenseless.app.data
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import java.time.LocalDate
+import java.util.UUID
+
+@Entity(tableName = "cards")
+data class CardEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val colorHex: String,
+    val type: String, // "CREDIT", "DEBIT", "MEAL_VOUCHER", "WALLET"
+    val billingCutoffDay: Int = 25,
+    val settlementMode: String = "IMMEDIATE", // "IMMEDIATE", "DEFERRED_MONTHLY", "RINGFENCED"
+    val debitDayOfMonth: Int = 2,
+    val linkedAccountId: String? = null
+)
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val iconName: String,
+    val colorHex: String
+)
+
+@Entity(tableName = "installment_plans")
+data class InstallmentPlanEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val totalAmount: Double,
+    val installmentAmount: Double,
+    val totalInstallments: Int,
+    val paidInstallments: Int = 1,
+    val cardId: String?,
+    val categoryId: String?,
+    val startDateEpochDay: Long,
+    val status: String = "ACTIVE", // "ACTIVE", "COMPLETED"
+    val comments: String = "",
+    val tripTag: String? = null,
+    val autoScheduleFuture: Boolean = true
+) {
+    val startLocalDate: LocalDate
+        get() = LocalDate.ofEpochDay(startDateEpochDay)
+}
+
+@Entity(
+    tableName = "installment_slices",
+    indices = [
+        Index(value = ["planId"]),
+        Index(value = ["transactionId"])
+    ]
+)
+data class InstallmentSliceEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val planId: String,
+    val installmentIndex: Int,
+    val amount: Double,
+    val dueDateEpochDay: Long,
+    val paidDateEpochDay: Long? = null,
+    val status: String = "UNPAID", // "PAID" or "UNPAID"
+    val transactionId: String? = null
+) {
+    val dueLocalDate: LocalDate
+        get() = LocalDate.ofEpochDay(dueDateEpochDay)
+
+    val paidLocalDate: LocalDate?
+        get() = paidDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+}
+
+@Entity(
+    tableName = "transactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = CardEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["cardId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index(value = ["dateEpochDay"]),
+        Index(value = ["cardId"]),
+        Index(value = ["categoryId"]),
+        Index(value = ["place"])
+    ]
+)
+data class TransactionEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val dateEpochDay: Long,
+    val place: String,
+    val comments: String = "",
+    val amount: Double, // Positive = Expense, Negative = Reimbursement / Credit (e.g. -75.00€ NDF)
+    val cardId: String?,
+    val categoryId: String?,
+    val isNdf: Boolean = false,
+    val isInstallment: Boolean = false,
+    val installmentIndex: Int? = null,
+    val installmentTotal: Int? = null,
+    val splitGroupId: String? = null,
+    val tripTag: String? = null,
+    val installmentPlanId: String? = null,
+    val transactionStatus: String = "CONFIRMED", // "CONFIRMED" or "SCHEDULED"
+    val ndfStatus: String = "NONE", // "NONE", "OPEN", "SUBMITTED", "SETTLED", "REFUND"
+    val ndfBatchId: String? = null,
+    val subscriptionId: String? = null,
+    val loanId: String? = null
+) {
+    val localDate: LocalDate
+        get() = LocalDate.ofEpochDay(dateEpochDay)
+}
+
+@Entity(tableName = "subscriptions")
+data class SubscriptionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val amount: Double,
+    val billingDayOfMonth: Int,
+    val startDateEpochDay: Long,
+    val endDateEpochDay: Long? = null,
+    val cardId: String,
+    val categoryId: String,
+    val status: String = "ACTIVE" // "ACTIVE", "STOPPED"
+)
+
+@Entity(tableName = "loans")
+data class LoanEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val startDateEpochDay: Long,
+    val durationMonths: Int,
+    val paymentDayOfMonth: Int,
+    val monthlyInstallment: Double,
+    val cardId: String,
+    val categoryId: String,
+    val status: String = "ACTIVE" // "ACTIVE", "COMPLETED"
+)
+
+@Entity(tableName = "cycle_settings")
+data class CycleSettingEntity(
+    @PrimaryKey val id: Int = 1,
+    val startDay: Int = 26, // Default 26th to 25th pay cycle
+    val monthlyBudget: Double = 2200.0
+)
+
+@Entity(tableName = "income_sources")
+data class IncomeSourceEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val monthlyAmount: Double,
+    val payDayOfMonth: Int = 26,
+    val isActive: Boolean = true,
+    val targetAccountId: String? = null,
+    val targetCardId: String? = null,
+    val incomeKind: String = "FIXED" // "FIXED", "VARIABLE_RECURRING"
+)
+
+@Entity(tableName = "accounts")
+data class AccountEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val type: String = "CHECKING", // "CHECKING", "SAVINGS", "VOUCHER", "INVESTMENT"
+    val colorHex: String = "#1E293B",
+    val balance: Double = 0.0,
+    val minimumBuffer: Double = 0.0,
+    val targetBalance: Double? = null,
+    val apyPercent: Double? = null,
+    val lastReconciledEpochMs: Long = System.currentTimeMillis(),
+    val isArchived: Boolean = false
+)
+
+@Entity(tableName = "account_transfers")
+data class AccountTransferEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val dateEpochDay: Long,
+    val fromAccountId: String,
+    val toAccountId: String, // Target AccountEntity id, or "card_settlement:<cardId>" for CARD_SETTLEMENT
+    val amount: Double,
+    val note: String = "",
+    val kind: String = "TRANSFER" // "TRANSFER", "CARD_SETTLEMENT", "INVESTMENT_CONTRIBUTION"
+)
+
+@Entity(tableName = "income_entries")
+data class IncomeEntryEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val sourceId: String? = null,
+    val title: String,
+    val targetAccountId: String? = null,
+    val targetCardId: String? = null,
+    val expectedDateEpochDay: Long,
+    val expectedAmount: Double,
+    val actualAmount: Double? = null,
+    val receivedDateEpochDay: Long? = null,
+    val status: String = "EXPECTED", // "EXPECTED", "RECEIVED", "SKIPPED"
+    val notes: String = ""
+)
+
+@Entity(tableName = "tracked_stocks")
+data class TrackedStockEntity(
+    @PrimaryKey val symbol: String,
+    val displayName: String,
+    val exchange: String = "",
+    val currency: String = "USD",
+    val assetType: String = "STOCK", // "STOCK", "ETF", "INDEX"
+    val lastPrice: Double = 0.0,
+    val previousClose: Double = 0.0,
+    val changeAmount: Double = 0.0,
+    val changePercent: Double = 0.0,
+    val dayHigh: Double = 0.0,
+    val dayLow: Double = 0.0,
+    val sparklineCsv: String = "",
+    val lastUpdatedEpochMs: Long = 0L,
+    val addedAtEpochMs: Long = System.currentTimeMillis(),
+    val sharesOwned: Double = 0.0,
+    val averageBuyPrice: Double = 0.0,
+    val holdingAccountId: String? = null
+)
+
+data class TransactionWithDetails(
+    @Embedded val transaction: TransactionEntity,
+    @Relation(
+        parentColumn = "cardId",
+        entityColumn = "id"
+    )
+    val card: CardEntity?,
+    @Relation(
+        parentColumn = "categoryId",
+        entityColumn = "id"
+    )
+    val category: CategoryEntity?
+)
+
+data class MerchantSuggestion(
+    val place: String,
+    val categoryId: String?,
+    val cardId: String?,
+    val usageCount: Int
+)
