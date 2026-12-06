@@ -70,6 +70,7 @@ import com.expenseless.app.service.DailySummaryScheduler
 import com.expenseless.app.service.QuickNotificationManager
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.widget.ExpenselessWidgetProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -78,8 +79,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -929,7 +932,7 @@ class ExpenselessViewModel(
             includeVouchersInNetWorth = wealth.includeVouchersInNetWorth,
             driveSyncState = wealth.driveSyncState
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ExpenselessUiState()
@@ -955,7 +958,9 @@ class ExpenselessViewModel(
                 if (drive.isSyncing) {
                     return@collect
                 }
-                val snapshot = generateCurrentFinancialSnapshot()
+                val snapshot = withContext(Dispatchers.Default) {
+                    generateCurrentFinancialSnapshot()
+                }
                 val syncedHash = driveSyncManager.getLastSyncedContentHash()
                 if (snapshot.contentFingerprint == syncedHash) {
                     autoSyncJob?.cancel()
@@ -2754,7 +2759,7 @@ class ExpenselessViewModel(
     suspend fun exportFullBackupJson(): String {
         val snapshot = AppBackupSnapshot(
             schemaVersion = AppBackupManager.CURRENT_SCHEMA_VERSION,
-            appVersion = "2.8.1",
+            appVersion = "2.8.2",
             exportedAtEpochMs = System.currentTimeMillis(),
             cycleSetting = dao.getCycleSettingOnce(),
             cards = dao.getAllCardsOnce(),

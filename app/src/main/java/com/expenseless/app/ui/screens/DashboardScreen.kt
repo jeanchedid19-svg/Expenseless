@@ -131,7 +131,7 @@ fun DashboardScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "cycle_selector") {
             Spacer(modifier = Modifier.height(4.dp))
             CycleSelectorBar(
                 summary = summary,
@@ -143,15 +143,15 @@ fun DashboardScreen(
             )
         }
 
-        item {
+        item(key = "budget_hero") {
             BudgetHeroCard(summary = summary)
         }
 
-        item {
+        item(key = "cycle_highlights") {
             CycleHighlightsStrip(summary = summary)
         }
 
-        item {
+        item(key = "ai_daily_row") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -239,7 +239,7 @@ fun DashboardScreen(
         }
 
         if (forecastSummary.accountSummaries.isNotEmpty()) {
-            item {
+            item(key = "free_cash_card") {
                 val freeCashPositive = forecastSummary.totalTrueFreeCash >= 0.0
                 val freeCashColor = if (freeCashPositive) Color(0xFF10B981) else WarmCoral
                 Surface(
@@ -302,7 +302,7 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        item(key = "category_donut") {
             CategoryDonutSection(
                 categoryBreakdowns = summary.categoryBreakdowns,
                 isDark = isDark,
@@ -310,7 +310,7 @@ fun DashboardScreen(
             )
         }
 
-        item {
+        item(key = "quick_hub_row") {
             Phase3QuickHubRow(
                 installmentHubSummary = installmentHubSummary,
                 ndfLedgerSummary = ndfLedgerSummary,
@@ -325,21 +325,21 @@ fun DashboardScreen(
             )
         }
 
-        item {
+        item(key = "card_spend") {
             CardSpendSection(
                 cardBreakdowns = summary.cardBreakdowns,
                 isDark = isDark
             )
         }
 
-        item {
+        item(key = "installments_summary") {
             InstallmentsSummaryCard(
                 hubSummary = installmentHubSummary,
                 onClick = onOpenInstallmentHub
             )
         }
 
-        item {
+        item(key = "bottom_spacer") {
             Spacer(modifier = Modifier.navigationBarsPadding().height(164.dp))
         }
     }

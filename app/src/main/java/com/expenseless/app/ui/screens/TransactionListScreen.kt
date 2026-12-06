@@ -356,7 +356,7 @@ fun TransactionListScreen(
                     }
                 }
 
-                item {
+                item(key = "bottom_spacer") {
                     Spacer(modifier = Modifier.navigationBarsPadding().height(164.dp))
                 }
             }

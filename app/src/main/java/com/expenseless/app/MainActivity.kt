@@ -18,6 +18,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,14 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -122,9 +118,11 @@ import com.expenseless.app.ui.theme.NothingRed
 import com.expenseless.app.ui.theme.WarmCoral
 import com.expenseless.app.widget.ExpenselessWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
 
@@ -165,6 +163,24 @@ class MainActivity : ComponentActivity() {
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+                var pageScrollJob by remember { mutableStateOf<Job?>(null) }
+                fun navigateToPage(targetPage: Int) {
+                    val safeTarget = targetPage.coerceIn(0, 3)
+                    pageScrollJob?.cancel()
+                    pageScrollJob = coroutineScope.launch {
+                        if (abs(safeTarget - pagerState.currentPage) > 1) {
+                            pagerState.scrollToPage(safeTarget)
+                        } else {
+                            pagerState.animateScrollToPage(
+                                page = safeTarget,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        }
+                    }
+                }
                 var showAddSheet by remember { mutableStateOf(false) }
                 var showSettingsSheet by remember { mutableStateOf(false) }
                 var showCsvGuideDialog by remember { mutableStateOf(false) }
@@ -430,8 +446,15 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
-                    val backdropLayer = rememberGraphicsLayer()
-                    var pagerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+                    val backgroundColor = MaterialTheme.colorScheme.background
+                    val bottomScrimBrush = remember(backgroundColor) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                backgroundColor.copy(alpha = 0.90f)
+                            )
+                        )
+                    }
                     val fabRimBrush = remember {
                         Brush.linearGradient(
                             colors = listOf(
@@ -445,20 +468,11 @@ class MainActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         HorizontalPager(
                             state = pagerState,
-                            beyondViewportPageCount = 3,
+                            beyondViewportPageCount = 1,
                             key = { page -> page },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(top = innerPadding.calculateTopPadding())
-                                .onGloballyPositioned { coords ->
-                                    pagerOriginInRoot = coords.positionInRoot()
-                                }
-                                .drawWithContent {
-                                    backdropLayer.record {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                    drawLayer(backdropLayer)
-                                }
                         ) { page ->
                             when (page) {
                                 0 -> DashboardScreen(
@@ -480,9 +494,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSubscriptionHub = { showSubscriptionHubSheet = true },
                                     onOpenLoanHub = { showLoanHubSheet = true },
                                     onOpenTripHub = { showTripHubSheet = true },
-                                    onOpenCashFlow = {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                                    },
+                                    onOpenCashFlow = { navigateToPage(2) },
                                     onOpenDailySummary = { showDailySummarySheet = true },
                                     onOpenGeminiAdvisor = {
                                         geminiDraftPrompt = ""
@@ -490,7 +502,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onDrillDownToCategory = { catId ->
                                         viewModel.drillDownToCategory(catId)
-                                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                                        navigateToPage(1)
                                     }
                                 )
 
@@ -581,9 +593,7 @@ class MainActivity : ComponentActivity() {
                                         isActivePage = isInvestmentsActive,
                                         onRefreshStocks = viewModel::refreshTrackedStocks,
                                         onOpenManageIncome = { showManageIncomeSheet = true },
-                                        onOpenCashFlow = {
-                                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                                        },
+                                        onOpenCashFlow = { navigateToPage(2) },
                                         onOpenAddStock = {
                                             viewModel.clearStockSearch()
                                             showAddStockSheet = true
@@ -638,16 +648,20 @@ class MainActivity : ComponentActivity() {
                                 .padding(start = 16.dp, end = 16.dp, bottom = 160.dp)
                         )
 
+                        // Lightweight bottom edge fade scrim behind floating dock
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .height(104.dp)
+                                .background(bottomScrimBrush)
+                        )
+
                         FloatingBottomNavBar(
                             currentPageProvider = { pagerState.currentPage },
                             offsetFractionProvider = { pagerState.currentPageOffsetFraction },
-                            onSelectPage = { targetPage ->
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(targetPage)
-                                }
-                            },
-                            backdropLayer = backdropLayer,
-                            backdropOriginInRoot = pagerOriginInRoot,
+                            onSelectPage = ::navigateToPage,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
@@ -823,7 +837,7 @@ class MainActivity : ComponentActivity() {
                         onInspectTripTransactions = { tag ->
                             showTripHubSheet = false
                             viewModel.drillDownToTripTag(tag)
-                            coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                            navigateToPage(1)
                         },
                         onAddTripTransaction = { tag ->
                             showTripHubSheet = false

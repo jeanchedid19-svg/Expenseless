@@ -2,7 +2,7 @@
 
 A native, local-first Android expense tracker and personal finance companion built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room (SQLite)**.
 
-## Key Features (`v2.8.0`)
+## Key Features (`v2.8.2`)
 
 - **Custom Pay Cycle (`26th – 25th`)**: Configurable cycle start day with cycle navigation, daily burn rate, and safe daily allowance.
 - **Floating Dock & Swipeable 4-Tab Navigation**: Smooth `HorizontalPager` synced with a floating pill dock across **Overview**, **Activity**, **Cash Flow**, and **Invest**.
