@@ -511,6 +511,50 @@ interface ExpenseDao {
     @Query("DELETE FROM income_entries")
     suspend fun deleteAllIncomeEntries()
 
+    // v2.10.0 Wealth Phase 3: Net Worth History & French Tax Radar
+
+    @Query("SELECT * FROM net_worth_snapshots ORDER BY snapshotDateEpochDay ASC, id ASC")
+    fun observeNetWorthSnapshots(): Flow<List<NetWorthSnapshotEntity>>
+
+    @Query("SELECT * FROM net_worth_snapshots ORDER BY snapshotDateEpochDay ASC, id ASC")
+    suspend fun getAllNetWorthSnapshotsOnce(): List<NetWorthSnapshotEntity>
+
+    @Query("SELECT * FROM net_worth_snapshots WHERE snapshotDateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY snapshotDateEpochDay ASC")
+    suspend fun getNetWorthSnapshotsInRangeOnce(startEpochDay: Long, endEpochDay: Long): List<NetWorthSnapshotEntity>
+
+    @Query("SELECT * FROM net_worth_snapshots WHERE cycleLabel = :cycleLabel AND isAutoCaptured = 1 LIMIT 1")
+    suspend fun getAutoNetWorthSnapshotByCycleOnce(cycleLabel: String): NetWorthSnapshotEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNetWorthSnapshot(snapshot: NetWorthSnapshotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNetWorthSnapshots(snapshots: List<NetWorthSnapshotEntity>)
+
+    @Delete
+    suspend fun deleteNetWorthSnapshot(snapshot: NetWorthSnapshotEntity)
+
+    @Query("DELETE FROM net_worth_snapshots")
+    suspend fun deleteAllNetWorthSnapshots()
+
+    @Query("SELECT * FROM tax_milestones ORDER BY isCompleted ASC, dueDateEpochDay ASC, id ASC")
+    fun observeTaxMilestones(): Flow<List<TaxMilestoneEntity>>
+
+    @Query("SELECT * FROM tax_milestones ORDER BY dueDateEpochDay ASC, id ASC")
+    suspend fun getAllTaxMilestonesOnce(): List<TaxMilestoneEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTaxMilestone(milestone: TaxMilestoneEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTaxMilestones(milestones: List<TaxMilestoneEntity>)
+
+    @Delete
+    suspend fun deleteTaxMilestone(milestone: TaxMilestoneEntity)
+
+    @Query("DELETE FROM tax_milestones")
+    suspend fun deleteAllTaxMilestones()
+
     @Transaction
     suspend fun restoreBackupSnapshot(
         cards: List<CardEntity>,
@@ -525,7 +569,9 @@ interface ExpenseDao {
         accounts: List<AccountEntity> = emptyList(),
         accountTransfers: List<AccountTransferEntity> = emptyList(),
         incomeEntries: List<IncomeEntryEntity> = emptyList(),
-        installmentSlices: List<InstallmentSliceEntity> = emptyList()
+        installmentSlices: List<InstallmentSliceEntity> = emptyList(),
+        netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+        taxMilestones: List<TaxMilestoneEntity> = emptyList()
     ) {
         deleteAllTransactions()
         deleteAllInstallmentSlices()
@@ -536,6 +582,8 @@ interface ExpenseDao {
         deleteAllTrackedStocks()
         deleteAllAccountTransfers()
         deleteAllIncomeEntries()
+        deleteAllNetWorthSnapshots()
+        deleteAllTaxMilestones()
         deleteAllAccounts()
         deleteAllCards()
         deleteAllCategories()
@@ -552,5 +600,7 @@ interface ExpenseDao {
         if (trackedStocks.isNotEmpty()) insertTrackedStocks(trackedStocks)
         if (accountTransfers.isNotEmpty()) insertAccountTransfers(accountTransfers)
         if (incomeEntries.isNotEmpty()) insertIncomeEntries(incomeEntries)
+        if (netWorthSnapshots.isNotEmpty()) insertNetWorthSnapshots(netWorthSnapshots)
+        if (taxMilestones.isNotEmpty()) insertTaxMilestones(taxMilestones)
     }
 }

@@ -211,7 +211,7 @@ fun SettingsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isNothing) "SETTINGS // v2.9.1 (DB v8)" else "Settings • v2.9.1 (DB v8)",
+                    text = if (isNothing) "SETTINGS // v2.10.0 (DB v9)" else "Settings • v2.10.0 (DB v9)",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)

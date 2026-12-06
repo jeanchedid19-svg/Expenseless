@@ -631,7 +631,15 @@ class MainActivity : ComponentActivity() {
                                                 executionPrice = execPrice
                                             )
                                         },
-                                        onTogglePrivacyBlur = viewModel::togglePrivacyBlur
+                                        onTogglePrivacyBlur = viewModel::togglePrivacyBlur,
+                                        netWorthSnapshots = uiState.netWorthSnapshots,
+                                        frenchTaxRadarSummary = uiState.frenchTaxRadarSummary,
+                                        onCaptureNetWorthSnapshotNow = viewModel::captureNetWorthSnapshotNow,
+                                        onAddTaxMilestone = { title, dueDate, cat, amt, annual ->
+                                            viewModel.upsertTaxMilestone(title, dueDate, cat, amt, annual)
+                                        },
+                                        onToggleTaxMilestoneCompleted = viewModel::toggleTaxMilestoneCompleted,
+                                        onDeleteTaxMilestone = viewModel::deleteTaxMilestone
                                     )
                                 }
                             }
@@ -1102,7 +1110,7 @@ class MainActivity : ComponentActivity() {
                         editingAccount = editingAccount,
                         cards = uiState.cards,
                         accounts = uiState.accounts,
-                        onSave = { name, type, balance, buffer, targetBalance, apyPercent, colorHex, existingId, linkedCardIds, regulatedCap, ytdSeed ->
+                        onSave = { name, type, balance, buffer, targetBalance, apyPercent, colorHex, existingId, linkedCardIds, regulatedCap, ytdSeed, openedEpoch ->
                             viewModel.addOrUpdateAccount(
                                 name = name,
                                 type = type,
@@ -1114,7 +1122,8 @@ class MainActivity : ComponentActivity() {
                                 existingId = existingId,
                                 linkedCardIds = linkedCardIds,
                                 regulatedCapAmount = regulatedCap,
-                                ytdInterestSeed = ytdSeed
+                                ytdInterestSeed = ytdSeed,
+                                openedDateEpochDay = openedEpoch
                             )
                         },
                         onDelete = viewModel::deleteAccount,

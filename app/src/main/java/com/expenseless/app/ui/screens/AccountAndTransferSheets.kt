@@ -88,7 +88,8 @@ fun ManageAccountSheet(
         existingId: String?,
         linkedCardIds: Set<String>,
         regulatedCapAmount: Double?,
-        ytdInterestSeed: Double
+        ytdInterestSeed: Double,
+        openedDateEpochDay: Long?
     ) -> Unit,
     onDelete: ((AccountEntity) -> Unit)? = null,
     onDismiss: () -> Unit
@@ -131,6 +132,11 @@ fun ManageAccountSheet(
     var ytdSeedText by remember(editingAccount) {
         mutableStateOf(
             editingAccount?.ytdInterestSeed?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+        )
+    }
+    var openedDateText by remember(editingAccount) {
+        mutableStateOf(
+            editingAccount?.openedDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: ""
         )
     }
     var selectedCardIds by remember(editingAccount, cards) {
@@ -291,6 +297,21 @@ fun ManageAccountSheet(
             val parsedApy = apyText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
             val parsedRegulatedCap = regulatedCapText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
             val parsedYtdSeed = ytdSeedText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+            val parsedOpenedEpochDay = openedDateText.trim().takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { LocalDate.parse(raw).toEpochDay() }.getOrNull()
+            }
+
+            if (type == "INVESTMENT") {
+                OutlinedTextField(
+                    value = openedDateText,
+                    onValueChange = { openedDateText = it },
+                    label = { Text("Account Opening Date (PEA 5y countdown)") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             val defaultColor = when (type) {
                 "SAVINGS" -> "#10B981"
                 "VOUCHER" -> "#FF5A5F"
@@ -356,7 +377,8 @@ fun ManageAccountSheet(
                         editingAccount?.id,
                         selectedCardIds,
                         if (type == "SAVINGS") parsedRegulatedCap else null,
-                        if (type == "SAVINGS") parsedYtdSeed else 0.0
+                        if (type == "SAVINGS") parsedYtdSeed else 0.0,
+                        if (type == "INVESTMENT") parsedOpenedEpochDay else null
                     )
                     onDismiss()
                 },

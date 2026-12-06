@@ -75,9 +75,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.expenseless.app.data.AccountEntity
+import com.expenseless.app.data.NetWorthSnapshotEntity
+import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusSummary
+import com.expenseless.app.domain.FrenchTaxRadarSummary
 import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.PortfolioAllocationSummary
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
@@ -97,6 +100,7 @@ import com.expenseless.app.ui.theme.WarmIndigo
 import com.expenseless.app.ui.theme.WarmViolet
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
@@ -129,11 +133,18 @@ fun InvestmentsScreen(
     portfolioAllocationSummary: PortfolioAllocationSummary = PortfolioAllocationSummary(),
     accounts: List<AccountEntity> = emptyList(),
     onExecuteDcaContribution: (fromAccountId: String, toAccountId: String, symbol: String, amount: Double, executionPrice: Double) -> Unit = { _, _, _, _, _ -> },
-    onTogglePrivacyBlur: () -> Unit = {}
+    onTogglePrivacyBlur: () -> Unit = {},
+    netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+    frenchTaxRadarSummary: FrenchTaxRadarSummary = FrenchTaxRadarSummary(),
+    onCaptureNetWorthSnapshotNow: () -> Unit = {},
+    onAddTaxMilestone: (title: String, dueDate: LocalDate, category: String, estimatedAmount: Double?, isRecurringAnnual: Boolean) -> Unit = { _, _, _, _, _ -> },
+    onToggleTaxMilestoneCompleted: (TaxMilestoneEntity) -> Unit = {},
+    onDeleteTaxMilestone: (TaxMilestoneEntity) -> Unit = {}
 ) {
     var showDcaSheet by remember { mutableStateOf(false) }
     var dcaInitialSymbol by remember { mutableStateOf<String?>(null) }
     var dcaInitialAmount by remember { mutableStateOf<Double?>(null) }
+    var showCompoundProjectorSheet by remember { mutableStateOf(false) }
     val isNothing = LocalIsNothingTheme.current
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
     val advisorAccent = if (isNothing) NothingRed else WarmViolet
@@ -245,6 +256,41 @@ fun InvestmentsScreen(
                 cardCorner = cardCorner,
                 titleFont = titleFont
             )
+        }
+
+        // Section 0B: Historical Net Worth Curve & 5/10/20Y Compound Simulator
+        item {
+            NetWorthHistoryCard(
+                snapshots = netWorthSnapshots,
+                currentNetWorth = netWorthSummary.netWorth,
+                currencySymbol = currencySymbol,
+                isNothing = isNothing,
+                cardCorner = cardCorner,
+                buttonCorner = buttonCorner,
+                titleFont = titleFont,
+                primaryAccent = primaryAccent,
+                onSaveSnapshotNow = onCaptureNetWorthSnapshotNow,
+                onOpenCompoundProjector = { showCompoundProjectorSheet = true }
+            )
+        }
+
+        // Section 0C: French Tax & Regulated-Account Radar
+        if (frenchTaxRadarSummary.peaSummaries.isNotEmpty() ||
+            frenchTaxRadarSummary.regulatedCaps.isNotEmpty() ||
+            frenchTaxRadarSummary.upcomingMilestones.isNotEmpty()
+        ) {
+            item {
+                FrenchTaxRadarCard(
+                    radarSummary = frenchTaxRadarSummary,
+                    currencySymbol = currencySymbol,
+                    isNothing = isNothing,
+                    cardCorner = cardCorner,
+                    titleFont = titleFont,
+                    onAddTaxMilestone = onAddTaxMilestone,
+                    onToggleMilestoneCompleted = onToggleTaxMilestoneCompleted,
+                    onDeleteMilestone = onDeleteTaxMilestone
+                )
+            }
         }
 
         // Section A: Cash-Flow & Investable Surplus Hero Card
@@ -811,6 +857,17 @@ fun InvestmentsScreen(
                 showDcaSheet = false
             },
             onDismiss = { showDcaSheet = false }
+        )
+    }
+
+    if (showCompoundProjectorSheet) {
+        CompoundProjectorSheet(
+            netWorthSummary = netWorthSummary,
+            accounts = accounts,
+            defaultMonthlyContribution = forecastSummary.waterfall.deployableSurplus.coerceAtLeast(0.0),
+            currencySymbol = currencySymbol,
+            isNothing = isNothing,
+            onDismiss = { showCompoundProjectorSheet = false }
         )
     }
 }

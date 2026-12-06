@@ -179,7 +179,8 @@ data class AccountEntity(
     val lastReconciledEpochMs: Long = System.currentTimeMillis(),
     val isArchived: Boolean = false,
     val regulatedCapAmount: Double? = null,
-    val ytdInterestSeed: Double = 0.0
+    val ytdInterestSeed: Double = 0.0,
+    val openedDateEpochDay: Long? = null
 )
 
 @Entity(tableName = "account_transfers")
@@ -249,4 +250,31 @@ data class MerchantSuggestion(
     val categoryId: String?,
     val cardId: String?,
     val usageCount: Int
+)
+
+@Entity(tableName = "net_worth_snapshots")
+data class NetWorthSnapshotEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val snapshotDateEpochDay: Long,
+    val cycleLabel: String,
+    val cashAndSavings: Double,
+    val portfolioValue: Double,
+    val unlinkedInvestments: Double,
+    val voucherTotal: Double,
+    val totalLiabilities: Double,
+    val netWorth: Double,
+    val isAutoCaptured: Boolean = true
+)
+
+@Entity(tableName = "tax_milestones")
+data class TaxMilestoneEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val dueDateEpochDay: Long,
+    val category: String = "DECLARATION", // "DECLARATION", "TAXE_FONCIERE", "SOLDE_IR", "CUSTOM"
+    val estimatedAmount: Double? = null,
+    val accountId: String? = null,
+    val isRecurringAnnual: Boolean = true,
+    val isCompleted: Boolean = false,
+    val notes: String = ""
 )

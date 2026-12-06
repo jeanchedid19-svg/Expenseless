@@ -2,12 +2,12 @@
 
 A native, local-first Android expense tracker and personal finance companion built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room (SQLite)**.
 
-## Key Features (`v2.9.1`)
+## Key Features (`v2.10.0`)
 
 - **Custom Pay Cycle (`26th – 25th`)**: Configurable cycle start day with cycle navigation, daily burn rate, and safe daily allowance.
 - **Floating Dock & Swipeable 4-Tab Navigation**: Smooth `HorizontalPager` synced with a floating pill dock across **Overview**, **Activity**, **Cash Flow**, and **Invest**.
 - **Multi-Card & Settlement-Aware Tracking**: Supports immediate debit cards, deferred monthly credit cards (cutoff & debit day), meal vouchers (e.g., Edenred), and hybrid/split-card purchases.
-- **Cash Flow, Accounts & Wealth Cockpit**: Track checking, regulated savings (e.g., Livret A / LDDS with target, *quinzaine* YTD accrued interest estimator, and regulated cap headroom), investment vaults (PEA/CTO), internal transfers, recurring/variable income, next-cycle cash-flow forecasting, and **Total Net Worth**.
+- **Cash Flow, Accounts & Wealth Cockpit**: Track checking, regulated savings (e.g., Livret A / LDDS with target, *quinzaine* YTD accrued interest estimator, and regulated cap headroom), investment vaults (PEA/CTO with 5-year tax exemption countdown), **Historical Net Worth Curve** with automatic cycle-boundary snapshots, **5 / 10 / 20Y Compound Wealth Simulator**, **French Tax Radar**, internal transfers, recurring/variable income, and next-cycle cash-flow forecasting.
 - **Installments, Subscriptions, Loans, Trips & NDF Hubs**:
   - Pay x2 / x3 / x4 installment schedules with slice-level due/paid tracking and early **Pay Now** settlement.
   - Recurring subscriptions & loan amortization tracking.
@@ -17,7 +17,7 @@ A native, local-first Android expense tracker and personal finance companion bui
 - **Optional AI & Sync (Privacy-First, Off by Default)**:
   - **Ask Gemini Advisors (BYOK)**: Optional Budget Coach and Investment Co-Pilot using your own Google AI Studio API key.
   - **Google Drive Financial Brief Sync**: Optional export of `Expenseless_Finance_Brief.md` (with a full rolling 7-day confirmed transaction window) via Android SAF or Google OAuth (`drive.file` scope).
-- **Everyday Convenience & Privacy**: Warm & Nothing OS themes, multi-currency support, **Discreet / Privacy Blur Mode** (top-bar eye toggle + optional auto-hide on launch), home screen widget, Quick Settings tile, optional on-device bank notification listener, native biometric/PIN App Lock, and full CSV / JSON import & export (`schemaVersion = 6`).
+- **Everyday Convenience & Privacy**: Warm & Nothing OS themes, multi-currency support, **Discreet / Privacy Blur Mode** (top-bar eye toggle + optional auto-hide on launch), home screen widget, Quick Settings tile, optional on-device bank notification listener, native biometric/PIN App Lock, and full CSV / JSON import & export (`schemaVersion = 7`).
 
 ## Privacy
 

@@ -12,7 +12,7 @@ class SyncRepository(
     private val dao: ExpenseDao,
     private val driveSyncManager: GoogleDriveSyncManager
 ) {
-    suspend fun exportFullBackupJson(appVersion: String = "2.9.1"): String {
+    suspend fun exportFullBackupJson(appVersion: String = "2.10.0"): String {
         val snapshot = AppBackupSnapshot(
             schemaVersion = AppBackupManager.CURRENT_SCHEMA_VERSION,
             appVersion = appVersion,
@@ -29,7 +29,9 @@ class SyncRepository(
             trackedStocks = dao.getAllTrackedStocksOnce(),
             accounts = dao.getAllAccountsOnce(),
             accountTransfers = dao.getAllAccountTransfersOnce(),
-            incomeEntries = dao.getAllIncomeEntriesOnce()
+            incomeEntries = dao.getAllIncomeEntriesOnce(),
+            netWorthSnapshots = dao.getAllNetWorthSnapshotsOnce(),
+            taxMilestones = dao.getAllTaxMilestonesOnce()
         )
         return AppBackupManager.exportJson(snapshot)
     }
@@ -52,7 +54,9 @@ class SyncRepository(
             accounts = accountsToRestore,
             accountTransfers = snapshot.accountTransfers,
             incomeEntries = snapshot.incomeEntries,
-            installmentSlices = snapshot.installmentSlices
+            installmentSlices = snapshot.installmentSlices,
+            netWorthSnapshots = snapshot.netWorthSnapshots,
+            taxMilestones = snapshot.taxMilestones
         )
         return snapshot
     }

@@ -28,9 +28,11 @@ import com.expenseless.app.data.InstallmentPlanEntity
 import com.expenseless.app.data.InstallmentSliceEntity
 import com.expenseless.app.data.LoanEntity
 import com.expenseless.app.data.MerchantSuggestion
+import com.expenseless.app.data.NetWorthSnapshotEntity
 import com.expenseless.app.data.SeedData
 import com.expenseless.app.data.StockMarketService
 import com.expenseless.app.data.SubscriptionEntity
+import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
@@ -51,6 +53,8 @@ import com.expenseless.app.domain.DeferredCardStatementSummary
 import com.expenseless.app.domain.DriveSyncState
 import com.expenseless.app.domain.FinancialSnapshotGenerator
 import com.expenseless.app.domain.FinancialSnapshotResult
+import com.expenseless.app.domain.FrenchTaxRadarCalculator
+import com.expenseless.app.domain.FrenchTaxRadarSummary
 import com.expenseless.app.domain.GeminiContextPayload
 import com.expenseless.app.domain.GeminiFinancialContextBuilder
 import com.expenseless.app.domain.InstallmentHubSummary
@@ -186,7 +190,11 @@ data class ExpenselessUiState(
     val portfolioAllocationSummary: PortfolioAllocationSummary = PortfolioAllocationSummary(),
     val savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
     val isPrivacyBlurEnabled: Boolean = false,
-    val isPrivacyBlurAutoOnLaunch: Boolean = false
+    val isPrivacyBlurAutoOnLaunch: Boolean = false,
+    // v2.10.0 Wealth Phase 3: Net Worth History, Compound Projector & French Tax Radar
+    val netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+    val taxMilestones: List<TaxMilestoneEntity> = emptyList(),
+    val frenchTaxRadarSummary: FrenchTaxRadarSummary = FrenchTaxRadarSummary()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -368,6 +376,7 @@ class ExpenselessViewModel(
     private var autoSyncJob: Job? = null
     private var autoSyncPendingHash: String? = null
     private var lastAutoSyncAttemptedHash: String? = null
+    private var hasCheckedAutoSnapshotThisSession = false
 
     private data class SnapshotInputs(
         val dashboardSummary: DashboardSummary,
@@ -388,7 +397,9 @@ class ExpenselessViewModel(
         val currencySymbol: String,
         val today: LocalDate,
         val allocationSummary: PortfolioAllocationSummary,
-        val savingsInterestSummaries: Map<String, SavingsInterestSummary>
+        val savingsInterestSummaries: Map<String, SavingsInterestSummary>,
+        val netWorthSnapshots: List<NetWorthSnapshotEntity>,
+        val frenchTaxRadarSummary: FrenchTaxRadarSummary
     )
 
     @Volatile
@@ -549,22 +560,58 @@ class ExpenselessViewModel(
         Phase6DataBundle(incomeSources, trackedStocks, invPrefs, marketUi, invGemini)
     }
 
+    private val wealthPhase3Flow = combine(
+        dao.observeNetWorthSnapshots(),
+        dao.observeTaxMilestones()
+    ) { snapshots, milestones ->
+        snapshots to milestones
+    }
+
+    private data class WealthPrefsBundle(
+        val includeVouchers: Boolean,
+        val driveSyncState: DriveSyncState,
+        val netWorthSnapshots: List<NetWorthSnapshotEntity>,
+        val taxMilestones: List<TaxMilestoneEntity>
+    )
+
+    private val wealthPrefsFlow = combine(
+        includeVouchersNetWorthFlow,
+        driveSyncStateFlow,
+        wealthPhase3Flow
+    ) { includeVouchers, driveSyncState, phase3Pair ->
+        WealthPrefsBundle(
+            includeVouchers = includeVouchers,
+            driveSyncState = driveSyncState,
+            netWorthSnapshots = phase3Pair.first,
+            taxMilestones = phase3Pair.second
+        )
+    }
+
     private data class WealthDataBundle(
         val accounts: List<AccountEntity>,
         val transfers: List<AccountTransferEntity>,
         val incomeEntries: List<IncomeEntryEntity>,
         val includeVouchersInNetWorth: Boolean,
-        val driveSyncState: DriveSyncState
+        val driveSyncState: DriveSyncState,
+        val netWorthSnapshots: List<NetWorthSnapshotEntity>,
+        val taxMilestones: List<TaxMilestoneEntity>
     )
 
     private val wealthDataFlow = combine(
         dao.observeAccounts(),
         dao.observeAccountTransfers(),
         dao.observeIncomeEntries(),
-        includeVouchersNetWorthFlow,
-        driveSyncStateFlow
-    ) { accounts, transfers, incomeEntries, includeVouchers, driveSyncState ->
-        WealthDataBundle(accounts, transfers, incomeEntries, includeVouchers, driveSyncState)
+        wealthPrefsFlow
+    ) { accounts, transfers, incomeEntries, prefsBundle ->
+        WealthDataBundle(
+            accounts = accounts,
+            transfers = transfers,
+            incomeEntries = incomeEntries,
+            includeVouchersInNetWorth = prefsBundle.includeVouchers,
+            driveSyncState = prefsBundle.driveSyncState,
+            netWorthSnapshots = prefsBundle.netWorthSnapshots,
+            taxMilestones = prefsBundle.taxMilestones
+        )
     }
 
     private data class Phase5And6Bundle(
@@ -826,6 +873,12 @@ class ExpenselessViewModel(
             includeVouchers = wealth.includeVouchersInNetWorth
         )
 
+        val frenchTaxRadarSummary = FrenchTaxRadarCalculator.computeRadar(
+            accounts = wealth.accounts,
+            milestones = wealth.taxMilestones,
+            today = today
+        )
+
         val geminiContextPayload = GeminiFinancialContextBuilder.build(
             dashboardSummary = currentTodayDashboardSummary,
             dailySummaryReport = dailySummaryReport,
@@ -843,7 +896,9 @@ class ExpenselessViewModel(
             incomeEntries = wealth.incomeEntries,
             forecastSummary = cashFlowForecastSummary,
             portfolioSummary = portfolioSummary,
-            netWorthSummary = netWorthSummary
+            netWorthSummary = netWorthSummary,
+            netWorthSnapshots = wealth.netWorthSnapshots,
+            frenchTaxRadarSummary = frenchTaxRadarSummary
         )
 
         val cashFlowSurplusSummary = CashFlowSurplusCalculator.compute(
@@ -874,7 +929,9 @@ class ExpenselessViewModel(
             portfolioSummary = portfolioSummary,
             netWorthSummary = netWorthSummary,
             allocationSummary = portfolioAllocationSummary,
-            savingsInterestSummaries = savingsInterestSummaries
+            savingsInterestSummaries = savingsInterestSummaries,
+            netWorthSnapshots = wealth.netWorthSnapshots,
+            frenchTaxRadarSummary = frenchTaxRadarSummary
         )
 
         val activeTripTag = filters.tripFilterTag
@@ -922,7 +979,9 @@ class ExpenselessViewModel(
             currencySymbol = currencySymbol,
             today = today,
             allocationSummary = portfolioAllocationSummary,
-            savingsInterestSummaries = savingsInterestSummaries
+            savingsInterestSummaries = savingsInterestSummaries,
+            netWorthSnapshots = wealth.netWorthSnapshots,
+            frenchTaxRadarSummary = frenchTaxRadarSummary
         )
 
         ExpenselessUiState(
@@ -991,7 +1050,10 @@ class ExpenselessViewModel(
             portfolioAllocationSummary = portfolioAllocationSummary,
             savingsInterestSummaries = savingsInterestSummaries,
             isPrivacyBlurEnabled = isPrivacyBlurEnabled,
-            isPrivacyBlurAutoOnLaunch = isPrivacyBlurAutoOnLaunch
+            isPrivacyBlurAutoOnLaunch = isPrivacyBlurAutoOnLaunch,
+            netWorthSnapshots = wealth.netWorthSnapshots,
+            taxMilestones = wealth.taxMilestones,
+            frenchTaxRadarSummary = frenchTaxRadarSummary
         )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -1010,6 +1072,20 @@ class ExpenselessViewModel(
         }
         viewModelScope.launch {
             uiState.collect { state ->
+                if (!hasCheckedAutoSnapshotThisSession && (state.accounts.isNotEmpty() || state.trackedStocks.isNotEmpty())) {
+                    hasCheckedAutoSnapshotThisSession = true
+                    val today = LocalDate.now()
+                    val currentWindow = BillingCycleCalculator.calculateCycle(
+                        referenceDate = today,
+                        startDay = state.dashboardSummary.cycleWindow.startDaySetting,
+                        cycleOffset = 0
+                    )
+                    portfolioRepository.captureAutoCycleSnapshotIfNeeded(
+                        cycleLabel = currentWindow.label,
+                        snapshotDate = currentWindow.startDate,
+                        summary = state.netWorthSummary
+                    )
+                }
                 val drive = state.driveSyncState
                 if (!drive.isConnected || !drive.autoSyncEnabled) {
                     autoSyncJob?.cancel()
@@ -1282,7 +1358,8 @@ class ExpenselessViewModel(
         existingId: String? = null,
         linkedCardIds: Set<String>? = null,
         regulatedCapAmount: Double? = null,
-        ytdInterestSeed: Double = 0.0
+        ytdInterestSeed: Double = 0.0,
+        openedDateEpochDay: Long? = null
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
@@ -1304,7 +1381,8 @@ class ExpenselessViewModel(
             lastReconciledEpochMs = System.currentTimeMillis(),
             isArchived = false,
             regulatedCapAmount = regulatedCapAmount?.takeIf { it > 0.0 },
-            ytdInterestSeed = ytdInterestSeed.coerceAtLeast(0.0)
+            ytdInterestSeed = ytdInterestSeed.coerceAtLeast(0.0),
+            openedDateEpochDay = openedDateEpochDay
         )
         viewModelScope.launch {
             cashFlowRepository.upsertAccount(account)
@@ -1761,6 +1839,71 @@ class ExpenselessViewModel(
     fun toggleIncludeVouchersInNetWorth(include: Boolean) {
         prefs.edit().putBoolean("pref_include_vouchers_net_worth", include).apply()
         includeVouchersNetWorthFlow.value = include
+    }
+
+    fun captureNetWorthSnapshotNow() {
+        viewModelScope.launch {
+            val state = uiState.value
+            val today = LocalDate.now()
+            val window = BillingCycleCalculator.calculateCycle(
+                referenceDate = today,
+                startDay = state.dashboardSummary.cycleWindow.startDaySetting,
+                cycleOffset = 0
+            )
+            portfolioRepository.captureManualSnapshot(
+                cycleLabel = window.label,
+                snapshotDate = today,
+                summary = state.netWorthSummary
+            )
+            statusMessageFlow.value = "Saved Net Worth snapshot (${CurrencyFormatConfig.format(state.netWorthSummary.netWorth)})"
+        }
+    }
+
+    fun deleteNetWorthSnapshot(snapshot: NetWorthSnapshotEntity) {
+        viewModelScope.launch {
+            portfolioRepository.deleteNetWorthSnapshot(snapshot)
+            statusMessageFlow.value = "Removed snapshot (${snapshot.cycleLabel})"
+        }
+    }
+
+    fun upsertTaxMilestone(
+        title: String,
+        dueDate: LocalDate,
+        category: String,
+        estimatedAmount: Double?,
+        isRecurringAnnual: Boolean,
+        existingId: String? = null,
+        isCompleted: Boolean = false
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return
+        viewModelScope.launch {
+            val milestone = TaxMilestoneEntity(
+                id = existingId ?: ("tax_" + UUID.randomUUID().toString().take(8)),
+                title = cleanTitle,
+                dueDateEpochDay = dueDate.toEpochDay(),
+                category = category,
+                estimatedAmount = estimatedAmount?.takeIf { it > 0.0 },
+                isRecurringAnnual = isRecurringAnnual,
+                isCompleted = isCompleted
+            )
+            portfolioRepository.upsertTaxMilestone(milestone)
+            statusMessageFlow.value = "Saved tax milestone: $cleanTitle"
+        }
+    }
+
+    fun toggleTaxMilestoneCompleted(milestone: TaxMilestoneEntity) {
+        viewModelScope.launch {
+            val updated = milestone.copy(isCompleted = !milestone.isCompleted)
+            portfolioRepository.upsertTaxMilestone(updated)
+        }
+    }
+
+    fun deleteTaxMilestone(milestone: TaxMilestoneEntity) {
+        viewModelScope.launch {
+            portfolioRepository.deleteTaxMilestone(milestone)
+            statusMessageFlow.value = "Deleted milestone: ${milestone.title}"
+        }
     }
 
     fun removeTrackedStock(stock: TrackedStockEntity) {
@@ -2876,7 +3019,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "2.9.1")
+        return syncRepository.exportFullBackupJson(appVersion = "2.10.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {
@@ -2922,7 +3065,9 @@ class ExpenselessViewModel(
                 currencySymbol = cached.currencySymbol,
                 today = cached.today,
                 allocationSummary = cached.allocationSummary,
-                savingsInterestSummaries = cached.savingsInterestSummaries
+                savingsInterestSummaries = cached.savingsInterestSummaries,
+                netWorthSnapshots = cached.netWorthSnapshots,
+                frenchTaxRadarSummary = cached.frenchTaxRadarSummary
             )
         } else {
             FinancialSnapshotGenerator.generate(
@@ -2944,7 +3089,9 @@ class ExpenselessViewModel(
                 currencySymbol = fallbackState.currencySymbol,
                 today = LocalDate.now(),
                 allocationSummary = fallbackState.portfolioAllocationSummary,
-                savingsInterestSummaries = fallbackState.savingsInterestSummaries
+                savingsInterestSummaries = fallbackState.savingsInterestSummaries,
+                netWorthSnapshots = fallbackState.netWorthSnapshots,
+                frenchTaxRadarSummary = fallbackState.frenchTaxRadarSummary
             )
         }
     }

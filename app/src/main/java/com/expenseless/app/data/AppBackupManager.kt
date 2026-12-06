@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "2.9.1",
+    val appVersion: String = "2.10.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -19,12 +19,14 @@ data class AppBackupSnapshot(
     val trackedStocks: List<TrackedStockEntity> = emptyList(),
     val accounts: List<AccountEntity> = emptyList(),
     val accountTransfers: List<AccountTransferEntity> = emptyList(),
-    val incomeEntries: List<IncomeEntryEntity> = emptyList()
+    val incomeEntries: List<IncomeEntryEntity> = emptyList(),
+    val netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+    val taxMilestones: List<TaxMilestoneEntity> = emptyList()
 )
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 6
+    const val CURRENT_SCHEMA_VERSION = 7
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -208,7 +210,8 @@ object AppBackupManager {
                 "lastReconciledEpochMs" to acc.lastReconciledEpochMs.toString(),
                 "isArchived" to acc.isArchived.toString(),
                 "regulatedCapAmount" to jsonNullableDouble(acc.regulatedCapAmount),
-                "ytdInterestSeed" to jsonNumber(acc.ytdInterestSeed)
+                "ytdInterestSeed" to jsonNumber(acc.ytdInterestSeed),
+                "openedDateEpochDay" to jsonNullableLong(acc.openedDateEpochDay)
             )
         }
         sb.append(",\n")
@@ -241,6 +244,37 @@ object AppBackupManager {
                 "notes" to jsonString(entry.notes)
             )
         }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "net_worth_snapshots", snapshot.netWorthSnapshots) { snap ->
+            listOf(
+                "id" to jsonString(snap.id),
+                "snapshotDateEpochDay" to snap.snapshotDateEpochDay.toString(),
+                "cycleLabel" to jsonString(snap.cycleLabel),
+                "cashAndSavings" to jsonNumber(snap.cashAndSavings),
+                "portfolioValue" to jsonNumber(snap.portfolioValue),
+                "unlinkedInvestments" to jsonNumber(snap.unlinkedInvestments),
+                "voucherTotal" to jsonNumber(snap.voucherTotal),
+                "totalLiabilities" to jsonNumber(snap.totalLiabilities),
+                "netWorth" to jsonNumber(snap.netWorth),
+                "isAutoCaptured" to snap.isAutoCaptured.toString()
+            )
+        }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "tax_milestones", snapshot.taxMilestones) { ms ->
+            listOf(
+                "id" to jsonString(ms.id),
+                "title" to jsonString(ms.title),
+                "dueDateEpochDay" to ms.dueDateEpochDay.toString(),
+                "category" to jsonString(ms.category),
+                "estimatedAmount" to jsonNullableDouble(ms.estimatedAmount),
+                "accountId" to jsonNullableString(ms.accountId),
+                "isRecurringAnnual" to ms.isRecurringAnnual.toString(),
+                "isCompleted" to ms.isCompleted.toString(),
+                "notes" to jsonString(ms.notes)
+            )
+        }
         sb.append("\n}")
         return sb.toString()
     }
@@ -264,7 +298,9 @@ object AppBackupManager {
             "tracked_stocks",
             "accounts",
             "account_transfers",
-            "income_entries"
+            "income_entries",
+            "net_worth_snapshots",
+            "tax_milestones"
         ).any { root.containsKey(it) }
         if (!hasKnownSection) {
             throw IllegalArgumentException("File does not contain valid Expenseless backup data")
@@ -479,7 +515,8 @@ object AppBackupManager {
                 lastReconciledEpochMs = obj.longOr("lastReconciledEpochMs", exportedAt),
                 isArchived = obj.booleanOr("isArchived", false),
                 regulatedCapAmount = obj.doubleOrNull("regulatedCapAmount")?.coerceAtLeast(0.0),
-                ytdInterestSeed = obj.doubleOr("ytdInterestSeed", 0.0).coerceAtLeast(0.0)
+                ytdInterestSeed = obj.doubleOr("ytdInterestSeed", 0.0).coerceAtLeast(0.0),
+                openedDateEpochDay = obj.longOrNull("openedDateEpochDay")
             )
         }
 
@@ -513,6 +550,37 @@ object AppBackupManager {
             )
         }
 
+        val netWorthSnapshots = root.arrayOfObjects("net_worth_snapshots").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            NetWorthSnapshotEntity(
+                id = id,
+                snapshotDateEpochDay = obj.longOr("snapshotDateEpochDay", 0L),
+                cycleLabel = obj.stringOr("cycleLabel", ""),
+                cashAndSavings = obj.doubleOr("cashAndSavings", 0.0),
+                portfolioValue = obj.doubleOr("portfolioValue", 0.0),
+                unlinkedInvestments = obj.doubleOr("unlinkedInvestments", 0.0),
+                voucherTotal = obj.doubleOr("voucherTotal", 0.0),
+                totalLiabilities = obj.doubleOr("totalLiabilities", 0.0),
+                netWorth = obj.doubleOr("netWorth", 0.0),
+                isAutoCaptured = obj.booleanOr("isAutoCaptured", true)
+            )
+        }
+
+        val taxMilestones = root.arrayOfObjects("tax_milestones").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            TaxMilestoneEntity(
+                id = id,
+                title = obj.stringOr("title", "Tax Milestone"),
+                dueDateEpochDay = obj.longOr("dueDateEpochDay", 0L),
+                category = obj.stringOr("category", "DECLARATION"),
+                estimatedAmount = obj.doubleOrNull("estimatedAmount"),
+                accountId = obj.stringOrNull("accountId"),
+                isRecurringAnnual = obj.booleanOr("isRecurringAnnual", true),
+                isCompleted = obj.booleanOr("isCompleted", false),
+                notes = obj.stringOr("notes", "")
+            )
+        }
+
         val resolvedSlices = if (parsedSlices.isNotEmpty()) {
             parsedSlices
         } else if (plans.isNotEmpty()) {
@@ -537,7 +605,9 @@ object AppBackupManager {
             trackedStocks = trackedStocks,
             accounts = accounts,
             accountTransfers = accountTransfers,
-            incomeEntries = incomeEntries
+            incomeEntries = incomeEntries,
+            netWorthSnapshots = netWorthSnapshots,
+            taxMilestones = taxMilestones
         )
     }
 

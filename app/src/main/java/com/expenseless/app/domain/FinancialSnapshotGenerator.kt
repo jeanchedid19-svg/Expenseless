@@ -4,6 +4,7 @@ import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.IncomeSourceEntity
+import com.expenseless.app.data.NetWorthSnapshotEntity
 import com.expenseless.app.data.TransactionWithDetails
 import java.security.MessageDigest
 import java.time.Instant
@@ -49,7 +50,9 @@ object FinancialSnapshotGenerator {
         today: LocalDate = LocalDate.now(),
         generatedAtEpochMs: Long = System.currentTimeMillis(),
         allocationSummary: PortfolioAllocationSummary? = null,
-        savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap()
+        savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
+        netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null
     ): FinancialSnapshotResult {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
         fun fmtSigned(value: Double): String =
@@ -310,6 +313,38 @@ object FinancialSnapshotGenerator {
                 sb.appendLine("- Suggested Monthly Surplus DCA Split (${fmt(allocationSummary.recommendedSplitTotal)}):")
                 splitItems.forEach { item ->
                     sb.appendLine("  - **${item.symbol}**: ${fmt(item.recommendedDcaAmount)}")
+                }
+            }
+        }
+        if (netWorthSnapshots.isNotEmpty()) {
+            val ordered = netWorthSnapshots.sortedBy { it.snapshotDateEpochDay }
+            val recent = ordered.takeLast(6)
+            val deltaText = if (ordered.size >= 2) {
+                val prev = ordered[ordered.size - 2].netWorth
+                val curr = ordered.last().netWorth
+                " | Latest Cycle Delta: ${fmtSigned(curr - prev)}"
+            } else {
+                ""
+            }
+            sb.appendLine("- Historical Net Worth Snapshots (${ordered.size} recorded$deltaText):")
+            recent.forEach { snap ->
+                sb.appendLine("  - [${fmtEpochDay(snap.snapshotDateEpochDay)}] (${snap.cycleLabel}): **${fmt(snap.netWorth)}**")
+            }
+        }
+        if (frenchTaxRadarSummary != null) {
+            val hasPea = frenchTaxRadarSummary.peaSummaries.isNotEmpty()
+            val hasCaps = frenchTaxRadarSummary.regulatedCaps.isNotEmpty()
+            val hasMilestones = frenchTaxRadarSummary.upcomingMilestones.isNotEmpty()
+            if (hasPea || hasCaps || hasMilestones) {
+                sb.appendLine("- French Tax & Regulated-Account Radar:")
+                frenchTaxRadarSummary.peaSummaries.forEach { pea ->
+                    sb.appendLine("  - **${pea.accountName}**: ${pea.statusSummary}")
+                }
+                frenchTaxRadarSummary.regulatedCaps.forEach { cap ->
+                    sb.appendLine("  - **${cap.accountName} Cap**: ${fmt(cap.balance)} / ${fmt(cap.legalCap)} (${(cap.fillFraction * 100).toInt()}%, Room: ${fmt(cap.headroom)})")
+                }
+                frenchTaxRadarSummary.upcomingMilestones.filter { !it.milestone.isCompleted }.take(4).forEach { ms ->
+                    sb.appendLine("  - Milestone [${fmtEpochDay(ms.effectiveDueDate.toEpochDay())}]: ${ms.milestone.title} (${ms.daysUntilDue}d)")
                 }
             }
         }

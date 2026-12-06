@@ -3,6 +3,7 @@ package com.expenseless.app.domain
 import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.IncomeSourceEntity
+import com.expenseless.app.data.NetWorthSnapshotEntity
 import com.expenseless.app.data.TransactionWithDetails
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -36,7 +37,9 @@ object GeminiFinancialContextBuilder {
         incomeEntries: List<IncomeEntryEntity> = emptyList(),
         forecastSummary: CashFlowForecastSummary? = null,
         portfolioSummary: PortfolioSummary? = null,
-        netWorthSummary: NetWorthSummary? = null
+        netWorthSummary: NetWorthSummary? = null,
+        netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null
     ): GeminiContextPayload {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
 
@@ -218,6 +221,25 @@ object GeminiFinancialContextBuilder {
                     sb.appendLine(
                         "- ${pos.stock.symbol}$wrapper: ${String.format(Locale.US, "%.4f", pos.sharesOwned).trimEnd('0').trimEnd('.')} sh @ PRU ${StockMarketParser.formatPriceWithCurrency(pos.averageBuyPrice, pos.stock.currency)} -> Val ${StockMarketParser.formatPriceWithCurrency(pos.marketValue, pos.stock.currency)} ($posSign${String.format(Locale.US, "%.2f%%", pos.unrealizedGainPercent)})"
                     )
+                }
+            }
+            if (netWorthSnapshots.size >= 2) {
+                val ordered = netWorthSnapshots.sortedBy { it.snapshotDateEpochDay }
+                val latest = ordered.last()
+                val prev = ordered[ordered.size - 2]
+                val delta = latest.netWorth - prev.netWorth
+                val deltaSign = if (delta >= 0.0) "+" else ""
+                sb.appendLine("Net Worth History (${ordered.size} snapshots): Latest ${fmt(latest.netWorth)} vs prior ${fmt(prev.netWorth)} ($deltaSign${fmt(delta)})")
+            }
+            if (frenchTaxRadarSummary != null) {
+                frenchTaxRadarSummary.peaSummaries.forEach { pea ->
+                    sb.appendLine("- Tax Radar [PEA ${pea.accountName}]: ${pea.statusSummary}")
+                }
+                frenchTaxRadarSummary.regulatedCaps.forEach { cap ->
+                    sb.appendLine("- Tax Radar [${cap.accountName} Cap]: ${fmt(cap.balance)} / ${fmt(cap.legalCap)} (Headroom ${fmt(cap.headroom)})")
+                }
+                frenchTaxRadarSummary.upcomingMilestones.filter { !it.milestone.isCompleted }.take(3).forEach { ms ->
+                    sb.appendLine("- Fiscal Deadline [${ms.effectiveDueDate.format(shortDateFormatter)}]: ${ms.milestone.title}")
                 }
             }
         }

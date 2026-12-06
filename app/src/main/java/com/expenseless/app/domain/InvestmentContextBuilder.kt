@@ -2,6 +2,7 @@ package com.expenseless.app.domain
 
 import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.IncomeSourceEntity
+import com.expenseless.app.data.NetWorthSnapshotEntity
 import com.expenseless.app.data.TrackedStockEntity
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -35,7 +36,9 @@ object InvestmentContextBuilder {
         portfolioSummary: PortfolioSummary? = null,
         netWorthSummary: NetWorthSummary? = null,
         allocationSummary: PortfolioAllocationSummary? = null,
-        savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap()
+        savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
+        netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
+        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null
     ): InvestmentContextPayload {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
 
@@ -123,6 +126,20 @@ object InvestmentContextBuilder {
                     val driftSign = if ((item.driftPercent ?: 0.0) >= 0.0) "+" else ""
                     val dcaTag = if (item.recommendedDcaAmount > 0.0) " | Suggested DCA: ${fmt(item.recommendedDcaAmount)}" else ""
                     sb.appendLine("- ${item.symbol}: Actual ${String.format(Locale.US, "%.1f%%", item.actualPercent)} vs Target ${String.format(Locale.US, "%.1f%%", item.targetPercent!!)} (Drift $driftSign${String.format(Locale.US, "%.1f%%", item.driftPercent ?: 0.0)})$dcaTag")
+                }
+            }
+            if (netWorthSnapshots.size >= 2) {
+                val ordered = netWorthSnapshots.sortedBy { it.snapshotDateEpochDay }
+                val delta = ordered.last().netWorth - ordered[ordered.size - 2].netWorth
+                val sign = if (delta >= 0.0) "+" else ""
+                sb.appendLine("Net Worth Trend (${ordered.size} cycle snapshots): $sign${fmt(delta)} latest cycle delta")
+            }
+            if (frenchTaxRadarSummary != null) {
+                frenchTaxRadarSummary.peaSummaries.forEach { pea ->
+                    sb.appendLine("PEA Fiscal Status [${pea.accountName}]: ${pea.statusSummary}")
+                }
+                frenchTaxRadarSummary.regulatedCaps.forEach { cap ->
+                    sb.appendLine("Regulated Cap [${cap.accountName}]: ${fmt(cap.balance)} / ${fmt(cap.legalCap)} (Headroom ${fmt(cap.headroom)})")
                 }
             }
         }

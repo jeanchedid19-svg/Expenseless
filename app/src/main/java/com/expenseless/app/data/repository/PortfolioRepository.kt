@@ -2,8 +2,11 @@ package com.expenseless.app.data.repository
 
 import com.expenseless.app.data.AccountTransferEntity
 import com.expenseless.app.data.ExpenseDao
+import com.expenseless.app.data.NetWorthSnapshotEntity
 import com.expenseless.app.data.StockMarketService
+import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.data.TrackedStockEntity
+import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.StockMarketParser
 import java.time.LocalDate
@@ -139,5 +142,60 @@ class PortfolioRepository(private val dao: ExpenseDao) {
             holdingAccountId = resolvedHoldingAccount
         )
         return Result.success(transfer)
+    }
+
+    suspend fun captureAutoCycleSnapshotIfNeeded(
+        cycleLabel: String,
+        snapshotDate: LocalDate,
+        summary: NetWorthSummary
+    ): NetWorthSnapshotEntity? {
+        val existing = dao.getAutoNetWorthSnapshotByCycleOnce(cycleLabel)
+        if (existing != null) return null
+        val snapshot = NetWorthSnapshotEntity(
+            id = "nw_cycle_${cycleLabel.replace(" ", "_").replace("–", "-")}",
+            snapshotDateEpochDay = snapshotDate.toEpochDay(),
+            cycleLabel = cycleLabel,
+            cashAndSavings = summary.cashAndSavingsTotal,
+            portfolioValue = summary.portfolioValue,
+            unlinkedInvestments = summary.unlinkedInvestmentVaultsTotal,
+            voucherTotal = if (summary.includeVouchers) summary.voucherTotal else 0.0,
+            totalLiabilities = summary.totalLiabilities,
+            netWorth = summary.netWorth,
+            isAutoCaptured = true
+        )
+        dao.insertNetWorthSnapshot(snapshot)
+        return snapshot
+    }
+
+    suspend fun captureManualSnapshot(
+        cycleLabel: String,
+        snapshotDate: LocalDate,
+        summary: NetWorthSummary
+    ): NetWorthSnapshotEntity {
+        val snapshot = NetWorthSnapshotEntity(
+            snapshotDateEpochDay = snapshotDate.toEpochDay(),
+            cycleLabel = cycleLabel,
+            cashAndSavings = summary.cashAndSavingsTotal,
+            portfolioValue = summary.portfolioValue,
+            unlinkedInvestments = summary.unlinkedInvestmentVaultsTotal,
+            voucherTotal = if (summary.includeVouchers) summary.voucherTotal else 0.0,
+            totalLiabilities = summary.totalLiabilities,
+            netWorth = summary.netWorth,
+            isAutoCaptured = false
+        )
+        dao.insertNetWorthSnapshot(snapshot)
+        return snapshot
+    }
+
+    suspend fun deleteNetWorthSnapshot(snapshot: NetWorthSnapshotEntity) {
+        dao.deleteNetWorthSnapshot(snapshot)
+    }
+
+    suspend fun upsertTaxMilestone(milestone: TaxMilestoneEntity) {
+        dao.insertTaxMilestone(milestone)
+    }
+
+    suspend fun deleteTaxMilestone(milestone: TaxMilestoneEntity) {
+        dao.deleteTaxMilestone(milestone)
     }
 }

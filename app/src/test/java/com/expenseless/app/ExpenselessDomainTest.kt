@@ -10,8 +10,10 @@ import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.IncomeSourceEntity
 import com.expenseless.app.data.InstallmentPlanEntity
 import com.expenseless.app.data.InstallmentSliceEntity
+import com.expenseless.app.data.NetWorthSnapshotEntity
 import com.expenseless.app.data.SeedData
 import com.expenseless.app.data.SubscriptionEntity
+import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
@@ -23,12 +25,14 @@ import com.expenseless.app.domain.DailyLimitVerdict
 import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DashboardAnalytics
 import com.expenseless.app.domain.FinancialSnapshotGenerator
+import com.expenseless.app.domain.FrenchTaxRadarCalculator
 import com.expenseless.app.domain.GeminiFinancialContextBuilder
 import com.expenseless.app.domain.GoogleDriveProtocol
 import com.expenseless.app.domain.InstallmentHubSummary
 import com.expenseless.app.domain.InstallmentPlanManager
 import com.expenseless.app.domain.InvestmentContextBuilder
 import com.expenseless.app.domain.LoanHubSummary
+import com.expenseless.app.domain.PeaExemptionStatus
 import com.expenseless.app.domain.SavingsInterestCalculator
 import com.expenseless.app.domain.NdfLedgerCalculator
 import com.expenseless.app.domain.NdfLedgerSummary
@@ -40,6 +44,8 @@ import com.expenseless.app.domain.SubscriptionAndLoanManager
 import com.expenseless.app.domain.SubscriptionHubSummary
 import com.expenseless.app.domain.TripClusterCalculator
 import com.expenseless.app.domain.TripHubSummary
+import com.expenseless.app.domain.WealthProjectionInput
+import com.expenseless.app.domain.WealthProjector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -2368,5 +2374,143 @@ class ExpenselessDomainTest {
         )
         assertTrue(emptyResult.markdown.contains("Confirmed Transactions — Last 7 Days (2026-11-30 to 2026-12-06, 0 tx, Total 0.00 €):"))
         assertTrue(emptyResult.markdown.contains("No confirmed transactions recorded in the last 7 days."))
+    }
+
+    @Test
+    fun wealthProjectorHandlesCompoundGrowthCapSpilloverAndInflation() {
+        // Livret A starts near cap (22000 / 22950); monthly contribution = 1000 -> cap fills in Year 1 and spills into equities
+        val nominalResult = WealthProjector.simulate(
+            WealthProjectionInput(
+                initialSavingsBalance = 22_000.0,
+                savingsLegalCapTotal = 22_950.0,
+                savingsAnnualYieldPercent = 2.4,
+                initialEquityAndCashBalance = 10_000.0,
+                monthlyContribution = 1_000.0,
+                expectedEquityCagrPercent = 8.0,
+                annualInflationPercent = 0.0,
+                horizonYears = 10
+            )
+        )
+        assertEquals(11, nominalResult.points.size) // Years 0..10
+        assertEquals(1, nominalResult.overflowYear)
+        assertEquals(32_000.0 + 120_000.0, nominalResult.finalPrincipal, 0.01)
+        assertTrue(nominalResult.finalCompoundedGrowth > 40_000.0)
+        assertTrue(nominalResult.points.last().equityBalance > 140_000.0)
+
+        // Same inputs with 2.0% inflation reduces real Net Worth below nominal
+        val realResult = WealthProjector.simulate(
+            WealthProjectionInput(
+                initialSavingsBalance = 22_000.0,
+                savingsLegalCapTotal = 22_950.0,
+                savingsAnnualYieldPercent = 2.4,
+                initialEquityAndCashBalance = 10_000.0,
+                monthlyContribution = 1_000.0,
+                expectedEquityCagrPercent = 8.0,
+                annualInflationPercent = 2.0,
+                horizonYears = 10
+            )
+        )
+        assertEquals(nominalResult.finalNominalNetWorth, realResult.finalNominalNetWorth, 0.01)
+        assertTrue(realResult.finalRealNetWorth < realResult.finalNominalNetWorth)
+    }
+
+    @Test
+    fun frenchTaxRadarEvaluatesPeaFiveYearExactBoundaryAndCaps() {
+        val opened = LocalDate.of(2021, 12, 6)
+        val pea = AccountEntity(
+            id = "acc_pea",
+            name = "PEA Boursorama",
+            type = "INVESTMENT",
+            balance = 25_000.0,
+            openedDateEpochDay = opened.toEpochDay()
+        )
+        val livretA = AccountEntity(
+            id = "acc_livret",
+            name = "Livret A",
+            type = "SAVINGS",
+            balance = 21_500.0
+        )
+        val ldds = AccountEntity(
+            id = "acc_ldds",
+            name = "LDDS",
+            type = "SAVINGS",
+            balance = 8_000.0
+        )
+
+        // Day before 5-year anniversary -> COUNTDOWN (1 day remaining)
+        val dayBefore = FrenchTaxRadarCalculator.evaluatePeaExemption(pea, LocalDate.of(2026, 12, 5))
+        assertEquals(PeaExemptionStatus.COUNTDOWN, dayBefore.status)
+        assertEquals(1L, dayBefore.daysRemaining)
+
+        // Exact 5-year anniversary -> TAX_EXEMPT_IR (0 days remaining)
+        val onAnniversary = FrenchTaxRadarCalculator.evaluatePeaExemption(pea, LocalDate.of(2026, 12, 6))
+        assertEquals(PeaExemptionStatus.TAX_EXEMPT_IR, onAnniversary.status)
+        assertEquals(0L, onAnniversary.daysRemaining)
+
+        val radar = FrenchTaxRadarCalculator.computeRadar(
+            accounts = listOf(pea, livretA, ldds),
+            milestones = emptyList(),
+            today = LocalDate.of(2026, 12, 6)
+        )
+        assertEquals(1, radar.peaSummaries.size)
+        assertEquals(2, radar.regulatedCaps.size)
+        val livretCap = radar.regulatedCaps.first { it.accountId == "acc_livret" }
+        assertEquals(22_950.0, livretCap.legalCap, 0.01)
+        assertEquals(1_450.0, livretCap.headroom, 0.01)
+        assertTrue(livretCap.isNearOrAtCap)
+        val lddsCap = radar.regulatedCaps.first { it.accountId == "acc_ldds" }
+        assertEquals(12_000.0, lddsCap.legalCap, 0.01)
+        assertEquals(4_000.0, lddsCap.headroom, 0.01)
+        assertFalse(lddsCap.isNearOrAtCap)
+        assertTrue(radar.upcomingMilestones.size >= 3)
+    }
+
+    @Test
+    fun backupSchemaV7RoundTripsNetWorthSnapshotsAndTaxMilestones() {
+        val openedEpoch = LocalDate.of(2022, 3, 15).toEpochDay()
+        val snap = NetWorthSnapshotEntity(
+            id = "nw_cycle_26_Nov_25_Dec",
+            snapshotDateEpochDay = LocalDate.of(2026, 11, 26).toEpochDay(),
+            cycleLabel = "26 Nov – 25 Dec",
+            cashAndSavings = 20_000.0,
+            portfolioValue = 15_000.0,
+            unlinkedInvestments = 0.0,
+            voucherTotal = 250.0,
+            totalLiabilities = 1_200.0,
+            netWorth = 33_800.0,
+            isAutoCaptured = true
+        )
+        val milestone = TaxMilestoneEntity(
+            id = "tax_custom_1",
+            title = "Taxe foncière",
+            dueDateEpochDay = LocalDate.of(2026, 10, 15).toEpochDay(),
+            category = "TAXE_FONCIERE",
+            estimatedAmount = 1_150.0,
+            isRecurringAnnual = true,
+            isCompleted = false
+        )
+        val snapshot = AppBackupSnapshot(
+            schemaVersion = 7,
+            appVersion = "2.10.0",
+            accounts = listOf(
+                AccountEntity(
+                    id = "acc_pea",
+                    name = "PEA",
+                    type = "INVESTMENT",
+                    balance = 15_000.0,
+                    openedDateEpochDay = openedEpoch
+                )
+            ),
+            netWorthSnapshots = listOf(snap),
+            taxMilestones = listOf(milestone)
+        )
+        val json = AppBackupManager.exportJson(snapshot)
+        val restored = AppBackupManager.importJson(json)
+        assertEquals(7, restored.schemaVersion)
+        assertEquals(openedEpoch, restored.accounts.first().openedDateEpochDay)
+        assertEquals(1, restored.netWorthSnapshots.size)
+        assertEquals(33_800.0, restored.netWorthSnapshots.first().netWorth, 0.01)
+        assertEquals(1, restored.taxMilestones.size)
+        assertEquals(1_150.0, restored.taxMilestones.first().estimatedAmount!!, 0.01)
     }
 }
