@@ -3,8 +3,12 @@ name: Android CI
 on:
   push:
     branches: [ master, main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ master, main ]
+
+permissions:
+  contents: write
 
 jobs:
   build-and-test:
@@ -35,3 +39,22 @@ jobs:
         with:
           name: Expenseless-debug-apk
           path: Expenseless-v*.apk
+
+      - name: Create GitHub Release for tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          APK_FILE=$(ls Expenseless-v*.apk | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "No versioned APK found to attach" >&2
+            exit 1
+          fi
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_FILE" --clobber
+          elif [ -f RELEASE_NOTES.md ]; then
+            gh release create "$TAG_NAME" "$APK_FILE" --title "$TAG_NAME" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$TAG_NAME" "$APK_FILE" --title "$TAG_NAME" --generate-notes
+          fi
