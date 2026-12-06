@@ -85,6 +85,8 @@ import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.GeminiAdvisorService
+import com.expenseless.app.data.SubscriptionEntity
+import com.expenseless.app.domain.CardRewardsSummary
 import com.expenseless.app.domain.DriveConnectionMode
 import com.expenseless.app.domain.DriveSyncState
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
@@ -117,6 +119,8 @@ fun SettingsSheet(
     onToggleAppLock: (Boolean) -> Unit = {},
     isPrivacyBlurAutoOnLaunch: Boolean = false,
     onTogglePrivacyBlurAutoOnLaunch: (Boolean) -> Unit = {},
+    cardRewardsSummary: CardRewardsSummary = CardRewardsSummary(),
+    onOptimizeSubscription: (SubscriptionEntity, CardEntity) -> Unit = { _, _ -> },
     isDailySummaryEnabled: Boolean = true,
     dailySummaryHour: Int = 21,
     dailySummaryMinute: Int = 0,
@@ -211,7 +215,7 @@ fun SettingsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isNothing) "SETTINGS // v2.10.0 (DB v9)" else "Settings • v2.10.0 (DB v9)",
+                    text = if (isNothing) "SETTINGS // v2.11.0 (DB v10)" else "Settings • v2.11.0 (DB v10)",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -369,6 +373,15 @@ fun SettingsSheet(
                 text = "Tap any card to configure Immediate vs Deferred Monthly debit timing & linked account.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            CardRewardsDashboardCard(
+                cardRewardsSummary = cardRewardsSummary,
+                currencySymbol = currencySymbol,
+                isNothing = isNothing,
+                cardCorner = buttonCorner,
+                titleFont = buttonFont,
+                onOptimizeSubscription = onOptimizeSubscription
             )
 
             val accountNameById = remember(accounts) { accounts.associate { it.id to it.name } }

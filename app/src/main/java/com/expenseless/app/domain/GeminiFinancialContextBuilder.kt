@@ -39,7 +39,9 @@ object GeminiFinancialContextBuilder {
         portfolioSummary: PortfolioSummary? = null,
         netWorthSummary: NetWorthSummary? = null,
         netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
-        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null
+        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null,
+        rentalHubSummary: RentalHubSummary? = null,
+        cardRewardsSummary: CardRewardsSummary? = null
     ): GeminiContextPayload {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
 
@@ -241,6 +243,30 @@ object GeminiFinancialContextBuilder {
                 frenchTaxRadarSummary.upcomingMilestones.filter { !it.milestone.isCompleted }.take(3).forEach { ms ->
                     sb.appendLine("- Fiscal Deadline [${ms.effectiveDueDate.format(shortDateFormatter)}]: ${ms.milestone.title}")
                 }
+            }
+        }
+        if (subscriptionHubSummary.activeCount > 0) {
+            sb.appendLine()
+            sb.appendLine("=== SUBSCRIPTIONS GUARD & CARD REWARDS ===")
+            sb.appendLine("Annualized Subscriptions: ${fmt(subscriptionHubSummary.activeAnnualizedSpend)}/yr | Price Hikes: ${subscriptionHubSummary.priceHikeCount} | Renewals <=7d: ${subscriptionHubSummary.upcomingRenewalCount}")
+            subscriptionHubSummary.subscriptions.filter { it.hasPriceHike || it.isRenewalSoon }.take(5).forEach { sub ->
+                sb.appendLine("- Sub Alert [${sub.subscription.title}]: ${fmt(sub.subscription.amount)} (${sub.subscription.billingPeriod}), hike=${sub.hasPriceHike}, daysToRenew=${sub.daysUntilNextRenewal}")
+            }
+            if (cardRewardsSummary != null && cardRewardsSummary.rewardCards.isNotEmpty()) {
+                cardRewardsSummary.rewardCards.forEach { rc ->
+                    sb.appendLine("- Card Reward [${rc.card.name}]: ${rc.ytdPointsEarned.toInt()} pts (${fmt(rc.ytdRewardValueEur)}) vs ${fmt(rc.annualFeeEur)} fee")
+                }
+                cardRewardsSummary.optimizationCandidates.take(3).forEach { cand ->
+                    sb.appendLine("- Optimization: Move ${cand.subscription.title} -> ${cand.recommendedCard.name} (+${fmt(cand.estimatedAnnualValueEur)}/yr)")
+                }
+            }
+        }
+        if (rentalHubSummary != null && rentalHubSummary.properties.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("=== RENTAL PROPERTIES (SUIVI LOCATIF) ===")
+            sb.appendLine("Active Properties: ${rentalHubSummary.activeCount} | Total Net Cash Flow: ${fmt(rentalHubSummary.totalMonthlyNetCashFlow)}/mo | Avg Net Yield: ${String.format(Locale.US, "%.2f%%", rentalHubSummary.averageNetYieldPercent)}")
+            rentalHubSummary.properties.forEach { rp ->
+                sb.appendLine("- ${rp.property.name}: Rent ${fmt(rp.monthlyGrossRent)}/mo, Net ${fmt(rp.monthlyNetCashFlow)}/mo, Net Yield ${String.format(Locale.US, "%.2f%%", rp.netYieldPercent)}")
             }
         }
 

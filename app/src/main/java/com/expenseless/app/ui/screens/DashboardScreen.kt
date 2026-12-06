@@ -65,7 +65,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.expenseless.app.data.CardEntity
+import com.expenseless.app.data.SubscriptionEntity
 import com.expenseless.app.domain.CardBreakdown
+import com.expenseless.app.domain.CardRewardsSummary
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CategoryBreakdown
 import com.expenseless.app.domain.DashboardSummary
@@ -122,7 +125,9 @@ fun DashboardScreen(
     onOpenDailySummary: () -> Unit = {},
     onOpenGeminiAdvisor: () -> Unit = {},
     onDrillDownToCategory: (String) -> Unit = {},
-    onTogglePrivacyBlur: () -> Unit = {}
+    onTogglePrivacyBlur: () -> Unit = {},
+    cardRewardsSummary: CardRewardsSummary = CardRewardsSummary(),
+    onOptimizeSubscription: (SubscriptionEntity, CardEntity) -> Unit = { _, _ -> }
 ) {
     val isDark = LocalIsDarkTheme.current
     val isNothing = LocalIsNothingTheme.current
@@ -313,6 +318,19 @@ fun DashboardScreen(
                 isDark = isDark,
                 onDrillDownToCategory = onDrillDownToCategory
             )
+        }
+
+        if (cardRewardsSummary.rewardCards.isNotEmpty() || cardRewardsSummary.optimizationCandidates.isNotEmpty()) {
+            item(key = "card_rewards") {
+                CardRewardsDashboardCard(
+                    cardRewardsSummary = cardRewardsSummary,
+                    currencySymbol = LocalCurrencySymbol.current,
+                    isNothing = isNothing,
+                    cardCorner = if (isNothing) 14.dp else 22.dp,
+                    titleFont = if (isNothing) FontFamily.Monospace else FontFamily.SansSerif,
+                    onOptimizeSubscription = onOptimizeSubscription
+                )
+            }
         }
 
         item(key = "quick_hub_row") {

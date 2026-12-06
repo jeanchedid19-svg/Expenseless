@@ -108,6 +108,7 @@ import com.expenseless.app.ui.screens.MarkIncomeReceivedDialog
 import com.expenseless.app.ui.screens.NdfReimbursementSheet
 import com.expenseless.app.ui.screens.OnboardingWizardSheet
 import com.expenseless.app.ui.screens.ReconcileAccountDialog
+import com.expenseless.app.ui.screens.RentalPropertyHubSheet
 import com.expenseless.app.ui.screens.SettleCardStatementDialog
 import com.expenseless.app.ui.screens.SettingsSheet
 import com.expenseless.app.ui.screens.SubscriptionHubSheet
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity() {
                 var reconcilingAccount by remember { mutableStateOf<AccountEntity?>(null) }
                 var editingCardLink by remember { mutableStateOf<CardEntity?>(null) }
                 var showTransferSheet by remember { mutableStateOf(false) }
+                var showRentalHubSheet by remember { mutableStateOf(false) }
                 var settlingStatement by remember { mutableStateOf<DeferredCardStatementSummary?>(null) }
                 var showAddIncomeEntryDialog by remember { mutableStateOf(false) }
                 var markingIncomeEntry by remember { mutableStateOf<IncomeEntryEntity?>(null) }
@@ -507,7 +509,9 @@ class MainActivity : ComponentActivity() {
                                         viewModel.drillDownToCategory(catId)
                                         navigateToPage(1)
                                     },
-                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur
+                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur,
+                                    cardRewardsSummary = uiState.cardRewardsSummary,
+                                    onOptimizeSubscription = viewModel::optimizeSubscriptionCard
                                 )
 
                                 1 -> TransactionListScreen(
@@ -577,7 +581,9 @@ class MainActivity : ComponentActivity() {
                                     driveSyncState = uiState.driveSyncState,
                                     onSyncDriveNow = { viewModel.syncFinancialSnapshotToDrive(isManual = true) },
                                     savingsInterestSummaries = uiState.savingsInterestSummaries,
-                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur
+                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur,
+                                    rentalHubSummary = uiState.rentalHubSummary,
+                                    onOpenRentalHub = { showRentalHubSheet = true }
                                 )
 
                                 3 -> {
@@ -699,6 +705,7 @@ class MainActivity : ComponentActivity() {
                         cards = uiState.cards,
                         categories = uiState.categories,
                         accounts = uiState.accounts,
+                        rentalProperties = uiState.rentalProperties,
                         merchantSuggestions = uiState.merchantSuggestions,
                         existingTripTags = uiState.tripHubSummary.availableTags,
                         editingTransaction = editingTransaction,
@@ -715,7 +722,7 @@ class MainActivity : ComponentActivity() {
                             startAddInInstallmentMode = false
                             clearPrefillState()
                         },
-                        onSave = { date, place, comments, amount, cardId, categoryId, isInstallment, installmentCount, isAmountTotal, autoScheduleFuture, tripTag ->
+                        onSave = { date, place, comments, amount, cardId, categoryId, isInstallment, installmentCount, isAmountTotal, autoScheduleFuture, tripTag, propertyId ->
                             if (isInstallment) {
                                 viewModel.addInstallmentTransaction(
                                     date = date,
@@ -737,7 +744,8 @@ class MainActivity : ComponentActivity() {
                                     amount = amount,
                                     cardId = cardId,
                                     categoryId = categoryId,
-                                    tripTag = tripTag
+                                    tripTag = tripTag,
+                                    propertyId = propertyId
                                 )
                             }
                             showAddSheet = false
@@ -745,7 +753,7 @@ class MainActivity : ComponentActivity() {
                             startAddInInstallmentMode = false
                             clearPrefillState()
                         },
-                        onUpdateExisting = { original, date, place, comments, amount, cardId, categoryId, status, tripTag ->
+                        onUpdateExisting = { original, date, place, comments, amount, cardId, categoryId, status, tripTag, propertyId ->
                             viewModel.updateExistingTransaction(
                                 original = original,
                                 date = date,
@@ -755,7 +763,8 @@ class MainActivity : ComponentActivity() {
                                 cardId = cardId,
                                 categoryId = categoryId,
                                 transactionStatus = status,
-                                tripTag = tripTag
+                                tripTag = tripTag,
+                                propertyId = propertyId
                             )
                             showAddSheet = false
                             editingTransaction = null
@@ -840,10 +849,35 @@ class MainActivity : ComponentActivity() {
                         summary = uiState.subscriptionHubSummary,
                         cards = uiState.cards,
                         categories = uiState.categories,
-                        onAddSubscription = viewModel::addSubscription,
+                        onAddSubscription = { title, amount, day, start, end, cardId, catId, period ->
+                            viewModel.addSubscription(
+                                title = title,
+                                amount = amount,
+                                billingDayOfMonth = day,
+                                startDate = start,
+                                endDate = end,
+                                cardId = cardId,
+                                categoryId = catId,
+                                billingPeriod = period
+                            )
+                        },
                         onUpdateEndDate = viewModel::updateSubscriptionEndDate,
+                        onUpdateAmount = viewModel::updateSubscriptionAmount,
                         onDeleteSubscription = viewModel::deleteSubscription,
                         onDismiss = { showSubscriptionHubSheet = false }
+                    )
+                }
+
+                if (showRentalHubSheet) {
+                    RentalPropertyHubSheet(
+                        rentalHubSummary = uiState.rentalHubSummary,
+                        incomeSources = uiState.incomeSources,
+                        loans = uiState.loanHubSummary.loans.map { it.loan },
+                        currencySymbol = uiState.currencySymbol,
+                        onSaveProperty = viewModel::addOrUpdateRentalProperty,
+                        onDeleteProperty = viewModel::deleteRentalProperty,
+                        onReportStatus = viewModel::reportStatusMessage,
+                        onDismiss = { showRentalHubSheet = false }
                     )
                 }
 
@@ -901,6 +935,8 @@ class MainActivity : ComponentActivity() {
                         onToggleAppLock = viewModel::toggleAppLockEnabled,
                         isPrivacyBlurAutoOnLaunch = uiState.isPrivacyBlurAutoOnLaunch,
                         onTogglePrivacyBlurAutoOnLaunch = viewModel::setPrivacyBlurAutoOnLaunch,
+                        cardRewardsSummary = uiState.cardRewardsSummary,
+                        onOptimizeSubscription = viewModel::optimizeSubscriptionCard,
                         isDailySummaryEnabled = uiState.isDailySummaryEnabled,
                         dailySummaryHour = uiState.dailySummaryHour,
                         dailySummaryMinute = uiState.dailySummaryMinute,

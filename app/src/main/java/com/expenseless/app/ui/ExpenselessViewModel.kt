@@ -29,6 +29,7 @@ import com.expenseless.app.data.InstallmentSliceEntity
 import com.expenseless.app.data.LoanEntity
 import com.expenseless.app.data.MerchantSuggestion
 import com.expenseless.app.data.NetWorthSnapshotEntity
+import com.expenseless.app.data.RentalPropertyEntity
 import com.expenseless.app.data.SeedData
 import com.expenseless.app.data.StockMarketService
 import com.expenseless.app.data.SubscriptionEntity
@@ -41,6 +42,8 @@ import com.expenseless.app.data.repository.NdfRepository
 import com.expenseless.app.data.repository.PortfolioRepository
 import com.expenseless.app.data.repository.SyncRepository
 import com.expenseless.app.domain.BillingCycleCalculator
+import com.expenseless.app.domain.CardRewardsCalculator
+import com.expenseless.app.domain.CardRewardsSummary
 import com.expenseless.app.domain.CashFlowForecastEngine
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusCalculator
@@ -69,6 +72,8 @@ import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.PortfolioAllocationSummary
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.PortfolioSummary
+import com.expenseless.app.domain.RentalHubSummary
+import com.expenseless.app.domain.RentalPropertyCalculator
 import com.expenseless.app.domain.SavingsInterestCalculator
 import com.expenseless.app.domain.SavingsInterestSummary
 import com.expenseless.app.domain.StockMarketParser
@@ -194,7 +199,11 @@ data class ExpenselessUiState(
     // v2.10.0 Wealth Phase 3: Net Worth History, Compound Projector & French Tax Radar
     val netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
     val taxMilestones: List<TaxMilestoneEntity> = emptyList(),
-    val frenchTaxRadarSummary: FrenchTaxRadarSummary = FrenchTaxRadarSummary()
+    val frenchTaxRadarSummary: FrenchTaxRadarSummary = FrenchTaxRadarSummary(),
+    // v2.11.0 Income & Cards Pro: Rental Property, Card Rewards & Subscription Guard
+    val rentalProperties: List<RentalPropertyEntity> = emptyList(),
+    val rentalHubSummary: RentalHubSummary = RentalHubSummary(),
+    val cardRewardsSummary: CardRewardsSummary = CardRewardsSummary()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -399,7 +408,9 @@ class ExpenselessViewModel(
         val allocationSummary: PortfolioAllocationSummary,
         val savingsInterestSummaries: Map<String, SavingsInterestSummary>,
         val netWorthSnapshots: List<NetWorthSnapshotEntity>,
-        val frenchTaxRadarSummary: FrenchTaxRadarSummary
+        val frenchTaxRadarSummary: FrenchTaxRadarSummary,
+        val rentalHubSummary: RentalHubSummary,
+        val cardRewardsSummary: CardRewardsSummary
     )
 
     @Volatile
@@ -562,28 +573,31 @@ class ExpenselessViewModel(
 
     private val wealthPhase3Flow = combine(
         dao.observeNetWorthSnapshots(),
-        dao.observeTaxMilestones()
-    ) { snapshots, milestones ->
-        snapshots to milestones
+        dao.observeTaxMilestones(),
+        dao.observeRentalProperties()
+    ) { snapshots, milestones, rentalProperties ->
+        Triple(snapshots, milestones, rentalProperties)
     }
 
     private data class WealthPrefsBundle(
         val includeVouchers: Boolean,
         val driveSyncState: DriveSyncState,
         val netWorthSnapshots: List<NetWorthSnapshotEntity>,
-        val taxMilestones: List<TaxMilestoneEntity>
+        val taxMilestones: List<TaxMilestoneEntity>,
+        val rentalProperties: List<RentalPropertyEntity>
     )
 
     private val wealthPrefsFlow = combine(
         includeVouchersNetWorthFlow,
         driveSyncStateFlow,
         wealthPhase3Flow
-    ) { includeVouchers, driveSyncState, phase3Pair ->
+    ) { includeVouchers, driveSyncState, phase3Triple ->
         WealthPrefsBundle(
             includeVouchers = includeVouchers,
             driveSyncState = driveSyncState,
-            netWorthSnapshots = phase3Pair.first,
-            taxMilestones = phase3Pair.second
+            netWorthSnapshots = phase3Triple.first,
+            taxMilestones = phase3Triple.second,
+            rentalProperties = phase3Triple.third
         )
     }
 
@@ -594,7 +608,8 @@ class ExpenselessViewModel(
         val includeVouchersInNetWorth: Boolean,
         val driveSyncState: DriveSyncState,
         val netWorthSnapshots: List<NetWorthSnapshotEntity>,
-        val taxMilestones: List<TaxMilestoneEntity>
+        val taxMilestones: List<TaxMilestoneEntity>,
+        val rentalProperties: List<RentalPropertyEntity>
     )
 
     private val wealthDataFlow = combine(
@@ -610,7 +625,8 @@ class ExpenselessViewModel(
             includeVouchersInNetWorth = prefsBundle.includeVouchers,
             driveSyncState = prefsBundle.driveSyncState,
             netWorthSnapshots = prefsBundle.netWorthSnapshots,
-            taxMilestones = prefsBundle.taxMilestones
+            taxMilestones = prefsBundle.taxMilestones,
+            rentalProperties = prefsBundle.rentalProperties
         )
     }
 
@@ -879,6 +895,23 @@ class ExpenselessViewModel(
             today = today
         )
 
+        val rentalHubSummary = RentalPropertyCalculator.computeSummary(
+            properties = wealth.rentalProperties,
+            incomeSources = phase6.incomeSources,
+            incomeEntries = wealth.incomeEntries,
+            loans = subLoan.loans,
+            transactions = phase3.allTransactions.map { it.transaction },
+            currencySymbol = currencySymbol,
+            today = today
+        )
+
+        val cardRewardsSummary = CardRewardsCalculator.computeRewards(
+            cards = core.cards,
+            transactions = phase3.allTransactions.map { it.transaction },
+            subscriptions = subLoan.subscriptions,
+            today = today
+        )
+
         val geminiContextPayload = GeminiFinancialContextBuilder.build(
             dashboardSummary = currentTodayDashboardSummary,
             dailySummaryReport = dailySummaryReport,
@@ -898,7 +931,9 @@ class ExpenselessViewModel(
             portfolioSummary = portfolioSummary,
             netWorthSummary = netWorthSummary,
             netWorthSnapshots = wealth.netWorthSnapshots,
-            frenchTaxRadarSummary = frenchTaxRadarSummary
+            frenchTaxRadarSummary = frenchTaxRadarSummary,
+            rentalHubSummary = rentalHubSummary,
+            cardRewardsSummary = cardRewardsSummary
         )
 
         val cashFlowSurplusSummary = CashFlowSurplusCalculator.compute(
@@ -981,7 +1016,9 @@ class ExpenselessViewModel(
             allocationSummary = portfolioAllocationSummary,
             savingsInterestSummaries = savingsInterestSummaries,
             netWorthSnapshots = wealth.netWorthSnapshots,
-            frenchTaxRadarSummary = frenchTaxRadarSummary
+            frenchTaxRadarSummary = frenchTaxRadarSummary,
+            rentalHubSummary = rentalHubSummary,
+            cardRewardsSummary = cardRewardsSummary
         )
 
         ExpenselessUiState(
@@ -1053,7 +1090,10 @@ class ExpenselessViewModel(
             isPrivacyBlurAutoOnLaunch = isPrivacyBlurAutoOnLaunch,
             netWorthSnapshots = wealth.netWorthSnapshots,
             taxMilestones = wealth.taxMilestones,
-            frenchTaxRadarSummary = frenchTaxRadarSummary
+            frenchTaxRadarSummary = frenchTaxRadarSummary,
+            rentalProperties = wealth.rentalProperties,
+            rentalHubSummary = rentalHubSummary,
+            cardRewardsSummary = cardRewardsSummary
         )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -1069,6 +1109,7 @@ class ExpenselessViewModel(
             syncActiveSubscriptionsHorizon()
             syncIncomeEntriesHorizon()
             syncDeferredCardAutoSettlement()
+            QuickNotificationManager.postUpcomingSubscriptionRenewalAlerts(getApplication())
         }
         viewModelScope.launch {
             uiState.collect { state ->
@@ -1906,6 +1947,88 @@ class ExpenselessViewModel(
         }
     }
 
+    // --- v2.11.0 Income & Cards Pro: Rental Properties, Card Rewards & Subscription Guard ---
+
+    fun addOrUpdateRentalProperty(
+        name: String,
+        addressNote: String,
+        purchasePrice: Double,
+        linkedIncomeSourceId: String?,
+        linkedLoanId: String?,
+        monthlyCondoFees: Double,
+        annualPropertyTax: Double,
+        annualInsurance: Double,
+        isActive: Boolean = true,
+        existingId: String? = null
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            val entity = RentalPropertyEntity(
+                id = existingId ?: ("prop_" + UUID.randomUUID().toString().take(8)),
+                name = cleanName,
+                addressNote = addressNote.trim(),
+                purchasePrice = purchasePrice.coerceAtLeast(0.0),
+                linkedIncomeSourceId = linkedIncomeSourceId?.takeIf { it.isNotBlank() },
+                linkedLoanId = linkedLoanId?.takeIf { it.isNotBlank() },
+                monthlyCondoFees = monthlyCondoFees.coerceAtLeast(0.0),
+                annualPropertyTax = annualPropertyTax.coerceAtLeast(0.0),
+                annualInsurance = annualInsurance.coerceAtLeast(0.0),
+                isActive = isActive
+            )
+            cashFlowRepository.upsertRentalProperty(entity)
+            statusMessageFlow.value = "Saved rental property: $cleanName"
+            notifyDataChanged()
+        }
+    }
+
+    fun deleteRentalProperty(property: RentalPropertyEntity) {
+        viewModelScope.launch {
+            cashFlowRepository.deleteRentalProperty(property)
+            statusMessageFlow.value = "Removed rental property: ${property.name}"
+            notifyDataChanged()
+        }
+    }
+
+    fun updateSubscriptionAmount(subscription: SubscriptionEntity, newAmount: Double) {
+        if (newAmount <= 0.0) return
+        viewModelScope.launch {
+            val prev = if (newAmount > subscription.amount + 0.01) subscription.amount else subscription.previousAmount
+            val updated = subscription.copy(
+                amount = newAmount,
+                previousAmount = prev
+            )
+            dao.updateSubscription(updated)
+            val todayEpoch = LocalDate.now().toEpochDay()
+            dao.getTransactionsBySubscriptionIdOnce(subscription.id)
+                .filter { it.transactionStatus == "SCHEDULED" && it.dateEpochDay >= todayEpoch }
+                .forEach { tx ->
+                    dao.updateTransaction(tx.copy(amount = newAmount))
+                }
+            statusMessageFlow.value = if (newAmount > subscription.amount + 0.01) {
+                "Price hike logged for ${subscription.title}: ${CurrencyFormatConfig.format(subscription.amount)} -> ${CurrencyFormatConfig.format(newAmount)}"
+            } else {
+                "Updated ${subscription.title} -> ${CurrencyFormatConfig.format(newAmount)}"
+            }
+            notifyDataChanged()
+        }
+    }
+
+    fun optimizeSubscriptionCard(subscription: SubscriptionEntity, targetCard: CardEntity) {
+        viewModelScope.launch {
+            val updated = subscription.copy(cardId = targetCard.id)
+            dao.updateSubscription(updated)
+            val todayEpoch = LocalDate.now().toEpochDay()
+            dao.getTransactionsBySubscriptionIdOnce(subscription.id)
+                .filter { it.transactionStatus == "SCHEDULED" && it.dateEpochDay >= todayEpoch }
+                .forEach { tx ->
+                    dao.updateTransaction(tx.copy(cardId = targetCard.id))
+                }
+            statusMessageFlow.value = "Moved ${subscription.title} -> ${targetCard.name} for future billing"
+            notifyDataChanged()
+        }
+    }
+
     fun removeTrackedStock(stock: TrackedStockEntity) {
         viewModelScope.launch {
             dao.deleteTrackedStockBySymbol(stock.symbol)
@@ -2372,12 +2495,14 @@ class ExpenselessViewModel(
         amount: Double,
         cardId: String?,
         categoryId: String?,
-        tripTag: String? = null
+        tripTag: String? = null,
+        propertyId: String? = null
     ) {
         viewModelScope.launch {
             val cleanPlace = place.trim().ifEmpty { "Expense" }
             val safeCardId = cardId?.takeIf { it.isNotBlank() }
             val safeCategoryId = categoryId?.takeIf { it.isNotBlank() }
+            val safePropertyId = propertyId?.takeIf { it.isNotBlank() }
             val normalizedTripTag = TripClusterCalculator.normalizeTripTag(tripTag)
             val categories = dao.getAllCategoriesOnce()
             val selectedCategory = categories.firstOrNull { it.id == safeCategoryId }
@@ -2397,7 +2522,8 @@ class ExpenselessViewModel(
                 categoryId = safeCategoryId,
                 isNdf = isNdf,
                 tripTag = normalizedTripTag,
-                ndfStatus = ndfStatus
+                ndfStatus = ndfStatus,
+                propertyId = safePropertyId
             )
             dao.insertTransaction(tx)
             AccountBalanceCoordinator.applyTransactionBalanceDelta(dao, tx, multiplier = 1.0)
@@ -2596,11 +2722,13 @@ class ExpenselessViewModel(
         cardId: String?,
         categoryId: String?,
         transactionStatus: String,
-        tripTag: String? = original.tripTag
+        tripTag: String? = original.tripTag,
+        propertyId: String? = original.propertyId
     ) {
         viewModelScope.launch {
             val cleanPlace = place.trim().ifEmpty { "Expense" }
             val normalizedTripTag = TripClusterCalculator.normalizeTripTag(tripTag)
+            val safePropertyId = propertyId?.takeIf { it.isNotBlank() }
             val categories = dao.getAllCategoriesOnce()
             val selectedCategory = categories.firstOrNull { it.id == categoryId }
             val isNdf = amount < 0.0 || selectedCategory?.name.equals("NDF", ignoreCase = true)
@@ -2621,7 +2749,8 @@ class ExpenselessViewModel(
                 isNdf = isNdf,
                 tripTag = normalizedTripTag,
                 ndfStatus = updatedNdfStatus,
-                transactionStatus = transactionStatus
+                transactionStatus = transactionStatus,
+                propertyId = safePropertyId
             )
             dao.updateTransaction(updated)
             AccountBalanceCoordinator.applyTransactionBalanceDelta(dao, original, multiplier = -1.0)
@@ -2771,10 +2900,13 @@ class ExpenselessViewModel(
         startDate: LocalDate,
         endDate: LocalDate?,
         cardId: String,
-        categoryId: String
+        categoryId: String,
+        billingPeriod: String = "MONTHLY",
+        renewalReminderDays: Int = 7
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty() || amount <= 0.0) return
+        val resolvedPeriod = if (billingPeriod == "YEARLY") "YEARLY" else "MONTHLY"
         viewModelScope.launch {
             ensureEssentialDefaultsIfMissing()
             val resolvedCardId = cardId.trim().ifEmpty { dao.getAllCardsOnce().first().id }
@@ -2789,7 +2921,9 @@ class ExpenselessViewModel(
                 endDateEpochDay = endDate?.toEpochDay(),
                 cardId = resolvedCardId,
                 categoryId = resolvedCategoryId,
-                status = if (endDate != null && endDate.isBefore(today)) "STOPPED" else "ACTIVE"
+                status = if (endDate != null && endDate.isBefore(today)) "STOPPED" else "ACTIVE",
+                billingPeriod = resolvedPeriod,
+                renewalReminderDays = renewalReminderDays.coerceIn(1, 60)
             )
             dao.insertSubscription(sub)
             val generated = SubscriptionAndLoanManager.generateSubscriptionTransactions(
@@ -2802,8 +2936,9 @@ class ExpenselessViewModel(
                     AccountBalanceCoordinator.applyTransactionBalanceDelta(dao, tx, multiplier = 1.0)
                 }
             }
+            val suffix = if (resolvedPeriod == "YEARLY") "yr" else "mo"
             statusMessageFlow.value =
-                "Added subscription: $cleanTitle (${CurrencyFormatConfig.format(amount)}/mo · ${generated.size} scheduled)"
+                "Added subscription: $cleanTitle (${CurrencyFormatConfig.format(amount)}/$suffix · ${generated.size} scheduled)"
             notifyDataChanged()
         }
     }
@@ -3019,7 +3154,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "2.10.0")
+        return syncRepository.exportFullBackupJson(appVersion = "2.11.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {
@@ -3067,7 +3202,9 @@ class ExpenselessViewModel(
                 allocationSummary = cached.allocationSummary,
                 savingsInterestSummaries = cached.savingsInterestSummaries,
                 netWorthSnapshots = cached.netWorthSnapshots,
-                frenchTaxRadarSummary = cached.frenchTaxRadarSummary
+                frenchTaxRadarSummary = cached.frenchTaxRadarSummary,
+                rentalHubSummary = cached.rentalHubSummary,
+                cardRewardsSummary = cached.cardRewardsSummary
             )
         } else {
             FinancialSnapshotGenerator.generate(
@@ -3091,7 +3228,9 @@ class ExpenselessViewModel(
                 allocationSummary = fallbackState.portfolioAllocationSummary,
                 savingsInterestSummaries = fallbackState.savingsInterestSummaries,
                 netWorthSnapshots = fallbackState.netWorthSnapshots,
-                frenchTaxRadarSummary = fallbackState.frenchTaxRadarSummary
+                frenchTaxRadarSummary = fallbackState.frenchTaxRadarSummary,
+                rentalHubSummary = fallbackState.rentalHubSummary,
+                cardRewardsSummary = fallbackState.cardRewardsSummary
             )
         }
     }

@@ -77,6 +77,7 @@ import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowTimelineItem
 import com.expenseless.app.domain.DeferredCardStatementSummary
 import com.expenseless.app.domain.DriveSyncState
+import com.expenseless.app.domain.RentalHubSummary
 import com.expenseless.app.domain.SavingsInterestSummary
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.ui.components.PrivacyEyeToggleButton
@@ -121,7 +122,9 @@ fun CashFlowScreen(
     driveSyncState: DriveSyncState = DriveSyncState(),
     onSyncDriveNow: () -> Unit = {},
     savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
-    onTogglePrivacyBlur: () -> Unit = {}
+    onTogglePrivacyBlur: () -> Unit = {},
+    rentalHubSummary: RentalHubSummary = RentalHubSummary(),
+    onOpenRentalHub: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
@@ -520,6 +523,52 @@ fun CashFlowScreen(
                 onEdit = { onEditAccountClick(accSummary.account) },
                 onCardClick = onEditCardLinkClick
             )
+        }
+
+        // Suivi Locatif (Rental Property Hub) Trigger Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenRentalHub() },
+                shape = RoundedCornerShape(cardCorner),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isNothing) "SUIVI LOCATIF // RENTAL PROPERTIES" else "Rental Property Hub (Suivi Locatif)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontFamily = titleFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val subtitle = if (rentalHubSummary.properties.isEmpty()) {
+                            "Track rent inflows, mortgage, condo fees, taxe foncière & yield %"
+                        } else {
+                            val sign = if (rentalHubSummary.totalMonthlyNetCashFlow >= 0.0) "+" else ""
+                            "${rentalHubSummary.activeCount} active • Net $sign${formatMaskedAmount(rentalHubSummary.totalMonthlyNetCashFlow, currencySymbol)}/mo • Yield ${String.format(Locale.US, "%.2f%%", rentalHubSummary.averageNetYieldPercent)}"
+                        }
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "Open ->",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryAccent
+                    )
+                }
+            }
         }
 
         // Deferred Card Statements Section

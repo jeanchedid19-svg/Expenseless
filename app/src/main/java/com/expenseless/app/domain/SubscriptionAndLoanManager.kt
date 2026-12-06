@@ -7,6 +7,7 @@ import com.expenseless.app.data.SubscriptionEntity
 import com.expenseless.app.data.TransactionEntity
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
@@ -17,14 +18,23 @@ data class SubscriptionUiModel(
     val nextBillingDate: LocalDate?,
     val scheduledFutureCount: Int,
     val totalPaidToDate: Double,
-    val isEffectiveActive: Boolean
+    val isEffectiveActive: Boolean,
+    val annualizedCost: Double = subscription.amount * (if (subscription.billingPeriod == "YEARLY") 1.0 else 12.0),
+    val monthlyEquivalent: Double = if (subscription.billingPeriod == "YEARLY") subscription.amount / 12.0 else subscription.amount,
+    val hasPriceHike: Boolean = false,
+    val priceHikeDelta: Double = 0.0,
+    val daysUntilNextRenewal: Long? = null,
+    val isRenewalSoon: Boolean = false
 )
 
 data class SubscriptionHubSummary(
     val subscriptions: List<SubscriptionUiModel> = emptyList(),
     val activeMonthlyCommitment: Double = 0.0,
+    val activeAnnualizedSpend: Double = 0.0,
     val activeCount: Int = 0,
-    val stoppedCount: Int = 0
+    val stoppedCount: Int = 0,
+    val priceHikeCount: Int = 0,
+    val upcomingRenewalCount: Int = 0
 )
 
 data class LoanUiModel(
@@ -88,6 +98,9 @@ object SubscriptionAndLoanManager {
         var cursorMonth = YearMonth.from(startDate)
         val limitMonth = YearMonth.from(effectiveLimitDate)
 
+        val isYearly = subscription.billingPeriod == "YEARLY"
+        val periodLabel = if (isYearly) "Yearly" else "Monthly"
+
         while (!cursorMonth.isAfter(limitMonth)) {
             val clampedDay = subscription.billingDayOfMonth.coerceIn(1, cursorMonth.lengthOfMonth())
             val dueDate = cursorMonth.atDay(clampedDay)
@@ -100,7 +113,7 @@ object SubscriptionAndLoanManager {
                         id = "tx_sub_${subscription.id}_${cursorMonth.year}_$formattedMonth",
                         amount = subscription.amount,
                         place = subscription.title,
-                        comments = "Monthly subscription · Day ${subscription.billingDayOfMonth}",
+                        comments = "$periodLabel subscription · Day ${subscription.billingDayOfMonth}",
                         dateEpochDay = dueDate.toEpochDay(),
                         cardId = subscription.cardId,
                         categoryId = subscription.categoryId,
@@ -111,7 +124,7 @@ object SubscriptionAndLoanManager {
                     )
                 }
             }
-            cursorMonth = cursorMonth.plusMonths(1)
+            cursorMonth = if (isYearly) cursorMonth.plusYears(1) else cursorMonth.plusMonths(1)
         }
 
         return generated
@@ -208,6 +221,26 @@ object SubscriptionAndLoanManager {
                 .sumOf { it.amount }
             val endDate = sub.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
             val effectiveActive = sub.status == "ACTIVE" && (endDate == null || !endDate.isBefore(today))
+            val isYearly = sub.billingPeriod == "YEARLY"
+            val annualized = if (isYearly) sub.amount else sub.amount * 12.0
+            val monthlyEq = if (isYearly) sub.amount / 12.0 else sub.amount
+
+            val latestConfirmed = linkedTxs
+                .filter { it.transactionStatus != "SCHEDULED" }
+                .maxByOrNull { it.dateEpochDay }
+            val creepFromModel = sub.previousAmount?.let { prev ->
+                if (sub.amount > prev + 0.01) sub.amount - prev else 0.0
+            } ?: 0.0
+            val creepFromTx = latestConfirmed?.let { tx ->
+                if (tx.amount > sub.amount + 0.01) tx.amount - sub.amount else 0.0
+            } ?: 0.0
+            val priceHikeDelta = maxOf(creepFromModel, creepFromTx)
+            val hasPriceHike = priceHikeDelta > 0.01
+
+            val daysUntil = nextBilling?.let { ChronoUnit.DAYS.between(today, it) }
+            val isRenewalSoon = effectiveActive &&
+                daysUntil != null &&
+                daysUntil in 0L..sub.renewalReminderDays.coerceAtLeast(1).toLong()
 
             SubscriptionUiModel(
                 subscription = sub,
@@ -216,7 +249,13 @@ object SubscriptionAndLoanManager {
                 nextBillingDate = nextBilling,
                 scheduledFutureCount = futureScheduled.size,
                 totalPaidToDate = paidToDate,
-                isEffectiveActive = effectiveActive
+                isEffectiveActive = effectiveActive,
+                annualizedCost = annualized,
+                monthlyEquivalent = monthlyEq,
+                hasPriceHike = hasPriceHike,
+                priceHikeDelta = priceHikeDelta,
+                daysUntilNextRenewal = daysUntil,
+                isRenewalSoon = isRenewalSoon
             )
         }.sortedWith(
             compareByDescending<SubscriptionUiModel> { it.isEffectiveActive }
@@ -227,9 +266,12 @@ object SubscriptionAndLoanManager {
         val activeList = uiModels.filter { it.isEffectiveActive }
         return SubscriptionHubSummary(
             subscriptions = uiModels,
-            activeMonthlyCommitment = activeList.sumOf { it.subscription.amount },
+            activeMonthlyCommitment = activeList.sumOf { it.monthlyEquivalent },
+            activeAnnualizedSpend = activeList.sumOf { it.annualizedCost },
             activeCount = activeList.size,
-            stoppedCount = uiModels.size - activeList.size
+            stoppedCount = uiModels.size - activeList.size,
+            priceHikeCount = activeList.count { it.hasPriceHike },
+            upcomingRenewalCount = activeList.count { it.isRenewalSoon }
         )
     }
 

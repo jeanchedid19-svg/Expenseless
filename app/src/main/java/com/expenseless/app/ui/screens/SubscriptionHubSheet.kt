@@ -96,9 +96,11 @@ fun SubscriptionHubSheet(
         startDate: LocalDate,
         endDate: LocalDate?,
         cardId: String,
-        categoryId: String
+        categoryId: String,
+        billingPeriod: String
     ) -> Unit,
     onUpdateEndDate: (SubscriptionEntity, LocalDate?) -> Unit,
+    onUpdateAmount: (SubscriptionEntity, Double) -> Unit = { _, _ -> },
     onDeleteSubscription: (SubscriptionEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -114,6 +116,7 @@ fun SubscriptionHubSheet(
     var showCreatePage by remember { mutableStateOf(false) }
     var titleText by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
+    var billingPeriod by remember { mutableStateOf("MONTHLY") }
     var startDate by remember { mutableStateOf(LocalDate.now()) }
     var billingDayText by remember { mutableStateOf(LocalDate.now().dayOfMonth.toString()) }
     var hasOptionalEndDate by remember { mutableStateOf(false) }
@@ -129,6 +132,7 @@ fun SubscriptionHubSheet(
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showDraftEndDatePicker by remember { mutableStateOf(false) }
     var endDateEditTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var amountEditTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
 
     ModalBottomSheet(
@@ -205,7 +209,7 @@ fun SubscriptionHubSheet(
                         OutlinedTextField(
                             value = amountText,
                             onValueChange = { amountText = it },
-                            label = { Text("Monthly ($currencySymbol)") },
+                            label = { Text(if (billingPeriod == "YEARLY") "Yearly ($currencySymbol)" else "Monthly ($currencySymbol)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
@@ -226,6 +230,17 @@ fun SubscriptionHubSheet(
                         selectedContainerColor = if (isNothingTheme) MaterialTheme.colorScheme.onSurface else accentColor,
                         selectedLabelColor = if (isNothingTheme) MaterialTheme.colorScheme.surface else Color.White
                     )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("MONTHLY" to "Monthly", "YEARLY" to "Yearly").forEach { (code, label) ->
+                            FilterChip(
+                                selected = billingPeriod == code,
+                                onClick = { billingPeriod = code },
+                                label = { Text(label) },
+                                colors = chipColors
+                            )
+                        }
+                    }
 
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -410,10 +425,12 @@ fun SubscriptionHubSheet(
                                     startDate,
                                     if (hasOptionalEndDate) draftEndDate else null,
                                     resolvedCardId,
-                                    resolvedCategoryId
+                                    resolvedCategoryId,
+                                    billingPeriod
                                 )
                                 titleText = ""
                                 amountText = ""
+                                billingPeriod = "MONTHLY"
                                 hasOptionalEndDate = false
                                 showCreatePage = false
                             }
@@ -499,8 +516,15 @@ fun SubscriptionHubSheet(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Annualized ${formatEuro(summary.activeAnnualizedSpend)}/yr" +
+                                    if (summary.priceHikeCount > 0) " • ${summary.priceHikeCount} price hike(s)" else "" +
+                                    if (summary.upcomingRenewalCount > 0) " • ${summary.upcomingRenewalCount} renewing ≤7d" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (summary.priceHikeCount > 0) WarmCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             if (summary.stoppedCount > 0) {
-                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${summary.stoppedCount} stopped subscription(s)",
                                     style = MaterialTheme.typography.labelSmall,
@@ -637,6 +661,7 @@ fun SubscriptionHubSheet(
                                 titleFont = titleFont,
                                 onSetEndDateClick = { endDateEditTarget = model.subscription },
                                 onClearEndDateClick = { onUpdateEndDate(model.subscription, null) },
+                                onEditPriceClick = { amountEditTarget = model.subscription },
                                 onDeleteClick = { deleteConfirmTarget = model.subscription }
                             )
                         }
@@ -680,6 +705,37 @@ fun SubscriptionHubSheet(
             onConfirm = { picked ->
                 onUpdateEndDate(targetSub, picked)
                 endDateEditTarget = null
+            }
+        )
+    }
+
+    amountEditTarget?.let { targetSub ->
+        var newAmtText by remember(targetSub) { mutableStateOf(String.format(Locale.US, "%.2f", targetSub.amount)) }
+        AlertDialog(
+            onDismissRequest = { amountEditTarget = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Update ${targetSub.title} Price", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newAmtText,
+                    onValueChange = { newAmtText = it },
+                    label = { Text("New Amount ($currencySymbol)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        newAmtText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it > 0.0 }?.let { amt ->
+                            onUpdateAmount(targetSub, amt)
+                        }
+                        amountEditTarget = null
+                    }
+                ) { Text("Update") }
+            },
+            dismissButton = {
+                TextButton(onClick = { amountEditTarget = null }) { Text("Cancel") }
             }
         )
     }
@@ -734,6 +790,7 @@ private fun SubscriptionItemCard(
     titleFont: FontFamily,
     onSetEndDateClick: () -> Unit,
     onClearEndDateClick: () -> Unit,
+    onEditPriceClick: () -> Unit = {},
     onDeleteClick: () -> Unit
 ) {
     val sub = model.subscription
@@ -800,14 +857,41 @@ private fun SubscriptionItemCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Day ${sub.billingDayOfMonth} • ${model.card?.name ?: "Card"} • ${model.category?.name ?: "Category"}",
+                        text = "${sub.billingPeriod} Day ${sub.billingDayOfMonth} • ${model.card?.name ?: "Card"} • ${model.category?.name ?: "Category"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (model.hasPriceHike || model.isRenewalSoon) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (model.hasPriceHike) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = WarmCoral.copy(alpha = 0.16f)) {
+                                    Text(
+                                        text = "Price hike +${formatEuro(model.priceHikeDelta)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = WarmCoral,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            if (model.isRenewalSoon) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = WarmAmber.copy(alpha = 0.16f)) {
+                                    Text(
+                                        text = "Renews in ${model.daysUntilNextRenewal}d",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = WarmAmber,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Text(
-                    text = "${formatEuro(sub.amount)}/mo",
+                    text = "${formatEuro(sub.amount)}/${if (sub.billingPeriod == "YEARLY") "yr" else "mo"}",
                     style = MaterialTheme.typography.titleLarge,
                     fontFamily = titleFont,
                     fontWeight = FontWeight.Bold,
@@ -893,6 +977,12 @@ private fun SubscriptionItemCard(
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
+                    }
+                    TextButton(onClick = onEditPriceClick) {
+                        Text(
+                            text = if (isNothingTheme) "EDIT PRICE" else "Edit Price",
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
 

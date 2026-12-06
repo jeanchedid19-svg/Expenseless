@@ -52,7 +52,9 @@ object FinancialSnapshotGenerator {
         allocationSummary: PortfolioAllocationSummary? = null,
         savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
         netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
-        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null
+        frenchTaxRadarSummary: FrenchTaxRadarSummary? = null,
+        rentalHubSummary: RentalHubSummary? = null,
+        cardRewardsSummary: CardRewardsSummary? = null
     ): FinancialSnapshotResult {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
         fun fmtSigned(value: Double): String =
@@ -376,6 +378,35 @@ object FinancialSnapshotGenerator {
             sb.appendLine("- Spend by Card:")
             dashboardSummary.cardBreakdowns.forEach { card ->
                 sb.appendLine("  - ${card.cardName}: ${fmt(card.netAmount)} (${card.transactionCount} tx)")
+            }
+        }
+        if (subscriptionHubSummary.activeCount > 0) {
+            sb.appendLine(
+                "- Subscriptions Guard: ${subscriptionHubSummary.activeCount} active | Annualized Spend **${fmt(subscriptionHubSummary.activeAnnualizedSpend)}/yr** (${fmt(subscriptionHubSummary.activeMonthlyCommitment)}/mo avg) | Price Hikes: ${subscriptionHubSummary.priceHikeCount} | Renewing Soon (<=7d): ${subscriptionHubSummary.upcomingRenewalCount}"
+            )
+            subscriptionHubSummary.subscriptions.filter { it.hasPriceHike || it.isRenewalSoon }.take(5).forEach { sub ->
+                val tags = buildList {
+                    if (sub.hasPriceHike) add("Price Hike +${fmt(sub.priceHikeDelta)}")
+                    if (sub.isRenewalSoon) add("Renews in ${sub.daysUntilNextRenewal}d")
+                }.joinToString(", ")
+                sb.appendLine("  - **${sub.subscription.title}** (${fmt(sub.subscription.amount)}/${sub.subscription.billingPeriod.lowercase(Locale.ROOT)}): $tags")
+            }
+        }
+        if (rentalHubSummary != null && rentalHubSummary.properties.isNotEmpty()) {
+            sb.appendLine("- Rental Properties (*Suivi Locatif* — ${rentalHubSummary.activeCount} active, Total Net Cash Flow **${fmtSigned(rentalHubSummary.totalMonthlyNetCashFlow)}/mo**, Avg Net Yield ${fmtPct(rentalHubSummary.averageNetYieldPercent)}):")
+            rentalHubSummary.properties.forEach { rp ->
+                sb.appendLine("  - **${rp.property.name}**: Rent ${fmt(rp.monthlyGrossRent)}/mo | Outflow ${fmt(rp.monthlyMortgage + rp.monthlyCondoFees + rp.monthlyAmortizedTax + rp.monthlyAmortizedInsurance + rp.monthlyAmortizedRepairs)}/mo | Net **${fmtSigned(rp.monthlyNetCashFlow)}/mo** | Net Yield ${fmtPct(rp.netYieldPercent)}")
+            }
+        }
+        if (cardRewardsSummary != null && cardRewardsSummary.rewardCards.isNotEmpty()) {
+            sb.appendLine("- Card Rewards & Break-Even:")
+            cardRewardsSummary.rewardCards.forEach { rc ->
+                val feeState = if (rc.isFeeCovered) "FEE COVERED (+${fmt(rc.netValueVsFeeEur)})" else "${(rc.breakEvenProgressFraction * 100).toInt()}% of ${fmt(rc.annualFeeEur)} fee"
+                sb.appendLine("  - **${rc.card.name}** (${rc.programName}): ${rc.ytdPointsEarned.toInt()} pts (${fmt(rc.ytdRewardValueEur)} value YTD) — $feeState")
+            }
+            if (cardRewardsSummary.optimizationCandidates.isNotEmpty()) {
+                sb.appendLine("  - Subscription Optimization Candidates (+${fmt(cardRewardsSummary.totalPotentialGainEur)}/yr potential): " +
+                    cardRewardsSummary.optimizationCandidates.take(4).joinToString(", ") { "${it.subscription.title} -> ${it.recommendedCard.name}" })
             }
         }
 

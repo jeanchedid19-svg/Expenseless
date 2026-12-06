@@ -37,6 +37,7 @@ class DailySummaryReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         QuickNotificationManager.sendDailySummaryInternal(appContext)
+                        QuickNotificationManager.postUpcomingSubscriptionRenewalAlerts(appContext)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     } finally {

@@ -57,6 +57,7 @@ import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.MerchantSuggestion
+import com.expenseless.app.data.RentalPropertyEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.domain.CashFlowForecastEngine
 import com.expenseless.app.domain.TripClusterCalculator
@@ -77,6 +78,7 @@ fun AddTransactionSheet(
     cards: List<CardEntity>,
     categories: List<CategoryEntity>,
     accounts: List<AccountEntity> = emptyList(),
+    rentalProperties: List<RentalPropertyEntity> = emptyList(),
     merchantSuggestions: List<MerchantSuggestion>,
     existingTripTags: List<String> = emptyList(),
     editingTransaction: TransactionEntity? = null,
@@ -99,7 +101,8 @@ fun AddTransactionSheet(
         installmentCount: Int,
         isAmountTotal: Boolean,
         autoScheduleFuture: Boolean,
-        tripTag: String?
+        tripTag: String?,
+        propertyId: String?
     ) -> Unit,
     onUpdateExisting: ((
         original: TransactionEntity,
@@ -110,7 +113,8 @@ fun AddTransactionSheet(
         cardId: String?,
         categoryId: String?,
         transactionStatus: String,
-        tripTag: String?
+        tripTag: String?,
+        propertyId: String?
     ) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -142,6 +146,9 @@ fun AddTransactionSheet(
     }
     var tripTagInput by remember(editingTransaction, initialTripTag) {
         mutableStateOf(editingTransaction?.tripTag ?: initialTripTag)
+    }
+    var selectedPropertyId by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.propertyId)
     }
     var editedStatus by remember(editingTransaction) {
         mutableStateOf(editingTransaction?.transactionStatus ?: "CONFIRMED")
@@ -646,6 +653,27 @@ fun AddTransactionSheet(
                 }
             }
 
+            if (rentalProperties.isNotEmpty()) {
+                Text(
+                    text = if (isNothingTheme) "RENTAL PROPERTY REPAIR (OPTIONAL)" else "Rental Property Tag (optional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    rentalProperties.forEach { prop ->
+                        val isSelected = selectedPropertyId == prop.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedPropertyId = if (isSelected) null else prop.id },
+                            label = { Text(prop.name, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
 
             Row(
@@ -685,7 +713,8 @@ fun AddTransactionSheet(
                                 selectedCardId,
                                 selectedCategoryId,
                                 editedStatus,
-                                normalizedTripTag
+                                normalizedTripTag,
+                                selectedPropertyId
                             )
                         } else {
                             onSave(
@@ -699,7 +728,8 @@ fun AddTransactionSheet(
                                 installmentCount,
                                 isAmountTotal,
                                 autoScheduleFuture,
-                                normalizedTripTag
+                                normalizedTripTag,
+                                selectedPropertyId
                             )
                         }
                         onDismiss()

@@ -18,7 +18,12 @@ data class CardEntity(
     val billingCutoffDay: Int = 25,
     val settlementMode: String = "IMMEDIATE", // "IMMEDIATE", "DEFERRED_MONTHLY", "RINGFENCED"
     val debitDayOfMonth: Int = 2,
-    val linkedAccountId: String? = null
+    val linkedAccountId: String? = null,
+    val rewardProgramName: String? = null,
+    val pointsPerEuro: Double = 0.0,
+    val pointValueEur: Double = 0.0,
+    val annualFeeEur: Double = 0.0,
+    val annualFeeRenewalMonth: Int? = null
 )
 
 @Entity(tableName = "categories")
@@ -115,7 +120,8 @@ data class TransactionEntity(
     val ndfStatus: String = "NONE", // "NONE", "OPEN", "SUBMITTED", "SETTLED", "REFUND"
     val ndfBatchId: String? = null,
     val subscriptionId: String? = null,
-    val loanId: String? = null
+    val loanId: String? = null,
+    val propertyId: String? = null
 ) {
     val localDate: LocalDate
         get() = LocalDate.ofEpochDay(dateEpochDay)
@@ -131,7 +137,24 @@ data class SubscriptionEntity(
     val endDateEpochDay: Long? = null,
     val cardId: String,
     val categoryId: String,
-    val status: String = "ACTIVE" // "ACTIVE", "STOPPED"
+    val status: String = "ACTIVE", // "ACTIVE", "STOPPED"
+    val billingPeriod: String = "MONTHLY", // "MONTHLY", "YEARLY"
+    val previousAmount: Double? = null,
+    val renewalReminderDays: Int = 7
+)
+
+@Entity(tableName = "rental_properties")
+data class RentalPropertyEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val addressNote: String = "",
+    val purchasePrice: Double = 0.0,
+    val linkedIncomeSourceId: String? = null,
+    val linkedLoanId: String? = null,
+    val monthlyCondoFees: Double = 0.0,
+    val annualPropertyTax: Double = 0.0,
+    val annualInsurance: Double = 0.0,
+    val isActive: Boolean = true
 )
 
 @Entity(tableName = "loans")

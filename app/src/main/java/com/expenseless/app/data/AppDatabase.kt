@@ -26,9 +26,10 @@ import kotlinx.coroutines.launch
         AccountTransferEntity::class,
         IncomeEntryEntity::class,
         NetWorthSnapshotEntity::class,
-        TaxMilestoneEntity::class
+        TaxMilestoneEntity::class,
+        RentalPropertyEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -415,6 +416,37 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `propertyId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `rewardProgramName` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `pointsPerEuro` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `pointValueEur` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `annualFeeEur` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `annualFeeRenewalMonth` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `billingPeriod` TEXT NOT NULL DEFAULT 'MONTHLY'")
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `previousAmount` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `renewalReminderDays` INTEGER NOT NULL DEFAULT 7")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `rental_properties` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `addressNote` TEXT NOT NULL DEFAULT '',
+                        `purchasePrice` REAL NOT NULL DEFAULT 0.0,
+                        `linkedIncomeSourceId` TEXT,
+                        `linkedLoanId` TEXT,
+                        `monthlyCondoFees` REAL NOT NULL DEFAULT 0.0,
+                        `annualPropertyTax` REAL NOT NULL DEFAULT 0.0,
+                        `annualInsurance` REAL NOT NULL DEFAULT 0.0,
+                        `isActive` INTEGER NOT NULL DEFAULT 1,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -422,7 +454,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "expenseless.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

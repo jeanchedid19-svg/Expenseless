@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "2.10.0",
+    val appVersion: String = "2.11.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -21,12 +21,13 @@ data class AppBackupSnapshot(
     val accountTransfers: List<AccountTransferEntity> = emptyList(),
     val incomeEntries: List<IncomeEntryEntity> = emptyList(),
     val netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
-    val taxMilestones: List<TaxMilestoneEntity> = emptyList()
+    val taxMilestones: List<TaxMilestoneEntity> = emptyList(),
+    val rentalProperties: List<RentalPropertyEntity> = emptyList()
 )
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 7
+    const val CURRENT_SCHEMA_VERSION = 8
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -56,7 +57,12 @@ object AppBackupManager {
                 "billingCutoffDay" to c.billingCutoffDay.toString(),
                 "settlementMode" to jsonString(c.settlementMode),
                 "debitDayOfMonth" to c.debitDayOfMonth.toString(),
-                "linkedAccountId" to jsonNullableString(c.linkedAccountId)
+                "linkedAccountId" to jsonNullableString(c.linkedAccountId),
+                "rewardProgramName" to jsonNullableString(c.rewardProgramName),
+                "pointsPerEuro" to jsonNumber(c.pointsPerEuro),
+                "pointValueEur" to jsonNumber(c.pointValueEur),
+                "annualFeeEur" to jsonNumber(c.annualFeeEur),
+                "annualFeeRenewalMonth" to jsonNullableInt(c.annualFeeRenewalMonth)
             )
         }
         sb.append(",\n")
@@ -114,7 +120,10 @@ object AppBackupManager {
                 "endDateEpochDay" to jsonNullableLong(s.endDateEpochDay),
                 "cardId" to jsonString(s.cardId),
                 "categoryId" to jsonString(s.categoryId),
-                "status" to jsonString(s.status)
+                "status" to jsonString(s.status),
+                "billingPeriod" to jsonString(s.billingPeriod),
+                "previousAmount" to jsonNullableDouble(s.previousAmount),
+                "renewalReminderDays" to s.renewalReminderDays.toString()
             )
         }
         sb.append(",\n")
@@ -154,7 +163,8 @@ object AppBackupManager {
                 "ndfStatus" to jsonString(tx.ndfStatus),
                 "ndfBatchId" to jsonNullableString(tx.ndfBatchId),
                 "subscriptionId" to jsonNullableString(tx.subscriptionId),
-                "loanId" to jsonNullableString(tx.loanId)
+                "loanId" to jsonNullableString(tx.loanId),
+                "propertyId" to jsonNullableString(tx.propertyId)
             )
         }
         sb.append(",\n")
@@ -275,6 +285,22 @@ object AppBackupManager {
                 "notes" to jsonString(ms.notes)
             )
         }
+        sb.append(",\n")
+
+        appendObjectArray(sb, "rental_properties", snapshot.rentalProperties) { prop ->
+            listOf(
+                "id" to jsonString(prop.id),
+                "name" to jsonString(prop.name),
+                "addressNote" to jsonString(prop.addressNote),
+                "purchasePrice" to jsonNumber(prop.purchasePrice),
+                "linkedIncomeSourceId" to jsonNullableString(prop.linkedIncomeSourceId),
+                "linkedLoanId" to jsonNullableString(prop.linkedLoanId),
+                "monthlyCondoFees" to jsonNumber(prop.monthlyCondoFees),
+                "annualPropertyTax" to jsonNumber(prop.annualPropertyTax),
+                "annualInsurance" to jsonNumber(prop.annualInsurance),
+                "isActive" to prop.isActive.toString()
+            )
+        }
         sb.append("\n}")
         return sb.toString()
     }
@@ -300,7 +326,8 @@ object AppBackupManager {
             "account_transfers",
             "income_entries",
             "net_worth_snapshots",
-            "tax_milestones"
+            "tax_milestones",
+            "rental_properties"
         ).any { root.containsKey(it) }
         if (!hasKnownSection) {
             throw IllegalArgumentException("File does not contain valid Expenseless backup data")
@@ -354,7 +381,12 @@ object AppBackupManager {
                     obj.stringOrNull("linkedAccountId")
                 } else {
                     inferredLinkedAccount
-                }
+                },
+                rewardProgramName = obj.stringOrNull("rewardProgramName"),
+                pointsPerEuro = obj.doubleOr("pointsPerEuro", 0.0).coerceAtLeast(0.0),
+                pointValueEur = obj.doubleOr("pointValueEur", 0.0).coerceAtLeast(0.0),
+                annualFeeEur = obj.doubleOr("annualFeeEur", 0.0).coerceAtLeast(0.0),
+                annualFeeRenewalMonth = obj.intOrNull("annualFeeRenewalMonth")?.coerceIn(1, 12)
             )
         }
 
@@ -413,7 +445,10 @@ object AppBackupManager {
                 endDateEpochDay = obj.longOrNull("endDateEpochDay"),
                 cardId = obj.stringOr("cardId", ""),
                 categoryId = obj.stringOr("categoryId", ""),
-                status = obj.stringOr("status", "ACTIVE")
+                status = obj.stringOr("status", "ACTIVE"),
+                billingPeriod = obj.stringOr("billingPeriod", "MONTHLY"),
+                previousAmount = obj.doubleOrNull("previousAmount")?.coerceAtLeast(0.0),
+                renewalReminderDays = obj.intOr("renewalReminderDays", 7).coerceIn(1, 60)
             )
         }
 
@@ -453,7 +488,8 @@ object AppBackupManager {
                 ndfStatus = obj.stringOr("ndfStatus", "NONE"),
                 ndfBatchId = obj.stringOrNull("ndfBatchId"),
                 subscriptionId = obj.stringOrNull("subscriptionId"),
-                loanId = obj.stringOrNull("loanId")
+                loanId = obj.stringOrNull("loanId"),
+                propertyId = obj.stringOrNull("propertyId")
             )
         }
 
@@ -581,6 +617,22 @@ object AppBackupManager {
             )
         }
 
+        val rentalProperties = root.arrayOfObjects("rental_properties").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            RentalPropertyEntity(
+                id = id,
+                name = obj.stringOr("name", "Rental Property"),
+                addressNote = obj.stringOr("addressNote", ""),
+                purchasePrice = obj.doubleOr("purchasePrice", 0.0).coerceAtLeast(0.0),
+                linkedIncomeSourceId = obj.stringOrNull("linkedIncomeSourceId"),
+                linkedLoanId = obj.stringOrNull("linkedLoanId"),
+                monthlyCondoFees = obj.doubleOr("monthlyCondoFees", 0.0).coerceAtLeast(0.0),
+                annualPropertyTax = obj.doubleOr("annualPropertyTax", 0.0).coerceAtLeast(0.0),
+                annualInsurance = obj.doubleOr("annualInsurance", 0.0).coerceAtLeast(0.0),
+                isActive = obj.booleanOr("isActive", true)
+            )
+        }
+
         val resolvedSlices = if (parsedSlices.isNotEmpty()) {
             parsedSlices
         } else if (plans.isNotEmpty()) {
@@ -607,7 +659,8 @@ object AppBackupManager {
             accountTransfers = accountTransfers,
             incomeEntries = incomeEntries,
             netWorthSnapshots = netWorthSnapshots,
-            taxMilestones = taxMilestones
+            taxMilestones = taxMilestones,
+            rentalProperties = rentalProperties
         )
     }
 

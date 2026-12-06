@@ -940,16 +940,24 @@ fun CardSettlementConfigDialog(
     var cutoffText by remember(card) { mutableStateOf(card.billingCutoffDay.toString()) }
     var debitDayText by remember(card) { mutableStateOf(card.debitDayOfMonth.toString()) }
     var linkedAccountId by remember(card) { mutableStateOf(card.linkedAccountId) }
+    var rewardProgramText by remember(card) { mutableStateOf(card.rewardProgramName.orEmpty()) }
+    var pointsPerEurText by remember(card) { mutableStateOf(if (card.pointsPerEuro > 0.0) card.pointsPerEuro.toString() else "") }
+    var pointValueText by remember(card) { mutableStateOf(if (card.pointValueEur > 0.0) card.pointValueEur.toString() else "") }
+    var annualFeeText by remember(card) { mutableStateOf(if (card.annualFeeEur > 0.0) card.annualFeeEur.toString() else "") }
+    var renewalMonthText by remember(card) { mutableStateOf(card.annualFeeRenewalMonth?.toString() ?: "") }
     val linkChanged = linkedAccountId != card.linkedAccountId
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
-            Text("Card Timing & Link: ${card.name}", fontWeight = FontWeight.Bold)
+            Text("Card Timing, Link & Rewards: ${card.name}", fontWeight = FontWeight.Bold)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "Settlement Behavior",
                     style = MaterialTheme.typography.labelMedium,
@@ -1027,6 +1035,57 @@ fun CardSettlementConfigDialog(
                         color = WarmAmber
                     )
                 }
+
+                Text(
+                    text = "Rewards & Annual Fee (Optional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = rewardProgramText,
+                    onValueChange = { rewardProgramText = it },
+                    label = { Text("Program Name (e.g. Membership Rewards)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pointsPerEurText,
+                        onValueChange = { pointsPerEurText = it },
+                        label = { Text("Pts / €") },
+                        placeholder = { Text("1.0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = pointValueText,
+                        onValueChange = { pointValueText = it },
+                        label = { Text("€ / Pt") },
+                        placeholder = { Text("0.01") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = annualFeeText,
+                        onValueChange = { annualFeeText = it },
+                        label = { Text("Annual Fee €") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = renewalMonthText,
+                        onValueChange = { renewalMonthText = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Renewal Mo (1-12)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1039,7 +1098,12 @@ fun CardSettlementConfigDialog(
                             settlementMode = mode,
                             billingCutoffDay = cutoff,
                             debitDayOfMonth = debitDay,
-                            linkedAccountId = linkedAccountId
+                            linkedAccountId = linkedAccountId,
+                            rewardProgramName = rewardProgramText.trim().takeIf { it.isNotEmpty() },
+                            pointsPerEuro = pointsPerEurText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                            pointValueEur = pointValueText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                            annualFeeEur = annualFeeText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                            annualFeeRenewalMonth = renewalMonthText.trim().toIntOrNull()?.coerceIn(1, 12)
                         )
                     )
                 }

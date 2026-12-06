@@ -1,18 +1,17 @@
-# Expenseless v2.10.0 — Net Worth History, Compound Projector & French Tax Radar
+# Expenseless v2.11.0 — Rental Property, Card Rewards & Subscription Guard
 
 ## New Features
-- **Historical Net Worth Curve & Cycle Auto-Capture**:
-  - Automatically captures idempotent `NetWorthSnapshotEntity` records at each cycle rollover (`25th / 26th`), plus a manual **Snapshot** button.
-  - Interactive Compose `Canvas` Net Worth History chart on the **Invest** tab with `6M`, `12M`, `24M`, and `ALL` range filters, touch/drag inspection tooltips, and Privacy Blur compatibility.
-- **5 / 10 / 20-Year Compound Wealth Simulator (`WealthProjector.kt`)**:
-  - Interactive bottom sheet with sliders for monthly contribution and expected equity CAGR %, `5Y / 10Y / 20Y` horizon selector, and a `2.0%` annual inflation adjustment toggle.
-  - Simulates regulated savings APY capped at Livret A (`22,950 €`) / LDDS (`12,000 €`) ceilings with automatic deposit spillover into the equity bucket, showing Principal vs. Compounded Growth breakdown.
-- **French Tax & Regulated-Account Radar (`FrenchTaxRadarCalculator.kt`)**:
-  - **PEA 5-Year Exemption Countdown**: Set your PEA opening date in Account Settings to track exact days/months remaining until income-tax exemption (`17.2%` social levies vs. `30%` PFU).
-  - **Regulated Cap Headroom**: Live progress bars and near-cap alerts for Livret A (`22,950 €`), LDDS (`12,000 €`), and LEP (`10,000 €`).
-  - **Fiscal Calendar Milestones**: Pre-populated annual deadlines (*Déclaration de revenus*, *Solde Impôt sur le Revenu*, *Taxe foncière*) plus custom milestones with check-off tracking.
+- **Rental Property Tracker (*Suivi Locatif*)**:
+  - Dedicated Rental Property Hub accessible from Cash Flow (`RentalPropertyHubSheet`) tracking rent inflows (`IncomeSourceEntity` / `IncomeEntryEntity`) minus mortgage (`LoanEntity`), condo fees (*charges de copropriété*), amortized *taxe foncière* & insurance, and repair transactions tagged with `propertyId`.
+  - Computes monthly net cash flow, gross & net yield %, and 1-tap copyable annual tax-prep summaries.
+- **Card Rewards & Annual Fee Break-Even (`CardRewardsCalculator.kt`)**:
+  - Configure reward program name, points per EUR, EUR value per point, annual fee, and renewal month on any card (`CardSettlementConfigDialog`).
+  - Live break-even meter on Dashboard & Settings plus **Optimize Subscriptions** suggestions to switch eligible recurring bills onto your highest-earning reward card.
+- **Subscription Creep & Renewal Guard (`SubscriptionAndLoanManager.kt`)**:
+  - Supports both `MONTHLY` and `YEARLY` billing periods with true annualized cost calculation.
+  - Detects price hikes (`previousAmount` vs. current or transaction overshoots) with inline alert badges, and triggers 7-day pre-renewal countdown chips & notifications (`QuickNotificationManager`).
 
-## Architecture, Persistence & AI Contexts
-- **Room DB `v8 -> v9`** (exported schema `app/schemas/com.expenseless.app.data.AppDatabase/9.json`): Added `net_worth_snapshots`, `tax_milestones`, and `openedDateEpochDay` on `accounts` via non-destructive `MIGRATION_8_9`.
-- **Backup Schema `v7`**: Full JSON export/import support for `v2.10.0` data with backward compatibility for `v1–v6` backups.
-- Updated `FinancialSnapshotGenerator.kt`, `GeminiFinancialContextBuilder.kt`, and `InvestmentContextBuilder.kt` with Net Worth history deltas and French Tax Radar milestones.
+## Architecture, Persistence & Build Hygiene
+- **Room DB `v9 -> v10`** (exported schema `app/schemas/com.expenseless.app.data.AppDatabase/10.json`): Added `rental_properties`, `propertyId` on `transactions`, reward metadata on `cards`, and `billingPeriod`/`previousAmount`/`renewalReminderDays` on `subscriptions` via `MIGRATION_9_10`.
+- **Backup Schema `v8`**: Full JSON export/import with `v1–v7` backward compatibility.
+- Replaced deprecated `Icons.Default.TrendingUp` in `WealthPhase3Components.kt` and enabled Gradle caching & parallel execution in `gradle.properties`.

@@ -555,6 +555,29 @@ interface ExpenseDao {
     @Query("DELETE FROM tax_milestones")
     suspend fun deleteAllTaxMilestones()
 
+    // v2.11.0 Income & Cards Pro: Rental Properties
+
+    @Query("SELECT * FROM rental_properties ORDER BY isActive DESC, name ASC")
+    fun observeRentalProperties(): Flow<List<RentalPropertyEntity>>
+
+    @Query("SELECT * FROM rental_properties ORDER BY isActive DESC, name ASC")
+    suspend fun getAllRentalPropertiesOnce(): List<RentalPropertyEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRentalProperty(property: RentalPropertyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRentalProperties(properties: List<RentalPropertyEntity>)
+
+    @Delete
+    suspend fun deleteRentalProperty(property: RentalPropertyEntity)
+
+    @Query("UPDATE transactions SET propertyId = NULL WHERE propertyId = :propertyId")
+    suspend fun unlinkTransactionsFromProperty(propertyId: String)
+
+    @Query("DELETE FROM rental_properties")
+    suspend fun deleteAllRentalProperties()
+
     @Transaction
     suspend fun restoreBackupSnapshot(
         cards: List<CardEntity>,
@@ -571,7 +594,8 @@ interface ExpenseDao {
         incomeEntries: List<IncomeEntryEntity> = emptyList(),
         installmentSlices: List<InstallmentSliceEntity> = emptyList(),
         netWorthSnapshots: List<NetWorthSnapshotEntity> = emptyList(),
-        taxMilestones: List<TaxMilestoneEntity> = emptyList()
+        taxMilestones: List<TaxMilestoneEntity> = emptyList(),
+        rentalProperties: List<RentalPropertyEntity> = emptyList()
     ) {
         deleteAllTransactions()
         deleteAllInstallmentSlices()
@@ -584,6 +608,7 @@ interface ExpenseDao {
         deleteAllIncomeEntries()
         deleteAllNetWorthSnapshots()
         deleteAllTaxMilestones()
+        deleteAllRentalProperties()
         deleteAllAccounts()
         deleteAllCards()
         deleteAllCategories()
@@ -602,5 +627,6 @@ interface ExpenseDao {
         if (incomeEntries.isNotEmpty()) insertIncomeEntries(incomeEntries)
         if (netWorthSnapshots.isNotEmpty()) insertNetWorthSnapshots(netWorthSnapshots)
         if (taxMilestones.isNotEmpty()) insertTaxMilestones(taxMilestones)
+        if (rentalProperties.isNotEmpty()) insertRentalProperties(rentalProperties)
     }
 }

@@ -18,6 +18,7 @@ import com.expenseless.app.domain.DailyLimitVerdict
 import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DailySummaryReport
 import com.expenseless.app.domain.DashboardAnalytics
+import com.expenseless.app.domain.SubscriptionAndLoanManager
 import com.expenseless.app.receiver.QuickLogReceiver
 import com.expenseless.app.widget.ExpenselessWidgetProvider
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,7 @@ object QuickNotificationManager {
     const val CHANNEL_DAILY_SUMMARY_ID = "channel_expenseless_daily_summary"
     private const val NOTIFICATION_PERSISTENT_ID = 1001
     private const val NOTIFICATION_DAILY_SUMMARY_ID = 1002
+    private const val NOTIFICATION_SUBSCRIPTION_RENEWAL_ID = 1003
     private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun createNotificationChannels(context: Context) {
@@ -388,5 +390,64 @@ object QuickNotificationManager {
             .build()
 
         notificationManager.notify(NOTIFICATION_DAILY_SUMMARY_ID, notification)
+    }
+
+    suspend fun postUpcomingSubscriptionRenewalAlerts(context: Context) {
+        val appContext = context.applicationContext
+        if (!canPostNotifications(appContext)) return
+        createNotificationChannels(appContext)
+        val dao = AppDatabase.getInstance(appContext).expenseDao()
+        val subs = dao.getAllSubscriptionsOnce()
+        if (subs.isEmpty()) return
+        val cards = dao.getAllCardsOnce()
+        val categories = dao.getAllCategoriesOnce()
+        val subTxs = dao.getAllTransactionEntitiesOnce().filter { it.subscriptionId != null }
+        val today = LocalDate.now()
+        val summary = SubscriptionAndLoanManager.computeSubscriptionHubSummary(
+            subscriptions = subs,
+            subscriptionTransactions = subTxs,
+            cards = cards,
+            categories = categories,
+            today = today
+        )
+        val dueSoon = summary.subscriptions.filter { it.isRenewalSoon }
+        if (dueSoon.isEmpty()) return
+
+        val prefs = appContext.getSharedPreferences(DailySummaryScheduler.PREFS_NAME, Context.MODE_PRIVATE)
+        val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
+        val alertSignature = "${today.toEpochDay()}:${dueSoon.joinToString(",") { it.subscription.id }}"
+        if (prefs.getString("pref_last_sub_renewal_alert_sig", null) == alertSignature) return
+        prefs.edit().putString("pref_last_sub_renewal_alert_sig", alertSignature).apply()
+
+        val first = dueSoon.first()
+        val daysText = if (first.daysUntilNextRenewal == 0L) "today" else "in ${first.daysUntilNextRenewal}d"
+        val contentTitle = if (dueSoon.size == 1) {
+            "Renewal Alert: ${first.subscription.title} ($daysText)"
+        } else {
+            "${dueSoon.size} Subscriptions Renewing Soon"
+        }
+        val contentBody = dueSoon.take(3).joinToString(" • ") { item ->
+            val d = if (item.daysUntilNextRenewal == 0L) "today" else "in ${item.daysUntilNextRenewal}d"
+            "${item.subscription.title} ${String.format(Locale.US, "%.2f %s", item.subscription.amount, currencySymbol)} ($d)"
+        }
+        val openIntent = PendingIntent.getActivity(
+            appContext,
+            502,
+            Intent(appContext, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notificationManager =
+            appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_DAILY_SUMMARY_ID)
+            .setSmallIcon(R.drawable.ic_stat_expenseless)
+            .setContentTitle(contentTitle)
+            .setContentText(contentBody)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        notificationManager.notify(NOTIFICATION_SUBSCRIPTION_RENEWAL_ID, notification)
     }
 }

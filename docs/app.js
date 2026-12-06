@@ -1,0 +1,514 @@
+(function () {
+  const docsData = window.EXPENSELESS_DOCS_DATA || {
+    latestVersion: "2.10.0",
+    releasesUrl: "https://github.com/jeanchedid19-svg/Expenseless/releases",
+    latest: { version: "2.10.0", title: "Expenseless v2.10.0", sections: [], highlights: [] },
+    releases: [],
+  };
+
+  // 1. Theme Switcher (mirrors Warm Light, Warm Dark, Nothing OS)
+  const htmlEl = document.documentElement;
+  const themeBtns = document.querySelectorAll("[data-theme-choice]");
+  const savedTheme = localStorage.getItem("expenseless_docs_theme") || "warm-light";
+
+  function applyTheme(theme) {
+    htmlEl.setAttribute("data-theme", theme);
+    localStorage.setItem("expenseless_docs_theme", theme);
+    themeBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeChoice === theme);
+    });
+  }
+
+  applyTheme(savedTheme);
+  themeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+  });
+
+  // 2. Sync Version & Release Header
+  const latestVer = docsData.latestVersion || "2.10.0";
+  document.getElementById("nav-version-pill").textContent = `v${latestVer}`;
+  document.getElementById("hero-apk-badge").textContent = `v${latestVer}`;
+  document.getElementById("hero-release-title").textContent =
+    (docsData.latest && docsData.latest.title) || `Expenseless v${latestVer}`;
+
+  const downloadBtn = document.getElementById("download-apk-btn");
+  downloadBtn.href = `${docsData.releasesUrl}/tag/v${latestVer}`;
+  downloadBtn.textContent = `Download v${latestVer} APK`;
+
+  const footerMeta = document.getElementById("footer-meta");
+  if (docsData.generatedAt) {
+    footerMeta.textContent = `Synced for v${latestVer} (${docsData.generatedAt.slice(0, 10)})`;
+  }
+
+  // 3. Interactive Tutorial Steps
+  const tutorialSteps = [
+    {
+      num: "01",
+      title: "First-Time Setup & Pay Cycle (26th – 25th)",
+      summary:
+        "Configure your currency, payday cycle start day, monthly budget, cards, and visual theme in the Onboarding Wizard.",
+      checklist: [
+        "Pick your currency (€, $, £, CHF, CA$) and cycle start day (default: 26th).",
+        "Select or add payment cards (AMEX, SG, Revolut, Edenred, Visa, Mastercard).",
+        "Choose Warm Light, Warm Dark, or Nothing OS theme.",
+      ],
+      dockIndex: 0,
+      tabLabel: "ONBOARDING // SETUP",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">Step 1 • Payday Cycle</div>
+          <div class="mock-amount blurred-val">2,400.00 €</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Cycle: 26th → 25th • Currency: €</div>
+          <div class="mock-chip-row">
+            <span class="mock-chip active">26th</span>
+            <span class="mock-chip">1st</span>
+            <span class="mock-chip">15th</span>
+          </div>
+        </div>
+        <div class="mock-card">
+          <div class="mock-title">Cards & Theme</div>
+          <div class="mock-chip-row">
+            <span class="mock-chip active">SG Debit</span>
+            <span class="mock-chip active">AMEX Deferred</span>
+            <span class="mock-chip active">Edenred</span>
+          </div>
+          <div class="mock-chip-row">
+            <span class="mock-chip active">Warm</span>
+            <span class="mock-chip">Dark</span>
+            <span class="mock-chip">Nothing</span>
+          </div>
+        </div>
+      `,
+    },
+    {
+      num: "02",
+      title: "Quick Add, Split-Card & Installments",
+      summary:
+        "Log expenses in seconds with the floating + button, split a purchase across two cards, or schedule Pay x2 / x3 / x4 slices.",
+      checklist: [
+        "Tap + or use the Android Quick Settings tile / Home Widget to log.",
+        "Assign a card: immediate debit, deferred credit (cutoff & debit day), or meal voucher.",
+        "Enable Split-Card (e.g., Edenred + SG) or Pay x3/x4 installment slices.",
+        "Tag #TripTag for holidays or mark as NDF (Note de Frais) for work reimbursement.",
+      ],
+      dockIndex: 1,
+      tabLabel: "ACTIVITY // QUICK ADD",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">New Transaction</div>
+          <div class="mock-amount blurred-val">84.50 €</div>
+          <div class="mock-row"><span>Merchant</span><strong>Monoprix</strong></div>
+          <div class="mock-row"><span>Primary Card</span><strong>Edenred (25.00 €)</strong></div>
+          <div class="mock-row"><span>Split Remainder</span><strong>SG Debit (59.50 €)</strong></div>
+          <div class="mock-chip-row">
+            <span class="mock-chip active">Groceries</span>
+            <span class="mock-chip">Pay x3</span>
+            <span class="mock-chip">#ParisTrip</span>
+            <span class="mock-chip">NDF</span>
+          </div>
+        </div>
+      `,
+    },
+    {
+      num: "03",
+      title: "Overview, Burn Rate & Privacy Blur",
+      summary:
+        "Track your remaining cycle budget, safe daily allowance, and top spending categories — with 1-tap Privacy Blur in public.",
+      checklist: [
+        "Monitor Safe Daily Allowance vs. actual daily burn rate.",
+        "Tap the eye icon in the top bar (or enable auto-hide on launch) to blur amounts.",
+        "Swipe horizontally across all 4 tabs synced with the Liquid Glass dock.",
+      ],
+      dockIndex: 0,
+      tabLabel: "OVERVIEW // CYCLE",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">Cycle Remaining (12 days left)</div>
+          <div class="mock-amount blurred-val">918.40 €</div>
+          <div style="font-size:0.8rem;color:var(--muted);">
+            Safe daily: <strong class="blurred-val">76.53 € / day</strong>
+          </div>
+          <div class="mock-progress"><span style="width:62%;"></span></div>
+        </div>
+        <div class="mock-card">
+          <div class="mock-title">Category Breakdown</div>
+          <div class="mock-row"><span>Groceries</span><strong class="blurred-val">342.10 €</strong></div>
+          <div class="mock-row"><span>Dining & Café</span><strong class="blurred-val">189.00 €</strong></div>
+          <div class="mock-row"><span>Transport</span><strong class="blurred-val">94.50 €</strong></div>
+        </div>
+      `,
+    },
+    {
+      num: "04",
+      title: "Cash Flow, Livret A Quinzaine & Forecasts",
+      summary:
+        "Manage checking, regulated savings (Livret A / LDDS), internal transfers, recurring income, and next-cycle cash-flow forecasts.",
+      checklist: [
+        "Track Livret A / LDDS balances with quinzaine YTD accrued interest estimation.",
+        "Log internal transfers (e.g., SG Checking → Livret A) without inflating spending.",
+        "Review next-cycle forecast combining expected income, deferred cards, and bills.",
+      ],
+      dockIndex: 2,
+      tabLabel: "CASH FLOW // ACCOUNTS",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">Accounts & Liquidity</div>
+          <div class="mock-row"><span>SG Checking</span><strong class="blurred-val">2,840.00 €</strong></div>
+          <div class="mock-row"><span>Livret A (3.0%)</span><strong class="blurred-val">18,500.00 €</strong></div>
+          <div class="mock-row"><span>YTD Quinzaine Interest</span><strong class="blurred-val">+412.50 €</strong></div>
+        </div>
+        <div class="mock-card">
+          <div class="mock-title">Next Cycle Forecast</div>
+          <div class="mock-row"><span>Expected Salary</span><strong class="blurred-val">+3,200.00 €</strong></div>
+          <div class="mock-row"><span>Deferred AMEX Debit</span><strong class="blurred-val">-640.20 €</strong></div>
+          <div class="mock-row"><span>Projected Surplus</span><strong class="blurred-val" style="color:var(--emerald);">+1,410.00 €</strong></div>
+        </div>
+      `,
+    },
+    {
+      num: "05",
+      title: "Investments, 1-Tap DCA & Wealth Tools",
+      summary:
+        "Track live ETF/stock quotes, target allocation drift, execute 1-Tap DCA, inspect Net Worth History, and simulate 5/10/20Y compounding.",
+      checklist: [
+        "View Historical Net Worth Curve (6M / 12M / 24M / ALL) with cycle auto-snapshots.",
+        "Set per-ticker target % and execute atomic 1-Tap DCA (SG → PEA/CTO + PRU update).",
+        "Open the 5/10/20Y Compound Wealth Simulator with inflation & Livret A spillover.",
+        "Check French Tax Radar for your PEA 5-year exemption countdown & cap headroom.",
+      ],
+      dockIndex: 3,
+      tabLabel: "INVEST // WEALTH COCKPIT",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">Net Worth & 1-Tap DCA</div>
+          <div class="mock-amount blurred-val">42,680.00 €</div>
+          <div style="font-size:0.78rem;color:var(--emerald);">▲ +4.8% vs last cycle • 12M Curve</div>
+          <div class="mock-chip-row">
+            <span class="mock-chip active">CW8.PA (68%)</span>
+            <span class="mock-chip">PAEEM (18%)</span>
+            <span class="mock-chip">1-Tap DCA</span>
+          </div>
+        </div>
+        <div class="mock-card">
+          <div class="mock-title">French Tax Radar</div>
+          <div class="mock-row"><span>PEA 5Y Exemption</span><strong>412 days left</strong></div>
+          <div class="mock-row"><span>Livret A Headroom</span><strong class="blurred-val">4,450.00 €</strong></div>
+        </div>
+      `,
+    },
+    {
+      num: "06",
+      title: "Hubs: Installments, Subscriptions, Loans, Trips & NDF",
+      summary:
+        "Dedicated bottom-sheet hubs keep multi-month commitments, travel clusters, and reimbursable work expenses cleanly organized.",
+      checklist: [
+        "Installment Hub: track due/paid slices and trigger early Pay Now settlement.",
+        "NDF (Notes de Frais): balance out-of-pocket work charges against reimbursements.",
+        "Trip Hub: group expenses by #TripTag for instant per-trip totals.",
+        "Subscriptions & Loans: monitor recurring charges and loan amortization.",
+      ],
+      dockIndex: 1,
+      tabLabel: "HUBS // LEDGERS",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">Active Hubs</div>
+          <div class="mock-row"><span>Installments (Pay x3/x4)</span><strong>2 active • Pay Now</strong></div>
+          <div class="mock-row"><span>NDF Work Ledger</span><strong class="blurred-val">185.00 € pending</strong></div>
+          <div class="mock-row"><span>#Tokyo2026 Trip</span><strong class="blurred-val">1,420.00 €</strong></div>
+          <div class="mock-row"><span>Subscriptions</span><strong class="blurred-val">64.90 € / mo</strong></div>
+        </div>
+      `,
+    },
+    {
+      num: "07",
+      title: "AI Advisors (BYOK), Drive Brief & Backups",
+      summary:
+        "Keep data 100% local by default, or opt into Gemini Budget/Investment Co-Pilot, Google Drive Brief sync, App Lock, and JSON v7 backups.",
+      checklist: [
+        "Add your own Google AI Studio key in Settings to unlock Budget & Invest Advisors.",
+        "Sync Expenseless_Finance_Brief.md (with 7-day rolling window) to Google Drive.",
+        "Export/import full JSON backups (schema v7) or CSV spreadsheets anytime.",
+        "Enable Biometric/PIN App Lock and optional bank notification listener.",
+      ],
+      dockIndex: 0,
+      tabLabel: "SETTINGS // PRIVACY & AI",
+      renderScreen: () => `
+        <div class="mock-card">
+          <div class="mock-title">Privacy & Optional Sync</div>
+          <div class="mock-row"><span>Room SQLite</span><strong>Local-First (v9)</strong></div>
+          <div class="mock-row"><span>Biometric / PIN Lock</span><strong>Enabled</strong></div>
+          <div class="mock-row"><span>Gemini Advisors (BYOK)</span><strong>Opt-In</strong></div>
+          <div class="mock-row"><span>Drive Brief Sync</span><strong>7-Day Window</strong></div>
+          <div class="mock-row"><span>JSON Backup</span><strong>Schema v7</strong></div>
+        </div>
+      `,
+    },
+  ];
+
+  let activeStepIndex = 0;
+  let privacyBlur = false;
+
+  const stepsContainer = document.getElementById("tutorial-steps");
+  const phoneFrame = document.getElementById("phone-frame");
+  const phoneScreen = document.getElementById("phone-screen");
+  const phoneTabLabel = document.getElementById("phone-tab-label");
+  const dockSpans = document.querySelectorAll("#phone-dock span");
+  const privacyBtn = document.getElementById("privacy-toggle-btn");
+
+  function renderTutorial() {
+    stepsContainer.innerHTML = tutorialSteps
+      .map(
+        (step, idx) => `
+      <button class="step-card ${idx === activeStepIndex ? "active" : ""}" data-step-idx="${idx}">
+        <div class="step-head">
+          <span>${step.title}</span>
+          <span class="step-num">${step.num}</span>
+        </div>
+        <div class="step-body">
+          <p>${step.summary}</p>
+          <ul class="step-checklist">
+            ${step.checklist.map((item) => `<li>${item}</li>`).join("")}
+          </ul>
+        </div>
+      </button>
+    `
+      )
+      .join("");
+
+    const current = tutorialSteps[activeStepIndex];
+    phoneTabLabel.textContent = current.tabLabel;
+    phoneScreen.innerHTML = current.renderScreen();
+    dockSpans.forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.dock) === current.dockIndex);
+    });
+
+    stepsContainer.querySelectorAll(".step-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        activeStepIndex = Number(card.dataset.stepIdx);
+        renderTutorial();
+      });
+    });
+  }
+
+  privacyBtn.addEventListener("click", () => {
+    privacyBlur = !privacyBlur;
+    phoneFrame.classList.toggle("privacy-on", privacyBlur);
+    privacyBtn.textContent = privacyBlur ? "👁 Blur: ON" : "👁 Blur: OFF";
+  });
+
+  document.getElementById("prev-step-btn").addEventListener("click", () => {
+    activeStepIndex = (activeStepIndex - 1 + tutorialSteps.length) % tutorialSteps.length;
+    renderTutorial();
+  });
+
+  document.getElementById("next-step-btn").addEventListener("click", () => {
+    activeStepIndex = (activeStepIndex + 1) % tutorialSteps.length;
+    renderTutorial();
+  });
+
+  renderTutorial();
+
+  // 4. Feature Explorer
+  const features = [
+    {
+      cat: "Budgeting",
+      title: "Custom Payday Cycle (26th–25th)",
+      desc: "Aligns monthly budgets with your real salary date, tracking cycle progress, daily burn rate, and safe daily allowance.",
+    },
+    {
+      cat: "Budgeting",
+      title: "4-Tab Swipeable Pager & Liquid Glass Dock",
+      desc: "Smooth HorizontalPager synced with a floating pill dock across Overview, Activity, Cash Flow, and Invest.",
+    },
+    {
+      cat: "Cards & Hubs",
+      title: "Multi-Card & Settlement Awareness",
+      desc: "Supports immediate debit cards, deferred credit cards (cutoff & debit day), meal vouchers (Edenred), and Split-Card purchases.",
+    },
+    {
+      cat: "Cards & Hubs",
+      title: "Pay x2 / x3 / x4 Installment Hub",
+      desc: "Tracks slice-level due/paid schedules across cycles with early Pay Now settlement.",
+    },
+    {
+      cat: "Cards & Hubs",
+      title: "NDF (Notes de Frais) & #TripTag Hubs",
+      desc: "Reconciles reimbursable work expenses against payouts and clusters travel spending under #TripTag budgets.",
+    },
+    {
+      cat: "Cards & Hubs",
+      title: "Subscriptions & Loan Amortization",
+      desc: "Dedicated hubs for recurring bills and loan payoff schedules.",
+    },
+    {
+      cat: "Cash Flow",
+      title: "Accounts Cockpit & Internal Transfers",
+      desc: "Manage checking, savings, and investment vaults with transfers that never distort expense totals.",
+    },
+    {
+      cat: "Cash Flow",
+      title: "Livret A / LDDS Quinzaine Interest",
+      desc: "Calculates YTD accrued interest using French quinzaine rules and monitors regulated cap headroom.",
+    },
+    {
+      cat: "Cash Flow",
+      title: "Next-Cycle Cash-Flow Forecast",
+      desc: "Projects surplus by combining expected income, recurring bills, and deferred credit card statements.",
+    },
+    {
+      cat: "Wealth & Tax",
+      title: "Historical Net Worth Curve",
+      desc: "Auto-captures idempotent cycle-boundary snapshots with 6M / 12M / 24M / ALL interactive Canvas charts.",
+    },
+    {
+      cat: "Wealth & Tax",
+      title: "5 / 10 / 20Y Compound Wealth Simulator",
+      desc: "Interactive sliders for monthly contribution, equity CAGR, inflation adjustment, and Livret A cap spillover.",
+    },
+    {
+      cat: "Wealth & Tax",
+      title: "French Tax Radar & PEA Countdown",
+      desc: "Tracks PEA 5-year income-tax exemption countdown, Livret A/LDDS/LEP caps, and fiscal calendar milestones.",
+    },
+    {
+      cat: "Wealth & Tax",
+      title: "Live Quotes, Target Drift & 1-Tap DCA",
+      desc: "Fetches Yahoo Finance / Finnhub quotes, flags allocation drift, and executes atomic SG → PEA/CTO + PRU updates.",
+    },
+    {
+      cat: "AI & Sync",
+      title: "Ask Gemini Advisors (BYOK)",
+      desc: "Optional Budget Coach and Investment Co-Pilot powered by your own Google AI Studio API key.",
+    },
+    {
+      cat: "AI & Sync",
+      title: "Google Drive Financial Brief Sync",
+      desc: "Exports Expenseless_Finance_Brief.md with a rolling 7-day confirmed transaction window via SAF or OAuth.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "Discreet Privacy Blur & App Lock",
+      desc: "Top-bar eye toggle (plus auto-hide on launch) and native biometric/PIN lock.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "Widget, Quick Tile, Notification Listener & JSON v7",
+      desc: "Log from anywhere with the home widget, Quick Settings tile, or bank notification parser; full CSV/JSON v7 backup.",
+    },
+  ];
+
+  const categories = ["All", ...new Set(features.map((f) => f.cat))];
+  let activeCat = "All";
+  let searchQuery = "";
+
+  const filtersEl = document.getElementById("feature-filters");
+  const gridEl = document.getElementById("feature-grid");
+  const searchEl = document.getElementById("feature-search");
+
+  function renderFeatures() {
+    filtersEl.innerHTML = categories
+      .map(
+        (cat) =>
+          `<button class="filter-chip ${cat === activeCat ? "active" : ""}" data-cat="${cat}">${cat}</button>`
+      )
+      .join("");
+
+    filtersEl.querySelectorAll(".filter-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCat = btn.dataset.cat;
+        renderFeatures();
+      });
+    });
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = features.filter((f) => {
+      const catMatch = activeCat === "All" || f.cat === activeCat;
+      const textMatch =
+        !q ||
+        f.title.toLowerCase().includes(q) ||
+        f.desc.toLowerCase().includes(q) ||
+        f.cat.toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+
+    if (filtered.length === 0) {
+      gridEl.innerHTML = `<div class="feature-card"><p>No features match "${searchQuery}".</p></div>`;
+      return;
+    }
+
+    gridEl.innerHTML = filtered
+      .map(
+        (f) => `
+      <article class="feature-card">
+        <span class="feature-tag">${f.cat}</span>
+        <h3>${f.title}</h3>
+        <p>${f.desc}</p>
+      </article>
+    `
+      )
+      .join("");
+  }
+
+  searchEl.addEventListener("input", (e) => {
+    searchQuery = e.target.value;
+    renderFeatures();
+  });
+
+  renderFeatures();
+
+  // 5. Render Release Notes from auto-generated release-data.js
+  const releasesContainer = document.getElementById("releases-container");
+  const releases =
+    docsData.releases && docsData.releases.length > 0 ? docsData.releases : [docsData.latest];
+
+  releasesContainer.innerHTML = releases
+    .map((rel, idx) => {
+      const itemsHtml =
+        rel.sections && rel.sections.length > 0
+          ? rel.sections
+              .map(
+                (sec) => `
+            <h4 style="margin:14px 0 8px;font-size:0.95rem;">${sec.heading}</h4>
+            <ul class="release-list">
+              ${sec.items
+                .map(
+                  (item) => `
+                <li>
+                  ${item.text}
+                  ${
+                    item.subitems && item.subitems.length > 0
+                      ? `<ul class="release-list" style="margin-top:4px;">${item.subitems
+                          .map((sub) => `<li>${sub}</li>`)
+                          .join("")}</ul>`
+                      : ""
+                  }
+                </li>
+              `
+                )
+                .join("")}
+            </ul>
+          `
+              )
+              .join("")
+          : `<ul class="release-list">${(rel.highlights || [])
+              .map((h) => `<li>${h}</li>`)
+              .join("")}</ul>`;
+
+      return `
+        <article class="release-card">
+          <div class="release-top">
+            <div>
+              <span class="version-pill">v${rel.version}</span>
+              ${idx === 0 ? `<span class="version-pill" style="margin-left:6px;">Latest</span>` : ""}
+              <h3 style="margin-top:8px;">${rel.title}</h3>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:0.82rem;color:var(--muted);">
+              ${rel.date || ""}
+            </div>
+          </div>
+          ${itemsHtml}
+        </article>
+      `;
+    })
+    .join("");
+})();

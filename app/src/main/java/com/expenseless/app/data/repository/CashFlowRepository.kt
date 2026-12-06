@@ -6,6 +6,7 @@ import com.expenseless.app.data.AccountTransferEntity
 import com.expenseless.app.data.ExpenseDao
 import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.IncomeSourceEntity
+import com.expenseless.app.data.RentalPropertyEntity
 import java.time.LocalDate
 
 class CashFlowRepository(private val dao: ExpenseDao) {
@@ -69,5 +70,12 @@ class CashFlowRepository(private val dao: ExpenseDao) {
 
     suspend fun revertIncomeEntryToExpected(entry: IncomeEntryEntity) {
         AccountBalanceCoordinator.revertIncomeEntryToExpected(dao, entry)
+    }
+
+    suspend fun upsertRentalProperty(property: RentalPropertyEntity) = dao.insertRentalProperty(property)
+
+    suspend fun deleteRentalProperty(property: RentalPropertyEntity) {
+        dao.unlinkTransactionsFromProperty(property.id)
+        dao.deleteRentalProperty(property)
     }
 }

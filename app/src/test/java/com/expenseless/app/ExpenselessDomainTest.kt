@@ -10,7 +10,9 @@ import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.IncomeSourceEntity
 import com.expenseless.app.data.InstallmentPlanEntity
 import com.expenseless.app.data.InstallmentSliceEntity
+import com.expenseless.app.data.LoanEntity
 import com.expenseless.app.data.NetWorthSnapshotEntity
+import com.expenseless.app.data.RentalPropertyEntity
 import com.expenseless.app.data.SeedData
 import com.expenseless.app.data.SubscriptionEntity
 import com.expenseless.app.data.TaxMilestoneEntity
@@ -18,6 +20,7 @@ import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
 import com.expenseless.app.domain.BillingCycleCalculator
+import com.expenseless.app.domain.CardRewardsCalculator
 import com.expenseless.app.domain.CashFlowForecastEngine
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusCalculator
@@ -39,6 +42,7 @@ import com.expenseless.app.domain.NdfLedgerSummary
 import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.OAuthRedirectResult
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
+import com.expenseless.app.domain.RentalPropertyCalculator
 import com.expenseless.app.domain.StockMarketParser
 import com.expenseless.app.domain.SubscriptionAndLoanManager
 import com.expenseless.app.domain.SubscriptionHubSummary
@@ -2512,5 +2516,264 @@ class ExpenselessDomainTest {
         assertEquals(33_800.0, restored.netWorthSnapshots.first().netWorth, 0.01)
         assertEquals(1, restored.taxMilestones.size)
         assertEquals(1_150.0, restored.taxMilestones.first().estimatedAmount!!, 0.01)
+    }
+
+    @Test
+    fun rentalPropertyCalculatorComputesYieldNetCashFlowAndTaxPrep() {
+        val today = LocalDate.of(2026, 12, 6)
+        val rentSource = IncomeSourceEntity(
+            id = "inc_rent",
+            title = "Tenant Rent",
+            monthlyAmount = 1_200.0,
+            payDayOfMonth = 5
+        )
+        val loan = LoanEntity(
+            id = "loan_apt",
+            title = "Mortgage",
+            startDateEpochDay = LocalDate.of(2024, 1, 1).toEpochDay(),
+            durationMonths = 240,
+            paymentDayOfMonth = 5,
+            monthlyInstallment = 650.0,
+            cardId = "card_sg",
+            categoryId = "cat_bills"
+        )
+        val prop = RentalPropertyEntity(
+            id = "prop_paris",
+            name = "Studio Paris 11",
+            purchasePrice = 240_000.0,
+            linkedIncomeSourceId = "inc_rent",
+            linkedLoanId = "loan_apt",
+            monthlyCondoFees = 150.0,
+            annualPropertyTax = 1_200.0, // 100/mo
+            annualInsurance = 240.0 // 20/mo
+        )
+        val repairTx = TransactionEntity(
+            id = "tx_rep_1",
+            dateEpochDay = LocalDate.of(2026, 6, 10).toEpochDay(),
+            place = "Plumber",
+            amount = 600.0, // 50/mo YTD amortized
+            cardId = "card_sg",
+            categoryId = "cat_home",
+            propertyId = "prop_paris"
+        )
+
+        val summary = RentalPropertyCalculator.computeSummary(
+            properties = listOf(prop),
+            incomeSources = listOf(rentSource),
+            incomeEntries = emptyList(),
+            loans = listOf(loan),
+            transactions = listOf(repairTx),
+            today = today
+        )
+
+        assertEquals(1, summary.activeCount)
+        val rp = summary.properties.first()
+        // Annual gross rent = 14,400 -> gross yield = 14400 / 240000 = 6.0%
+        assertEquals(6.0, rp.grossYieldPercent, 0.01)
+        // Annual deductible = 1800 condo + 1200 tax + 240 ins + 600 repairs = 3,840
+        assertEquals(3_840.0, rp.annualDeductibleExpenses, 0.01)
+        // Net yield = (14400 - 3840) / 240000 = 4.4%
+        assertEquals(4.4, rp.netYieldPercent, 0.01)
+        // Monthly outflow = 650 mortgage + 150 condo + 100 tax + 20 ins + 50 repairs = 970 -> net = 1200 - 970 = 230
+        assertEquals(230.0, rp.monthlyNetCashFlow, 0.01)
+        assertTrue(rp.taxPrepSummary.contains("Studio Paris 11 (2026 Tax Prep)"))
+    }
+
+    @Test
+    fun cardRewardsCalculatorComputesBreakEvenAndOptimizationCandidates() {
+        val today = LocalDate.of(2026, 12, 6)
+        val amex = CardEntity(
+            id = "card_amex",
+            name = "AMEX",
+            colorHex = "#000000",
+            type = "CREDIT",
+            settlementMode = "DEFERRED_MONTHLY",
+            rewardProgramName = "Membership Rewards",
+            pointsPerEuro = 1.0,
+            pointValueEur = 0.01, // 1% value
+            annualFeeEur = 120.0
+        )
+        val sg = CardEntity(
+            id = "card_sg",
+            name = "SG",
+            colorHex = "#1E293B",
+            type = "DEBIT",
+            settlementMode = "IMMEDIATE"
+        )
+        val txs = listOf(
+            TransactionEntity(
+                id = "tx_1",
+                dateEpochDay = LocalDate.of(2026, 5, 1).toEpochDay(),
+                place = "Airlines",
+                amount = 6_000.0,
+                cardId = "card_amex",
+                categoryId = "cat_travel"
+            )
+        )
+        val netflixOnSg = SubscriptionEntity(
+            id = "sub_netflix",
+            title = "Netflix",
+            amount = 20.0,
+            billingDayOfMonth = 10,
+            startDateEpochDay = LocalDate.of(2026, 1, 10).toEpochDay(),
+            cardId = "card_sg",
+            categoryId = "cat_sub",
+            billingPeriod = "MONTHLY"
+        )
+
+        val rewards = CardRewardsCalculator.computeRewards(
+            cards = listOf(amex, sg),
+            transactions = txs,
+            subscriptions = listOf(netflixOnSg),
+            today = today
+        )
+
+        assertEquals(1, rewards.rewardCards.size)
+        val amexProg = rewards.rewardCards.first()
+        assertEquals(6_000.0, amexProg.ytdPointsEarned, 0.01)
+        assertEquals(60.0, amexProg.ytdRewardValueEur, 0.01)
+        assertEquals(12_000.0, amexProg.breakEvenSpendRequired, 0.01)
+        assertEquals(0.5f, amexProg.breakEvenProgressFraction, 0.01f)
+        assertFalse(amexProg.isFeeCovered)
+
+        // Netflix (240/yr) on SG should be recommended to move to AMEX (+2.40 EUR/yr)
+        assertEquals(1, rewards.optimizationCandidates.size)
+        assertEquals(2.40, rewards.totalPotentialGainEur, 0.01)
+    }
+
+    @Test
+    fun subscriptionGuardDetectsPriceHikeYearlyPeriodAndSevenDayRenewalWindow() {
+        val today = LocalDate.of(2026, 12, 1)
+        val yearlyPrime = SubscriptionEntity(
+            id = "sub_prime",
+            title = "Amazon Prime",
+            amount = 69.90,
+            previousAmount = 49.00,
+            billingPeriod = "YEARLY",
+            billingDayOfMonth = 8, // Dec 8 = 7 days from Dec 1 -> IN 7-day window!
+            startDateEpochDay = LocalDate.of(2025, 12, 8).toEpochDay(),
+            cardId = "card_amex",
+            categoryId = "cat_sub",
+            renewalReminderDays = 7
+        )
+        val monthlyMusic = SubscriptionEntity(
+            id = "sub_music",
+            title = "Music",
+            amount = 10.0,
+            billingPeriod = "MONTHLY",
+            billingDayOfMonth = 15, // Dec 15 = 14 days from Dec 1 -> OUTSIDE 7-day window
+            startDateEpochDay = LocalDate.of(2026, 1, 15).toEpochDay(),
+            cardId = "card_sg",
+            categoryId = "cat_sub",
+            renewalReminderDays = 7
+        )
+
+        val txs = listOf(
+            TransactionEntity(
+                id = "tx_prime_next",
+                dateEpochDay = LocalDate.of(2026, 12, 8).toEpochDay(),
+                place = "Amazon Prime",
+                amount = 69.90,
+                cardId = "card_amex",
+                categoryId = "cat_sub",
+                transactionStatus = "SCHEDULED",
+                subscriptionId = "sub_prime"
+            ),
+            TransactionEntity(
+                id = "tx_music_next",
+                dateEpochDay = LocalDate.of(2026, 12, 15).toEpochDay(),
+                place = "Music",
+                amount = 10.0,
+                cardId = "card_sg",
+                categoryId = "cat_sub",
+                transactionStatus = "SCHEDULED",
+                subscriptionId = "sub_music"
+            )
+        )
+
+        val summary = SubscriptionAndLoanManager.computeSubscriptionHubSummary(
+            subscriptions = listOf(yearlyPrime, monthlyMusic),
+            subscriptionTransactions = txs,
+            cards = SeedData.defaultCards,
+            categories = SeedData.defaultCategories,
+            today = today
+        )
+
+        assertEquals(69.90 + 120.0, summary.activeAnnualizedSpend, 0.01)
+        assertEquals(1, summary.priceHikeCount)
+        assertEquals(1, summary.upcomingRenewalCount)
+
+        val primeModel = summary.subscriptions.first { it.subscription.id == "sub_prime" }
+        assertTrue(primeModel.hasPriceHike)
+        assertEquals(20.90, primeModel.priceHikeDelta, 0.01)
+        assertTrue(primeModel.isRenewalSoon)
+        assertEquals(7L, primeModel.daysUntilNextRenewal)
+
+        val musicModel = summary.subscriptions.first { it.subscription.id == "sub_music" }
+        assertFalse(musicModel.hasPriceHike)
+        assertFalse(musicModel.isRenewalSoon)
+    }
+
+    @Test
+    fun backupSchemaV8RoundTripsRentalPropertiesCardRewardsAndSubscriptions() {
+        val amexWithRewards = CardEntity(
+            id = "card_amex",
+            name = "AMEX",
+            colorHex = "#000000",
+            type = "CREDIT",
+            rewardProgramName = "Membership Rewards",
+            pointsPerEuro = 1.5,
+            pointValueEur = 0.01,
+            annualFeeEur = 180.0,
+            annualFeeRenewalMonth = 11
+        )
+        val sub = SubscriptionEntity(
+            id = "sub_1",
+            title = "Cloud",
+            amount = 99.0,
+            billingDayOfMonth = 12,
+            startDateEpochDay = LocalDate.of(2026, 1, 12).toEpochDay(),
+            cardId = "card_amex",
+            categoryId = "cat_sub",
+            billingPeriod = "YEARLY",
+            previousAmount = 79.0,
+            renewalReminderDays = 7
+        )
+        val prop = RentalPropertyEntity(
+            id = "prop_1",
+            name = "Lyon Studio",
+            purchasePrice = 150_000.0,
+            monthlyCondoFees = 110.0,
+            annualPropertyTax = 850.0,
+            annualInsurance = 190.0
+        )
+        val tx = TransactionEntity(
+            id = "tx_rep",
+            dateEpochDay = LocalDate.of(2026, 6, 1).toEpochDay(),
+            place = "Locksmith",
+            amount = 240.0,
+            cardId = "card_amex",
+            categoryId = "cat_home",
+            propertyId = "prop_1"
+        )
+        val snapshot = AppBackupSnapshot(
+            schemaVersion = 8,
+            appVersion = "2.11.0",
+            cards = listOf(amexWithRewards),
+            subscriptions = listOf(sub),
+            rentalProperties = listOf(prop),
+            transactions = listOf(tx)
+        )
+        val json = AppBackupManager.exportJson(snapshot)
+        val restored = AppBackupManager.importJson(json)
+        assertEquals(8, restored.schemaVersion)
+        assertEquals("Membership Rewards", restored.cards.first().rewardProgramName)
+        assertEquals(1.5, restored.cards.first().pointsPerEuro, 0.001)
+        assertEquals(11, restored.cards.first().annualFeeRenewalMonth)
+        assertEquals("YEARLY", restored.subscriptions.first().billingPeriod)
+        assertEquals(79.0, restored.subscriptions.first().previousAmount!!, 0.01)
+        assertEquals(1, restored.rentalProperties.size)
+        assertEquals(150_000.0, restored.rentalProperties.first().purchasePrice, 0.01)
+        assertEquals("prop_1", restored.transactions.first().propertyId)
     }
 }
