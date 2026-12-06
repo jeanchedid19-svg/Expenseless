@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +61,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -421,12 +430,35 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
+                    val backdropLayer = rememberGraphicsLayer()
+                    var pagerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+                    val fabRimBrush = remember {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.52f),
+                                Color.White.copy(alpha = 0.14f)
+                            )
+                        )
+                    }
+                    val fabShape = RoundedCornerShape(30.dp)
+
                     Box(modifier = Modifier.fillMaxSize()) {
                         HorizontalPager(
                             state = pagerState,
+                            beyondViewportPageCount = 3,
+                            key = { page -> page },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(top = innerPadding.calculateTopPadding())
+                                .onGloballyPositioned { coords ->
+                                    pagerOriginInRoot = coords.positionInRoot()
+                                }
+                                .drawWithContent {
+                                    backdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawLayer(backdropLayer)
+                                }
                         ) { page ->
                             when (page) {
                                 0 -> DashboardScreen(
@@ -529,136 +561,93 @@ class MainActivity : ComponentActivity() {
                                     onSyncDriveNow = { viewModel.syncFinancialSnapshotToDrive(isManual = true) }
                                 )
 
-                                3 -> InvestmentsScreen(
-                                    surplusSummary = uiState.cashFlowSurplusSummary,
-                                    forecastSummary = uiState.cashFlowForecastSummary,
-                                    portfolioSummary = uiState.portfolioSummary,
-                                    netWorthSummary = uiState.netWorthSummary,
-                                    includeVouchersInNetWorth = uiState.includeVouchersInNetWorth,
-                                    onToggleIncludeVouchers = viewModel::toggleIncludeVouchersInNetWorth,
-                                    trackedStocks = uiState.trackedStocks,
-                                    riskProfile = uiState.investmentRiskProfile,
-                                    accountType = uiState.investmentAccountType,
-                                    currencySymbol = uiState.currencySymbol,
-                                    isRefreshingStocks = uiState.isRefreshingStocks,
-                                    stockRefreshError = uiState.stockRefreshError,
-                                    onRefreshStocks = viewModel::refreshTrackedStocks,
-                                    onOpenManageIncome = { showManageIncomeSheet = true },
-                                    onOpenCashFlow = {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                                    },
-                                    onOpenAddStock = {
-                                        viewModel.clearStockSearch()
-                                        showAddStockSheet = true
-                                    },
-                                    onEditHolding = { stock -> editingHoldingStock = stock },
-                                    onRemoveStock = viewModel::removeTrackedStock,
-                                    onSelectRiskProfile = viewModel::setInvestmentRiskProfile,
-                                    onSelectAccountType = viewModel::setInvestmentAccountType,
-                                    onOpenInvestmentAdvisor = { prompt ->
-                                        if (prompt.isNotBlank() && uiState.geminiApiKey.isNotBlank()) {
-                                            investmentAdvisorDraftPrompt = ""
-                                            showInvestmentAdvisorSheet = true
-                                            viewModel.askInvestmentGemini(prompt)
-                                        } else {
-                                            investmentAdvisorDraftPrompt = prompt
-                                            showInvestmentAdvisorSheet = true
-                                        }
-                                    },
-                                    onOpenSettings = { showSettingsSheet = true }
-                                )
-                            }
-                        }
-
-                        // Contextual Floating Action Button cleared cleanly above floating bottom nav bar
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .navigationBarsPadding()
-                                .padding(end = 16.dp, bottom = 92.dp)
-                        ) {
-                            when (pagerState.currentPage) {
-                                2 -> {
-                                    ExtendedFloatingActionButton(
-                                        onClick = { showTransferSheet = true },
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = Color.White,
-                                        shape = RoundedCornerShape(30.dp),
-                                        icon = {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.CompareArrows,
-                                                contentDescription = "Internal Transfer"
-                                            )
-                                        },
-                                        text = {
-                                            Text(
-                                                text = if (uiState.isNothingTheme) "TRANSFER" else "Transfer",
-                                                fontFamily = if (uiState.isNothingTheme) FontFamily.Monospace else FontFamily.Default,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    )
-                                }
-
                                 3 -> {
-                                    ExtendedFloatingActionButton(
-                                        onClick = {
+                                    val isInvestmentsActive by remember(pagerState) {
+                                        derivedStateOf { pagerState.settledPage == 3 }
+                                    }
+                                    InvestmentsScreen(
+                                        surplusSummary = uiState.cashFlowSurplusSummary,
+                                        forecastSummary = uiState.cashFlowForecastSummary,
+                                        portfolioSummary = uiState.portfolioSummary,
+                                        netWorthSummary = uiState.netWorthSummary,
+                                        includeVouchersInNetWorth = uiState.includeVouchersInNetWorth,
+                                        onToggleIncludeVouchers = viewModel::toggleIncludeVouchersInNetWorth,
+                                        trackedStocks = uiState.trackedStocks,
+                                        riskProfile = uiState.investmentRiskProfile,
+                                        accountType = uiState.investmentAccountType,
+                                        currencySymbol = uiState.currencySymbol,
+                                        isRefreshingStocks = uiState.isRefreshingStocks,
+                                        stockRefreshError = uiState.stockRefreshError,
+                                        isActivePage = isInvestmentsActive,
+                                        onRefreshStocks = viewModel::refreshTrackedStocks,
+                                        onOpenManageIncome = { showManageIncomeSheet = true },
+                                        onOpenCashFlow = {
+                                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                                        },
+                                        onOpenAddStock = {
                                             viewModel.clearStockSearch()
                                             showAddStockSheet = true
                                         },
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = Color.White,
-                                        shape = RoundedCornerShape(30.dp),
-                                        icon = { Icon(Icons.Default.Add, contentDescription = "Track Stock") },
-                                        text = {
-                                            Text(
-                                                text = if (uiState.isNothingTheme) "TRACK STOCK" else "Track Stock",
-                                                fontFamily = if (uiState.isNothingTheme) FontFamily.Monospace else FontFamily.Default,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    )
-                                }
-
-                                else -> {
-                                    ExtendedFloatingActionButton(
-                                        onClick = {
-                                            editingTransaction = null
-                                            startAddInInstallmentMode = false
-                                            showAddSheet = true
+                                        onEditHolding = { stock -> editingHoldingStock = stock },
+                                        onRemoveStock = viewModel::removeTrackedStock,
+                                        onSelectRiskProfile = viewModel::setInvestmentRiskProfile,
+                                        onSelectAccountType = viewModel::setInvestmentAccountType,
+                                        onOpenInvestmentAdvisor = { prompt ->
+                                            if (prompt.isNotBlank() && uiState.geminiApiKey.isNotBlank()) {
+                                                investmentAdvisorDraftPrompt = ""
+                                                showInvestmentAdvisorSheet = true
+                                                viewModel.askInvestmentGemini(prompt)
+                                            } else {
+                                                investmentAdvisorDraftPrompt = prompt
+                                                showInvestmentAdvisorSheet = true
+                                            }
                                         },
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = Color.White,
-                                        shape = RoundedCornerShape(30.dp),
-                                        icon = { Icon(Icons.Default.Add, contentDescription = "Create Transaction") },
-                                        text = {
-                                            Text(
-                                                text = if (uiState.isNothingTheme) "CREATE" else "Add Expense",
-                                                fontFamily = if (uiState.isNothingTheme) FontFamily.Monospace else FontFamily.Default,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                        onOpenSettings = { showSettingsSheet = true }
                                     )
                                 }
                             }
                         }
+
+                        // Isolated FAB overlay: outer Box never reads pagerState.currentPage in composition
+                        ContextualFabOverlay(
+                            currentPageProvider = { pagerState.currentPage },
+                            isNothingTheme = uiState.isNothingTheme,
+                            fabShape = fabShape,
+                            fabRimBrush = fabRimBrush,
+                            onAddExpense = {
+                                editingTransaction = null
+                                startAddInInstallmentMode = false
+                                showAddSheet = true
+                            },
+                            onOpenTransfer = { showTransferSheet = true },
+                            onAddStock = {
+                                viewModel.clearStockSearch()
+                                showAddStockSheet = true
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 16.dp, bottom = 94.dp)
+                        )
 
                         SnackbarHost(
                             hostState = snackbarHostState,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 158.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = 160.dp)
                         )
 
                         FloatingBottomNavBar(
-                            currentPage = pagerState.currentPage,
-                            pageOffsetFraction = pagerState.currentPageOffsetFraction,
+                            currentPageProvider = { pagerState.currentPage },
+                            offsetFractionProvider = { pagerState.currentPageOffsetFraction },
                             onSelectPage = { targetPage ->
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(targetPage)
                                 }
                             },
+                            backdropLayer = backdropLayer,
+                            backdropOriginInRoot = pagerOriginInRoot,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
@@ -1321,6 +1310,84 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PREFILL_CARD_ID = "extra_prefill_card_id"
         const val EXTRA_PREFILL_CATEGORY_ID = "extra_prefill_category_id"
         const val EXTRA_PREFILL_COMMENTS = "extra_prefill_comments"
+    }
+}
+
+@Composable
+private fun ContextualFabOverlay(
+    currentPageProvider: () -> Int,
+    isNothingTheme: Boolean,
+    fabShape: RoundedCornerShape,
+    fabRimBrush: Brush,
+    onAddExpense: () -> Unit,
+    onOpenTransfer: () -> Unit,
+    onAddStock: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activePage by remember(currentPageProvider) {
+        derivedStateOf { currentPageProvider() }
+    }
+    Box(modifier = modifier) {
+        when (activePage) {
+            2 -> {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenTransfer,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    shape = fabShape,
+                    modifier = Modifier.border(1.dp, fabRimBrush, fabShape),
+                    icon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.CompareArrows,
+                            contentDescription = "Internal Transfer"
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = if (isNothingTheme) "TRANSFER" else "Transfer",
+                            fontFamily = if (isNothingTheme) FontFamily.Monospace else FontFamily.Default,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                )
+            }
+
+            3 -> {
+                ExtendedFloatingActionButton(
+                    onClick = onAddStock,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    shape = fabShape,
+                    modifier = Modifier.border(1.dp, fabRimBrush, fabShape),
+                    icon = { Icon(Icons.Default.Add, contentDescription = "Track Stock") },
+                    text = {
+                        Text(
+                            text = if (isNothingTheme) "TRACK STOCK" else "Track Stock",
+                            fontFamily = if (isNothingTheme) FontFamily.Monospace else FontFamily.Default,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                )
+            }
+
+            else -> {
+                ExtendedFloatingActionButton(
+                    onClick = onAddExpense,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    shape = fabShape,
+                    modifier = Modifier.border(1.dp, fabRimBrush, fabShape),
+                    icon = { Icon(Icons.Default.Add, contentDescription = "Create Transaction") },
+                    text = {
+                        Text(
+                            text = if (isNothingTheme) "CREATE" else "Add Expense",
+                            fontFamily = if (isNothingTheme) FontFamily.Monospace else FontFamily.Default,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                )
+            }
+        }
     }
 }
 

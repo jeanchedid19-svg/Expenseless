@@ -2754,7 +2754,7 @@ class ExpenselessViewModel(
     suspend fun exportFullBackupJson(): String {
         val snapshot = AppBackupSnapshot(
             schemaVersion = AppBackupManager.CURRENT_SCHEMA_VERSION,
-            appVersion = "2.8.0",
+            appVersion = "2.8.1",
             exportedAtEpochMs = System.currentTimeMillis(),
             cycleSetting = dao.getCycleSettingOnce(),
             cards = dao.getAllCardsOnce(),

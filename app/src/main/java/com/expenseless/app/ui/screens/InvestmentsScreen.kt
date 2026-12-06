@@ -103,6 +103,7 @@ fun InvestmentsScreen(
     currencySymbol: String,
     isRefreshingStocks: Boolean,
     stockRefreshError: String?,
+    isActivePage: Boolean = true,
     onRefreshStocks: (silent: Boolean) -> Unit,
     onOpenManageIncome: () -> Unit,
     onOpenCashFlow: () -> Unit = {},
@@ -121,9 +122,9 @@ fun InvestmentsScreen(
     val buttonCorner = if (isNothing) 8.dp else 14.dp
     val titleFont = if (isNothing) FontFamily.Monospace else FontFamily.SansSerif
 
-    // Auto-refresh live stock prices every 60 seconds while Investments tab is visible.
-    LaunchedEffect(trackedStocks.size) {
-        if (trackedStocks.isNotEmpty()) {
+    // Auto-refresh live stock prices every 60 seconds only while Investments tab is active.
+    LaunchedEffect(isActivePage, trackedStocks.size) {
+        if (isActivePage && trackedStocks.isNotEmpty()) {
             val now = System.currentTimeMillis()
             val needsImmediateSync = trackedStocks.any {
                 it.lastUpdatedEpochMs == 0L || (now - it.lastUpdatedEpochMs) > 60_000L

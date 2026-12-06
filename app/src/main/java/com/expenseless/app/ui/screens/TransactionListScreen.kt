@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,8 +91,8 @@ fun TransactionListScreen(
 ) {
     val isNothing = LocalIsNothingTheme.current
     val isDark = LocalIsDarkTheme.current
-    val dateFormatter = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH)
-    val groupedByDate = transactions.groupBy { it.transaction.localDate }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
+    val groupedByDate = remember(transactions) { transactions.groupBy { it.transaction.localDate } }
 
     Column(
         modifier = Modifier
