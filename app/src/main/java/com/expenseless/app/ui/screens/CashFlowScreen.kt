@@ -77,6 +77,10 @@ import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowTimelineItem
 import com.expenseless.app.domain.DeferredCardStatementSummary
 import com.expenseless.app.domain.DriveSyncState
+import com.expenseless.app.domain.SavingsInterestSummary
+import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
+import com.expenseless.app.ui.components.PrivacyEyeToggleButton
+import com.expenseless.app.ui.components.formatMaskedAmount
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
@@ -115,7 +119,9 @@ fun CashFlowScreen(
     onSkipIncomeClick: (IncomeEntryEntity) -> Unit,
     onOpenSettings: () -> Unit,
     driveSyncState: DriveSyncState = DriveSyncState(),
-    onSyncDriveNow: () -> Unit = {}
+    onSyncDriveNow: () -> Unit = {},
+    savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
+    onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
@@ -182,8 +188,14 @@ fun CashFlowScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PrivacyEyeToggleButton(
+                        isPrivacyEnabled = LocalPrivacyBlurEnabled.current,
+                        onToggle = onTogglePrivacyBlur
+                    )
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
                 }
             }
         }
@@ -327,7 +339,7 @@ fun CashFlowScreen(
                             color = WarmIndigo.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "Net ${CurrencyFormatConfig.format(forecastSummary.totalLiquidNetWorth, currencySymbol)}",
+                                text = "Net ${formatMaskedAmount(forecastSummary.totalLiquidNetWorth, currencySymbol)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = WarmIndigo,
@@ -337,7 +349,7 @@ fun CashFlowScreen(
                     }
 
                     Text(
-                        text = CurrencyFormatConfig.format(forecastSummary.totalTrueFreeCash, currencySymbol),
+                        text = formatMaskedAmount(forecastSummary.totalTrueFreeCash, currencySymbol),
                         style = MaterialTheme.typography.headlineLarge,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -355,20 +367,20 @@ fun CashFlowScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         LiquidityPill(
-                            label = "Checking ${CurrencyFormatConfig.format(forecastSummary.checkingTotal, currencySymbol)}",
+                            label = "Checking ${formatMaskedAmount(forecastSummary.checkingTotal, currencySymbol)}",
                             accent = WarmIndigo
                         )
                         LiquidityPill(
-                            label = "Savings ${CurrencyFormatConfig.format(forecastSummary.savingsTotal, currencySymbol)}",
+                            label = "Savings ${formatMaskedAmount(forecastSummary.savingsTotal, currencySymbol)}",
                             accent = WarmEmerald
                         )
                         LiquidityPill(
-                            label = "Deferred -${CurrencyFormatConfig.format(forecastSummary.totalUnsettledDeferred, currencySymbol)}",
+                            label = "Deferred -${formatMaskedAmount(forecastSummary.totalUnsettledDeferred, currencySymbol)}",
                             accent = WarmCoral
                         )
                         if (forecastSummary.voucherTotal > 0.0) {
                             LiquidityPill(
-                                label = "Vouchers ${CurrencyFormatConfig.format(forecastSummary.voucherTotal, currencySymbol)}",
+                                label = "Vouchers ${formatMaskedAmount(forecastSummary.voucherTotal, currencySymbol)}",
                                 accent = WarmAmber
                             )
                         }
@@ -498,6 +510,7 @@ fun CashFlowScreen(
             AccountVaultCard(
                 summary = accSummary,
                 linkedCards = linkedCards,
+                savingsInterestSummary = savingsInterestSummaries[accSummary.account.id],
                 currencySymbol = currencySymbol,
                 isNothing = isNothing,
                 cardCorner = cardCorner,
@@ -552,7 +565,7 @@ fun CashFlowScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Cycle received ${CurrencyFormatConfig.format(forecastSummary.currentCycleReceivedIncome, currencySymbol)} • Pending ${CurrencyFormatConfig.format(forecastSummary.currentCycleExpectedIncome, currencySymbol)}",
+                        text = "Cycle received ${formatMaskedAmount(forecastSummary.currentCycleReceivedIncome, currencySymbol)} • Pending ${formatMaskedAmount(forecastSummary.currentCycleExpectedIncome, currencySymbol)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -718,7 +731,7 @@ fun CashFlowScreen(
                             )
                         }
                         Text(
-                            text = CurrencyFormatConfig.format(tr.amount, currencySymbol),
+                            text = formatMaskedAmount(tr.amount, currencySymbol),
                             style = MaterialTheme.typography.bodyMedium,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -759,6 +772,7 @@ private fun LiquidityPill(label: String, accent: Color) {
 private fun AccountVaultCard(
     summary: AccountLiquiditySummary,
     linkedCards: List<CardEntity>,
+    savingsInterestSummary: SavingsInterestSummary? = null,
     currencySymbol: String,
     isNothing: Boolean,
     cardCorner: androidx.compose.ui.unit.Dp,
@@ -823,7 +837,7 @@ private fun AccountVaultCard(
                 }
 
                 Text(
-                    text = CurrencyFormatConfig.format(account.balance, currencySymbol),
+                    text = formatMaskedAmount(account.balance, currencySymbol),
                     style = MaterialTheme.typography.titleMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -833,8 +847,8 @@ private fun AccountVaultCard(
             when (account.type) {
                 "CHECKING" -> {
                     Text(
-                        text = "Free Cash: ${CurrencyFormatConfig.format(summary.trueFreeCash, currencySymbol)} " +
-                            "(Deferred -${CurrencyFormatConfig.format(summary.unsettledDeferredCardTotal, currencySymbol)}, Buffer -${CurrencyFormatConfig.format(account.minimumBuffer, currencySymbol)})",
+                        text = "Free Cash: ${formatMaskedAmount(summary.trueFreeCash, currencySymbol)} " +
+                            "(Deferred -${formatMaskedAmount(summary.unsettledDeferredCardTotal, currencySymbol)}, Buffer -${formatMaskedAmount(account.minimumBuffer, currencySymbol)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (summary.trueFreeCash >= 0.0) {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -862,14 +876,41 @@ private fun AccountVaultCard(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Target ${CurrencyFormatConfig.format(target, currencySymbol)} (${(progress * 100).toInt()}%)",
+                                text = "Target ${formatMaskedAmount(target, currencySymbol)} (${(progress * 100).toInt()}%)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmEmerald,
                                 fontWeight = FontWeight.SemiBold
                             )
                             summary.estimatedAnnualInterest?.let { annualInt ->
                                 Text(
-                                    text = "${String.format(Locale.US, "%.1f", account.apyPercent ?: 0.0)}% APY (~${CurrencyFormatConfig.format(annualInt, currencySymbol)}/yr)",
+                                    text = "${String.format(Locale.US, "%.1f", account.apyPercent ?: 0.0)}% APY (~${formatMaskedAmount(annualInt, currencySymbol)}/yr)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    savingsInterestSummary?.let { interestInfo ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = WarmEmerald.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "YTD Interest: ${formatMaskedAmount(interestInfo.ytdAccruedInterest, currencySymbol)} (${interestInfo.completedQuinzaines}/24 quinzaines • Proj ${formatMaskedAmount(interestInfo.projectedYearEndInterest, currencySymbol)}/yr)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WarmEmerald,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                val capText = interestInfo.capRemaining?.let { rem ->
+                                    " • Cap room ${formatMaskedAmount(rem, currencySymbol)}"
+                                }.orEmpty()
+                                Text(
+                                    text = "${interestInfo.windowHint}$capText",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1026,7 +1067,7 @@ private fun DeferredStatementCard(
                     }
                 }
                 Text(
-                    text = CurrencyFormatConfig.format(statement.unsettledAmount, currencySymbol),
+                    text = formatMaskedAmount(statement.unsettledAmount, currencySymbol),
                     style = MaterialTheme.typography.titleSmall,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -1040,9 +1081,9 @@ private fun DeferredStatementCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Confirmed ${CurrencyFormatConfig.format(statement.confirmedSpend, currencySymbol)}" +
+                    text = "Confirmed ${formatMaskedAmount(statement.confirmedSpend, currencySymbol)}" +
                         if (statement.scheduledSpend > 0.0) {
-                            " • Scheduled ${CurrencyFormatConfig.format(statement.scheduledSpend, currencySymbol)}"
+                            " • Scheduled ${formatMaskedAmount(statement.scheduledSpend, currencySymbol)}"
                         } else {
                             ""
                         },
@@ -1196,7 +1237,7 @@ private fun IncomeEntryCard(
                 }
 
                 Text(
-                    text = "+${CurrencyFormatConfig.format(displayAmount, currencySymbol)}",
+                    text = "+${formatMaskedAmount(displayAmount, currencySymbol)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -1298,7 +1339,7 @@ private fun CashFlowTimelineRow(
             }
             val sign = if (isInflow) "+" else "-"
             Text(
-                text = "$sign${CurrencyFormatConfig.format(kotlin.math.abs(item.amountDelta), currencySymbol)}",
+                text = "$sign${formatMaskedAmount(kotlin.math.abs(item.amountDelta), currencySymbol)}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,

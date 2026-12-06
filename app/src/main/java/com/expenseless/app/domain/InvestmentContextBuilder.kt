@@ -33,7 +33,9 @@ object InvestmentContextBuilder {
         incomeSources: List<IncomeSourceEntity> = emptyList(),
         incomeEntries: List<IncomeEntryEntity> = emptyList(),
         portfolioSummary: PortfolioSummary? = null,
-        netWorthSummary: NetWorthSummary? = null
+        netWorthSummary: NetWorthSummary? = null,
+        allocationSummary: PortfolioAllocationSummary? = null,
+        savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap()
     ): InvestmentContextPayload {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
 
@@ -76,6 +78,12 @@ object InvestmentContextBuilder {
                     sb.appendLine("- Deferred Card [${stmt.card.name}] (${stmt.windowLabel}): ${fmt(stmt.unsettledAmount)} unsettled, debits on ${CashFlowForecastEngine.formatShortDate(stmt.debitDateEpochDay)}")
                 }
             }
+            if (savingsInterestSummaries.isNotEmpty()) {
+                savingsInterestSummaries.values.forEach { si ->
+                    val capInfo = si.capRemaining?.let { " | Cap Remaining: ${fmt(it)}" } ?: ""
+                    sb.appendLine("- Regulated Savings [${si.accountName}] (${String.format(Locale.US, "%.2f%%", si.apyPercent)} APY): YTD Accrued Interest ${fmt(si.ytdAccruedInterest)} (Projected FY: ${fmt(si.projectedYearEndInterest)}, ${si.completedQuinzaines}/24 quinzaines)$capInfo | ${si.windowHint}")
+                }
+            }
         }
         if (incomeSources.isNotEmpty() || incomeEntries.isNotEmpty() || forecastSummary != null) {
             val activeIncomeTemplates = incomeSources.filter { it.isActive }
@@ -108,6 +116,14 @@ object InvestmentContextBuilder {
                 val pnlSign = if (portfolioSummary.totalUnrealizedGainLoss >= 0.0) "+" else ""
                 val daySign = if (portfolioSummary.totalDayChangeValue >= 0.0) "+" else ""
                 sb.appendLine("Portfolio Totals (${portfolioSummary.holdingCount} positions): Invested Value ${fmt(portfolioSummary.totalMarketValue)} | Cost Basis ${fmt(portfolioSummary.totalCostBasis)} | All-Time P&L $pnlSign${fmt(portfolioSummary.totalUnrealizedGainLoss)} ($pnlSign${String.format(Locale.US, "%.2f%%", portfolioSummary.totalUnrealizedGainPercent)}) | 1D Move $daySign${fmt(portfolioSummary.totalDayChangeValue)}")
+            }
+            if (allocationSummary != null && allocationSummary.items.any { it.targetPercent != null }) {
+                sb.appendLine("Target Allocation Summary (Assigned: ${String.format(Locale.US, "%.1f%%", allocationSummary.totalAssignedTargetPercent)}${if (allocationSummary.exceedsHundredPercent) " — WARNING >100%" else ""}):")
+                allocationSummary.items.filter { it.targetPercent != null }.forEach { item ->
+                    val driftSign = if ((item.driftPercent ?: 0.0) >= 0.0) "+" else ""
+                    val dcaTag = if (item.recommendedDcaAmount > 0.0) " | Suggested DCA: ${fmt(item.recommendedDcaAmount)}" else ""
+                    sb.appendLine("- ${item.symbol}: Actual ${String.format(Locale.US, "%.1f%%", item.actualPercent)} vs Target ${String.format(Locale.US, "%.1f%%", item.targetPercent!!)} (Drift $driftSign${String.format(Locale.US, "%.1f%%", item.driftPercent ?: 0.0)})$dcaTag")
+                }
             }
         }
         sb.appendLine()

@@ -41,19 +41,25 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,13 +74,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusSummary
 import com.expenseless.app.domain.NetWorthSummary
+import com.expenseless.app.domain.PortfolioAllocationSummary
+import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.PortfolioSummary
 import com.expenseless.app.domain.PositionValuation
 import com.expenseless.app.domain.StockMarketParser
+import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
+import com.expenseless.app.ui.components.PrivacyEyeToggleButton
+import com.expenseless.app.ui.components.formatMaskedAmount
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
@@ -113,8 +125,15 @@ fun InvestmentsScreen(
     onSelectRiskProfile: (String) -> Unit,
     onSelectAccountType: (String) -> Unit,
     onOpenInvestmentAdvisor: (initialPrompt: String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    portfolioAllocationSummary: PortfolioAllocationSummary = PortfolioAllocationSummary(),
+    accounts: List<AccountEntity> = emptyList(),
+    onExecuteDcaContribution: (fromAccountId: String, toAccountId: String, symbol: String, amount: Double, executionPrice: Double) -> Unit = { _, _, _, _, _ -> },
+    onTogglePrivacyBlur: () -> Unit = {}
 ) {
+    var showDcaSheet by remember { mutableStateOf(false) }
+    var dcaInitialSymbol by remember { mutableStateOf<String?>(null) }
+    var dcaInitialAmount by remember { mutableStateOf<Double?>(null) }
     val isNothing = LocalIsNothingTheme.current
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
     val advisorAccent = if (isNothing) NothingRed else WarmViolet
@@ -200,6 +219,10 @@ fun InvestmentsScreen(
                             )
                         }
                     }
+                    PrivacyEyeToggleButton(
+                        isPrivacyEnabled = LocalPrivacyBlurEnabled.current,
+                        onToggle = onTogglePrivacyBlur
+                    )
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Default.Settings,
@@ -305,7 +328,7 @@ fun InvestmentsScreen(
                     }
 
                     Text(
-                        text = CurrencyFormatConfig.format(surplusSummary.investableSurplus, currencySymbol),
+                        text = formatMaskedAmount(surplusSummary.investableSurplus, currencySymbol),
                         style = MaterialTheme.typography.headlineMedium,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -321,22 +344,22 @@ fun InvestmentsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SurplusMetricRow(
                             label = "Monthly Income",
-                            value = CurrencyFormatConfig.format(surplusSummary.totalMonthlyIncome, currencySymbol),
+                            value = formatMaskedAmount(surplusSummary.totalMonthlyIncome, currencySymbol),
                             valueColor = WarmEmerald
                         )
                         SurplusMetricRow(
                             label = "Fixed Commitments (Subs + Loans + BNPL)",
-                            value = "-${CurrencyFormatConfig.format(surplusSummary.fixedCommitmentsTotal, currencySymbol)}",
+                            value = "-${formatMaskedAmount(surplusSummary.fixedCommitmentsTotal, currencySymbol)}",
                             valueColor = MaterialTheme.colorScheme.onSurface
                         )
                         SurplusMetricRow(
                             label = "Day-to-Day Spend (Current Cycle)",
-                            value = "-${CurrencyFormatConfig.format(surplusSummary.dayToDaySpend, currencySymbol)}",
+                            value = "-${formatMaskedAmount(surplusSummary.dayToDaySpend, currencySymbol)}",
                             valueColor = MaterialTheme.colorScheme.onSurface
                         )
                         SurplusMetricRow(
                             label = "Monthly Safety Buffer",
-                            value = "-${CurrencyFormatConfig.format(surplusSummary.safetyBuffer, currencySymbol)}",
+                            value = "-${formatMaskedAmount(surplusSummary.safetyBuffer, currencySymbol)}",
                             valueColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -353,26 +376,26 @@ fun InvestmentsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             SurplusMetricRow(
                                 label = "True Free Cash Today",
-                                value = CurrencyFormatConfig.format(surplusSummary.trueFreeCashToday, currencySymbol),
+                                value = formatMaskedAmount(surplusSummary.trueFreeCashToday, currencySymbol),
                                 valueColor = if (surplusSummary.trueFreeCashToday >= 0.0) WarmEmerald else WarmCoral
                             )
                             if (surplusSummary.unsettledDeferredCardsTotal > 0.0) {
                                 SurplusMetricRow(
                                     label = "Ring-fenced Deferred Card Debits",
-                                    value = "-${CurrencyFormatConfig.format(surplusSummary.unsettledDeferredCardsTotal, currencySymbol)}",
+                                    value = "-${formatMaskedAmount(surplusSummary.unsettledDeferredCardsTotal, currencySymbol)}",
                                     valueColor = WarmCoral
                                 )
                             }
                             if (surplusSummary.livretATargetGap > 0.0) {
                                 SurplusMetricRow(
                                     label = "Emergency Savings Gap to Target",
-                                    value = "-${CurrencyFormatConfig.format(surplusSummary.livretATargetGap, currencySymbol)}",
+                                    value = "-${formatMaskedAmount(surplusSummary.livretATargetGap, currencySymbol)}",
                                     valueColor = WarmAmber
                                 )
                             }
                             SurplusMetricRow(
                                 label = "Deployable After Savings Target",
-                                value = CurrencyFormatConfig.format(surplusSummary.waterfallDeployableSurplus, currencySymbol),
+                                value = formatMaskedAmount(surplusSummary.waterfallDeployableSurplus, currencySymbol),
                                 valueColor = WarmEmerald
                             )
                         }
@@ -489,6 +512,27 @@ fun InvestmentsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Section B2: Target Allocation, Drift & 1-Tap DCA
+        if (trackedStocks.isNotEmpty()) {
+            item {
+                TargetAllocationAndDcaCard(
+                    allocationSummary = portfolioAllocationSummary,
+                    deployableSurplus = forecastSummary.waterfall.deployableSurplus,
+                    currencySymbol = currencySymbol,
+                    isNothing = isNothing,
+                    cardCorner = cardCorner,
+                    buttonCorner = buttonCorner,
+                    titleFont = titleFont,
+                    primaryAccent = primaryAccent,
+                    onOpenDcaSheet = { symbol, suggestedAmt ->
+                        dcaInitialSymbol = symbol
+                        dcaInitialAmount = suggestedAmt
+                        showDcaSheet = true
+                    }
+                )
             }
         }
 
@@ -753,6 +797,22 @@ fun InvestmentsScreen(
             }
         }
     }
+
+    if (showDcaSheet) {
+        OneTapDcaSheet(
+            trackedStocks = trackedStocks,
+            accounts = accounts,
+            currencySymbol = currencySymbol,
+            defaultAmount = dcaInitialAmount ?: forecastSummary.waterfall.deployableSurplus.coerceAtLeast(0.0),
+            initialSymbol = dcaInitialSymbol,
+            isNothing = isNothing,
+            onExecute = { fromAccId, toAccId, sym, amt, execPrice ->
+                onExecuteDcaContribution(fromAccId, toAccId, sym, amt, execPrice)
+                showDcaSheet = false
+            },
+            onDismiss = { showDcaSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -863,7 +923,7 @@ private fun NetWorthCockpitCard(
             }
 
             Text(
-                text = CurrencyFormatConfig.format(netWorthSummary.netWorth, currencySymbol),
+                text = formatMaskedAmount(netWorthSummary.netWorth, currencySymbol),
                 style = MaterialTheme.typography.headlineLarge,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -925,17 +985,17 @@ private fun NetWorthCockpitCard(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SurplusMetricRow(
                     label = "Total Assets (Cash + Portfolio)",
-                    value = CurrencyFormatConfig.format(netWorthSummary.totalAssets, currencySymbol),
+                    value = formatMaskedAmount(netWorthSummary.totalAssets, currencySymbol),
                     valueColor = WarmEmerald
                 )
                 SurplusMetricRow(
                     label = "Cash & Savings Accounts",
-                    value = CurrencyFormatConfig.format(netWorthSummary.cashAndSavingsTotal, currencySymbol),
+                    value = formatMaskedAmount(netWorthSummary.cashAndSavingsTotal, currencySymbol),
                     valueColor = MaterialTheme.colorScheme.onSurface
                 )
                 SurplusMetricRow(
                     label = "Portfolio Holdings & Vaults",
-                    value = CurrencyFormatConfig.format(
+                    value = formatMaskedAmount(
                         netWorthSummary.portfolioValue + netWorthSummary.unlinkedInvestmentVaultsTotal,
                         currencySymbol
                     ),
@@ -944,7 +1004,7 @@ private fun NetWorthCockpitCard(
                 if (netWorthSummary.totalLiabilities > 0.0) {
                     SurplusMetricRow(
                         label = "Total Liabilities (Deferred + Loans + BNPL)",
-                        value = "-${CurrencyFormatConfig.format(netWorthSummary.totalLiabilities, currencySymbol)}",
+                        value = "-${formatMaskedAmount(netWorthSummary.totalLiabilities, currencySymbol)}",
                         valueColor = WarmCoral
                     )
                 }
@@ -957,7 +1017,7 @@ private fun NetWorthCockpitCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Include Vouchers (${CurrencyFormatConfig.format(netWorthSummary.voucherTotal, currencySymbol)})",
+                        text = "Include Vouchers (${formatMaskedAmount(netWorthSummary.voucherTotal, currencySymbol)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1010,7 +1070,7 @@ private fun PortfolioSummaryBannerCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = CurrencyFormatConfig.format(portfolioSummary.totalMarketValue, currencySymbol),
+                    text = formatMaskedAmount(portfolioSummary.totalMarketValue, currencySymbol),
                     style = MaterialTheme.typography.titleMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -1018,17 +1078,17 @@ private fun PortfolioSummaryBannerCard(
             }
             SurplusMetricRow(
                 label = "Total Cost Basis (PRU)",
-                value = CurrencyFormatConfig.format(portfolioSummary.totalCostBasis, currencySymbol),
+                value = formatMaskedAmount(portfolioSummary.totalCostBasis, currencySymbol),
                 valueColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
             SurplusMetricRow(
                 label = "All-Time Unrealized P&L",
-                value = "$pnlSign${CurrencyFormatConfig.format(portfolioSummary.totalUnrealizedGainLoss, currencySymbol)} ($pnlSign${String.format(Locale.US, "%.2f%%", portfolioSummary.totalUnrealizedGainPercent)})",
+                value = "$pnlSign${formatMaskedAmount(portfolioSummary.totalUnrealizedGainLoss, currencySymbol)} ($pnlSign${String.format(Locale.US, "%.2f%%", portfolioSummary.totalUnrealizedGainPercent)})",
                 valueColor = pnlColor
             )
             SurplusMetricRow(
                 label = "Today 1-Day Move",
-                value = "$daySign${CurrencyFormatConfig.format(portfolioSummary.totalDayChangeValue, currencySymbol)} ($daySign${String.format(Locale.US, "%.2f%%", portfolioSummary.totalDayChangePercent)})",
+                value = "$daySign${formatMaskedAmount(portfolioSummary.totalDayChangeValue, currencySymbol)} ($daySign${String.format(Locale.US, "%.2f%%", portfolioSummary.totalDayChangePercent)})",
                 valueColor = dayColor
             )
         }
@@ -1295,5 +1355,317 @@ private fun MiniStockSparkline(
                 join = StrokeJoin.Round
             )
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TargetAllocationAndDcaCard(
+    allocationSummary: PortfolioAllocationSummary,
+    deployableSurplus: Double,
+    currencySymbol: String,
+    isNothing: Boolean,
+    cardCorner: androidx.compose.ui.unit.Dp,
+    buttonCorner: androidx.compose.ui.unit.Dp,
+    titleFont: FontFamily,
+    primaryAccent: Color,
+    onOpenDcaSheet: (symbol: String?, suggestedAmount: Double?) -> Unit
+) {
+    val targetedItems = allocationSummary.items.filter { it.targetPercent != null }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(cardCorner),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isNothing) "TARGET ALLOCATION & DCA" else "Target Allocation & Smart DCA",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontFamily = titleFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (targetedItems.isEmpty()) {
+                            "Tap a holding to set Target % weights and unlock drift tracking"
+                        } else {
+                            "Assigned ${String.format(Locale.US, "%.1f%%", allocationSummary.totalAssignedTargetPercent)} of 100%"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (allocationSummary.exceedsHundredPercent) WarmCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Button(
+                    onClick = {
+                        val topSplit = allocationSummary.items.maxByOrNull { it.recommendedDcaAmount }
+                        onOpenDcaSheet(
+                            topSplit?.takeIf { it.recommendedDcaAmount > 0.0 }?.symbol,
+                            topSplit?.takeIf { it.recommendedDcaAmount > 0.0 }?.recommendedDcaAmount
+                        )
+                    },
+                    shape = RoundedCornerShape(buttonCorner),
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isNothing) "1-TAP DCA" else "1-Tap DCA",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (allocationSummary.exceedsHundredPercent) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = WarmCoral.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Total assigned target weights exceed 100% (${String.format(Locale.US, "%.1f%%", allocationSummary.totalAssignedTargetPercent)}). Adjust holding targets.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WarmCoral,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            if (targetedItems.isNotEmpty()) {
+                targetedItems.forEach { item ->
+                    val drift = item.driftPercent ?: 0.0
+                    val driftSign = if (drift >= 0.0) "+" else ""
+                    val driftColor = when {
+                        drift < -1.5 -> WarmAmber
+                        drift > 1.5 -> WarmIndigo
+                        else -> WarmEmerald
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${item.symbol} • ${String.format(Locale.US, "%.1f%%", item.actualPercent)} vs ${String.format(Locale.US, "%.1f%%", item.targetPercent ?: 0.0)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Drift $driftSign${String.format(Locale.US, "%.1f%%", drift)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = driftColor
+                            )
+                        }
+                        if (item.recommendedDcaAmount > 0.0) {
+                            OutlinedButton(
+                                onClick = { onOpenDcaSheet(item.symbol, item.recommendedDcaAmount) },
+                                shape = RoundedCornerShape(buttonCorner),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "DCA ${formatMaskedAmount(item.recommendedDcaAmount, currencySymbol)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (deployableSurplus > 0.0) {
+                Text(
+                    text = "Deployable surplus available: ${formatMaskedAmount(deployableSurplus, currencySymbol)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WarmEmerald,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun OneTapDcaSheet(
+    trackedStocks: List<TrackedStockEntity>,
+    accounts: List<AccountEntity>,
+    currencySymbol: String,
+    defaultAmount: Double,
+    initialSymbol: String?,
+    isNothing: Boolean,
+    onExecute: (fromAccountId: String, toAccountId: String, symbol: String, amount: Double, executionPrice: Double) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val activeAccounts = remember(accounts) { accounts.filter { !it.isArchived } }
+    val checkingAccounts = remember(activeAccounts) { activeAccounts.filter { it.type == "CHECKING" }.ifEmpty { activeAccounts } }
+    val investmentAccounts = remember(activeAccounts) { activeAccounts.filter { it.type == "INVESTMENT" }.ifEmpty { activeAccounts } }
+
+    var selectedSymbol by remember(initialSymbol, trackedStocks) {
+        mutableStateOf(initialSymbol ?: trackedStocks.firstOrNull()?.symbol.orEmpty())
+    }
+    val selectedStock = trackedStocks.firstOrNull { it.symbol == selectedSymbol }
+    var selectedFromId by remember(checkingAccounts) {
+        mutableStateOf(checkingAccounts.firstOrNull()?.id.orEmpty())
+    }
+    var selectedToId by remember(selectedStock, investmentAccounts) {
+        mutableStateOf(
+            selectedStock?.holdingAccountId?.takeIf { id -> investmentAccounts.any { it.id == id } }
+                ?: investmentAccounts.firstOrNull()?.id.orEmpty()
+        )
+    }
+    var amountText by remember(defaultAmount) {
+        mutableStateOf(if (defaultAmount > 0.0) String.format(Locale.US, "%.2f", defaultAmount) else "100.00")
+    }
+    var priceText by remember(selectedStock) {
+        val defaultPrice = selectedStock?.let { if (it.lastPrice > 0.0) it.lastPrice else it.averageBuyPrice } ?: 0.0
+        mutableStateOf(if (defaultPrice > 0.0) String.format(Locale.US, "%.2f", defaultPrice) else "")
+    }
+
+    val parsedAmount = amountText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val parsedPrice = priceText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val addedShares = if (parsedAmount > 0.0 && parsedPrice > 0.0) parsedAmount / parsedPrice else 0.0
+    val (newTotalShares, newPru) = remember(selectedStock, addedShares, parsedPrice) {
+        if (selectedStock != null && addedShares > 0.0) {
+            PortfolioAnalyticsCalculator.computeWeightedPru(
+                existingShares = selectedStock.sharesOwned,
+                existingAveragePrice = selectedStock.averageBuyPrice,
+                addedShares = addedShares,
+                executionPrice = parsedPrice
+            )
+        } else {
+            (selectedStock?.sharesOwned ?: 0.0) to (selectedStock?.averageBuyPrice ?: 0.0)
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = if (isNothing) "1-TAP DCA CONTRIBUTION" else "1-Tap DCA Contribution",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (trackedStocks.isNotEmpty()) {
+                Text("Select Holding / Ticker", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    trackedStocks.forEach { stock ->
+                        FilterChip(
+                            selected = selectedSymbol == stock.symbol,
+                            onClick = {
+                                selectedSymbol = stock.symbol
+                                val p = if (stock.lastPrice > 0.0) stock.lastPrice else stock.averageBuyPrice
+                                if (p > 0.0) priceText = String.format(Locale.US, "%.2f", p)
+                                stock.holdingAccountId?.let { accId ->
+                                    if (investmentAccounts.any { it.id == accId }) selectedToId = accId
+                                }
+                            },
+                            label = { Text(stock.symbol) }
+                        )
+                    }
+                }
+            }
+
+            if (checkingAccounts.isNotEmpty()) {
+                Text("Source Account", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    checkingAccounts.forEach { acc ->
+                        FilterChip(
+                            selected = selectedFromId == acc.id,
+                            onClick = { selectedFromId = acc.id },
+                            label = { Text(acc.name) }
+                        )
+                    }
+                }
+            }
+
+            if (investmentAccounts.isNotEmpty()) {
+                Text("Destination PEA / CTO", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    investmentAccounts.forEach { acc ->
+                        FilterChip(
+                            selected = selectedToId == acc.id,
+                            onClick = { selectedToId = acc.id },
+                            label = { Text(acc.name) }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Amount ($currencySymbol)") },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { priceText = it },
+                    label = { Text("Share Price") },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+            }
+
+            if (addedShares > 0.0 && selectedStock != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarmEmerald.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Preview: +${String.format(Locale.US, "%.4f", addedShares)} sh -> ${String.format(Locale.US, "%.4f", newTotalShares)} sh total",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WarmEmerald
+                        )
+                        Text(
+                            text = "New Weighted PRU: ${StockMarketParser.formatPriceWithCurrency(newPru, selectedStock.currency)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        onExecute(selectedFromId, selectedToId, selectedSymbol, parsedAmount, parsedPrice)
+                    },
+                    enabled = selectedSymbol.isNotBlank() && selectedFromId.isNotBlank() && selectedToId.isNotBlank() && parsedAmount > 0.0 && parsedPrice > 0.0,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Execute DCA")
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
     }
 }

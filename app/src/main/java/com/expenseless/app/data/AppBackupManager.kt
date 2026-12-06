@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "2.8.2",
+    val appVersion: String = "2.9.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -24,7 +24,7 @@ data class AppBackupSnapshot(
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 5
+    const val CURRENT_SCHEMA_VERSION = 6
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -189,7 +189,8 @@ object AppBackupManager {
                 "addedAtEpochMs" to stock.addedAtEpochMs.toString(),
                 "sharesOwned" to jsonNumber(stock.sharesOwned),
                 "averageBuyPrice" to jsonNumber(stock.averageBuyPrice),
-                "holdingAccountId" to jsonNullableString(stock.holdingAccountId)
+                "holdingAccountId" to jsonNullableString(stock.holdingAccountId),
+                "targetAllocationPercent" to jsonNullableDouble(stock.targetAllocationPercent)
             )
         }
         sb.append(",\n")
@@ -205,7 +206,9 @@ object AppBackupManager {
                 "targetBalance" to jsonNullableDouble(acc.targetBalance),
                 "apyPercent" to jsonNullableDouble(acc.apyPercent),
                 "lastReconciledEpochMs" to acc.lastReconciledEpochMs.toString(),
-                "isArchived" to acc.isArchived.toString()
+                "isArchived" to acc.isArchived.toString(),
+                "regulatedCapAmount" to jsonNullableDouble(acc.regulatedCapAmount),
+                "ytdInterestSeed" to jsonNumber(acc.ytdInterestSeed)
             )
         }
         sb.append(",\n")
@@ -457,7 +460,8 @@ object AppBackupManager {
                 addedAtEpochMs = obj.longOr("addedAtEpochMs", System.currentTimeMillis()),
                 sharesOwned = obj.doubleOr("sharesOwned", 0.0).coerceAtLeast(0.0),
                 averageBuyPrice = obj.doubleOr("averageBuyPrice", 0.0).coerceAtLeast(0.0),
-                holdingAccountId = obj.stringOrNull("holdingAccountId")
+                holdingAccountId = obj.stringOrNull("holdingAccountId"),
+                targetAllocationPercent = obj.doubleOrNull("targetAllocationPercent")?.coerceIn(0.0, 100.0)
             )
         }
 
@@ -473,7 +477,9 @@ object AppBackupManager {
                 targetBalance = obj.doubleOrNull("targetBalance"),
                 apyPercent = obj.doubleOrNull("apyPercent"),
                 lastReconciledEpochMs = obj.longOr("lastReconciledEpochMs", exportedAt),
-                isArchived = obj.booleanOr("isArchived", false)
+                isArchived = obj.booleanOr("isArchived", false),
+                regulatedCapAmount = obj.doubleOrNull("regulatedCapAmount")?.coerceAtLeast(0.0),
+                ytdInterestSeed = obj.doubleOr("ytdInterestSeed", 0.0).coerceAtLeast(0.0)
             )
         }
 

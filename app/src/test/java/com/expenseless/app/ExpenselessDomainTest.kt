@@ -28,6 +28,7 @@ import com.expenseless.app.domain.InstallmentHubSummary
 import com.expenseless.app.domain.InstallmentPlanManager
 import com.expenseless.app.domain.InvestmentContextBuilder
 import com.expenseless.app.domain.LoanHubSummary
+import com.expenseless.app.domain.SavingsInterestCalculator
 import com.expenseless.app.domain.NdfLedgerCalculator
 import com.expenseless.app.domain.NdfLedgerSummary
 import com.expenseless.app.domain.OAuthRedirectResult
@@ -38,6 +39,7 @@ import com.expenseless.app.domain.SubscriptionHubSummary
 import com.expenseless.app.domain.TripClusterCalculator
 import com.expenseless.app.domain.TripHubSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -2070,7 +2072,7 @@ class ExpenselessDomainTest {
         )
         val json = AppBackupManager.exportJson(snapshot)
         val restored = AppBackupManager.importJson(json)
-        assertEquals(5, restored.schemaVersion)
+        assertEquals(AppBackupManager.CURRENT_SCHEMA_VERSION, restored.schemaVersion)
         assertEquals(1, restored.installmentPlans.size)
         assertEquals("Kitchen", restored.installmentPlans.first().comments)
         assertEquals("#Home", restored.installmentPlans.first().tripTag)
@@ -2123,5 +2125,157 @@ class ExpenselessDomainTest {
         assertEquals("tx_leg_1", restoredV4.installmentSlices[0].transactionId)
         assertEquals("UNPAID", restoredV4.installmentSlices[1].status)
         assertEquals("UNPAID", restoredV4.installmentSlices[2].status)
+    }
+
+    @Test
+    fun weightedPruCalculationUpdatesAverageCostCorrectly() {
+        // Initial buy: 10 shares @ 100.0 -> 1000.0 cost basis
+        val (shares1, pru1) = PortfolioAnalyticsCalculator.computeWeightedPru(
+            existingShares = 0.0,
+            existingAveragePrice = 0.0,
+            addedShares = 10.0,
+            executionPrice = 100.0
+        )
+        assertEquals(10.0, shares1, 0.0001)
+        assertEquals(100.0, pru1, 0.0001)
+
+        // DCA buy: +5 shares @ 130.0 -> (1000 + 650) / 15 = 110.0
+        val (shares2, pru2) = PortfolioAnalyticsCalculator.computeWeightedPru(
+            existingShares = shares1,
+            existingAveragePrice = pru1,
+            addedShares = 5.0,
+            executionPrice = 130.0
+        )
+        assertEquals(15.0, shares2, 0.0001)
+        assertEquals(110.0, pru2, 0.0001)
+    }
+
+    @Test
+    fun portfolioAllocationAndDcaSplitDetectsDriftAndOverAllocation() {
+        val stocks = listOf(
+            TrackedStockEntity(
+                symbol = "CW8.PA",
+                displayName = "Amundi MSCI World",
+                lastPrice = 500.0,
+                sharesOwned = 8.0, // 4000 EUR (80%)
+                averageBuyPrice = 450.0,
+                targetAllocationPercent = 70.0
+            ),
+            TrackedStockEntity(
+                symbol = "PAEEM.PA",
+                displayName = "Emerging Markets",
+                lastPrice = 25.0,
+                sharesOwned = 40.0, // 1000 EUR (20%)
+                averageBuyPrice = 22.0,
+                targetAllocationPercent = 30.0
+            )
+        )
+        val portfolio = PortfolioAnalyticsCalculator.computePortfolio(stocks, emptyList())
+        val alloc = PortfolioAnalyticsCalculator.computeAllocationAndDcaSplit(
+            portfolioSummary = portfolio,
+            deployableSurplus = 1000.0
+        )
+
+        assertEquals(100.0, alloc.totalAssignedTargetPercent, 0.001)
+        assertFalse(alloc.exceedsHundredPercent)
+
+        val cw8 = alloc.items.first { it.symbol == "CW8.PA" }
+        val paeem = alloc.items.first { it.symbol == "PAEEM.PA" }
+        assertEquals(80.0, cw8.actualPercent, 0.01)
+        assertEquals(10.0, cw8.driftPercent!!, 0.01)
+        assertEquals(20.0, paeem.actualPercent, 0.01)
+        assertEquals(-10.0, paeem.driftPercent!!, 0.01)
+        // Projected total = 6000; CW8 target = 4200 (deficit 200), PAEEM target = 1800 (deficit 800)
+        assertEquals(200.0, cw8.recommendedDcaAmount, 0.1)
+        assertEquals(800.0, paeem.recommendedDcaAmount, 0.1)
+
+        // > 100% validation warning
+        val overAllocatedStocks = stocks.map { it.copy(targetAllocationPercent = 60.0) }
+        val overPortfolio = PortfolioAnalyticsCalculator.computePortfolio(overAllocatedStocks, emptyList())
+        val overAlloc = PortfolioAnalyticsCalculator.computeAllocationAndDcaSplit(overPortfolio, 500.0)
+        assertTrue(overAlloc.exceedsHundredPercent)
+    }
+
+    @Test
+    fun savingsInterestCalculatorHandlesQuinzaineBoundariesAndLeapYears() {
+        val livretA = AccountEntity(
+            id = "acc_livret",
+            name = "Livret A",
+            type = "SAVINGS",
+            balance = 12000.0,
+            apyPercent = 2.4,
+            regulatedCapAmount = 22950.0,
+            ytdInterestSeed = 5.0
+        )
+
+        // Jan 15: 0 completed quinzaines -> only ytdInterestSeed
+        val jan15 = SavingsInterestCalculator.computeForAccount(
+            account = livretA,
+            transfers = emptyList(),
+            today = LocalDate.of(2026, 1, 15)
+        )!!
+        assertEquals(0, jan15.completedQuinzaines)
+        assertEquals(5.0, jan15.ytdAccruedInterest, 0.001)
+        assertEquals(LocalDate.of(2026, 1, 15), jan15.nextDepositCutoffDate)
+        assertEquals(LocalDate.of(2026, 1, 16), jan15.nextWithdrawalOptimalDate)
+        assertEquals(10950.0, jan15.capRemaining!!, 0.001)
+
+        // Jan 16: 1 completed quinzaine (12000 * 0.024 / 24 = 12.0) + 5.0 seed = 17.0
+        val jan16 = SavingsInterestCalculator.computeForAccount(
+            account = livretA,
+            transfers = emptyList(),
+            today = LocalDate.of(2026, 1, 16)
+        )!!
+        assertEquals(1, jan16.completedQuinzaines)
+        assertEquals(17.0, jan16.ytdAccruedInterest, 0.001)
+
+        // Leap year Feb 20, 2024 -> cutoff is Feb 29, 2024; non-leap Feb 20, 2026 -> Feb 28, 2026
+        val leapFeb = SavingsInterestCalculator.computeForAccount(
+            account = livretA,
+            transfers = emptyList(),
+            today = LocalDate.of(2024, 2, 20)
+        )!!
+        assertEquals(LocalDate.of(2024, 2, 29), leapFeb.nextDepositCutoffDate)
+
+        val nonLeapFeb = SavingsInterestCalculator.computeForAccount(
+            account = livretA,
+            transfers = emptyList(),
+            today = LocalDate.of(2026, 2, 20)
+        )!!
+        assertEquals(LocalDate.of(2026, 2, 28), nonLeapFeb.nextDepositCutoffDate)
+    }
+
+    @Test
+    fun backupSchemaV6RoundTripAndBackwardCompatibility() {
+        val snapshot = AppBackupSnapshot(
+            schemaVersion = 6,
+            appVersion = "2.9.0",
+            accounts = listOf(
+                AccountEntity(
+                    id = "acc_livret",
+                    name = "Livret A",
+                    type = "SAVINGS",
+                    balance = 15000.0,
+                    apyPercent = 2.4,
+                    regulatedCapAmount = 22950.0,
+                    ytdInterestSeed = 42.5
+                )
+            ),
+            trackedStocks = listOf(
+                TrackedStockEntity(
+                    symbol = "CW8.PA",
+                    displayName = "Amundi MSCI World",
+                    sharesOwned = 10.0,
+                    averageBuyPrice = 500.0,
+                    targetAllocationPercent = 75.0
+                )
+            )
+        )
+        val json = AppBackupManager.exportJson(snapshot)
+        val restored = AppBackupManager.importJson(json)
+        assertEquals(6, restored.schemaVersion)
+        assertEquals(22950.0, restored.accounts.first().regulatedCapAmount!!, 0.001)
+        assertEquals(42.5, restored.accounts.first().ytdInterestSeed, 0.001)
+        assertEquals(75.0, restored.trackedStocks.first().targetAllocationPercent!!, 0.001)
     }
 }

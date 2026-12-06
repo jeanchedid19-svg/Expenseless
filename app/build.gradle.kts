@@ -13,8 +13,8 @@ android {
         applicationId = "com.expenseless.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.8.2"
+        versionCode = 28
+        versionName = "2.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -75,6 +75,10 @@ dependencies {
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 tasks.register("packageVersionedApk") {

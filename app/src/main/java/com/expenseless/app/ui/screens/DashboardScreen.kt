@@ -75,6 +75,9 @@ import com.expenseless.app.domain.NdfLedgerSummary
 import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.SubscriptionHubSummary
 import com.expenseless.app.domain.TripHubSummary
+import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
+import com.expenseless.app.ui.components.PrivacyEyeToggleButton
+import com.expenseless.app.ui.components.formatMaskedAmount
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.ui.theme.LocalCurrencySymbol
 import com.expenseless.app.ui.theme.LocalIsDarkTheme
@@ -118,7 +121,8 @@ fun DashboardScreen(
     onOpenCashFlow: () -> Unit = {},
     onOpenDailySummary: () -> Unit = {},
     onOpenGeminiAdvisor: () -> Unit = {},
-    onDrillDownToCategory: (String) -> Unit = {}
+    onDrillDownToCategory: (String) -> Unit = {},
+    onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val isNothing = LocalIsNothingTheme.current
@@ -139,7 +143,8 @@ fun DashboardScreen(
                 onPrevious = onPreviousCycle,
                 onNext = onNextCycle,
                 onReset = onResetCycle,
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                onTogglePrivacyBlur = onTogglePrivacyBlur
             )
         }
 
@@ -223,9 +228,9 @@ fun DashboardScreen(
                             )
                             Text(
                                 text = if (isNothing) {
-                                    "${formatEuro(summary.recommendedDailyAllowance)}/DAY PACE"
+                                    "${formatMaskedAmount(summary.recommendedDailyAllowance)}/DAY PACE"
                                 } else {
-                                    "${formatEuro(summary.recommendedDailyAllowance)}/day pace"
+                                    "${formatMaskedAmount(summary.recommendedDailyAllowance)}/day pace"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -264,7 +269,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = formatEuro(forecastSummary.totalTrueFreeCash),
+                                text = formatMaskedAmount(forecastSummary.totalTrueFreeCash),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -274,9 +279,9 @@ fun DashboardScreen(
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = if (forecastSummary.totalUnsettledDeferred > 0.0) {
-                                    "Deferred -${formatEuro(forecastSummary.totalUnsettledDeferred)}"
+                                    "Deferred -${formatMaskedAmount(forecastSummary.totalUnsettledDeferred)}"
                                 } else {
-                                    "Net Worth ${formatEuro(netWorthSummary.netWorth)}"
+                                    "Net Worth ${formatMaskedAmount(netWorthSummary.netWorth)}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -288,7 +293,7 @@ fun DashboardScreen(
                             )
                             Text(
                                 text = if (forecastSummary.totalUnsettledDeferred > 0.0) {
-                                    "Net Worth ${formatEuro(netWorthSummary.netWorth)}"
+                                    "Net Worth ${formatMaskedAmount(netWorthSummary.netWorth)}"
                                 } else {
                                     "Cash Flow ->"
                                 },
@@ -352,7 +357,8 @@ private fun CycleSelectorBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onReset: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
     val window = summary.cycleWindow
@@ -432,6 +438,10 @@ private fun CycleSelectorBar(
                 IconButton(onClick = onNext) {
                     Icon(Icons.Default.ChevronRight, contentDescription = "Next Cycle")
                 }
+                PrivacyEyeToggleButton(
+                    isPrivacyEnabled = LocalPrivacyBlurEnabled.current,
+                    onToggle = onTogglePrivacyBlur
+                )
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings")
                 }
@@ -498,7 +508,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = formatEuro(summary.netSpend),
+                                text = formatMaskedAmount(summary.netSpend),
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold
@@ -515,15 +525,15 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
                             ) {
                                 Text(
                                     text = if (summary.remainingBudget >= 0) {
-                                        "Left of ${formatEuro(summary.monthlyBudget)}"
+                                        "Left of ${formatMaskedAmount(summary.monthlyBudget)}"
                                     } else {
-                                        "Over ${formatEuro(summary.monthlyBudget)}"
+                                        "Over ${formatMaskedAmount(summary.monthlyBudget)}"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.88f)
                                 )
                                 Text(
-                                    text = formatEuro(summary.remainingBudget),
+                                    text = formatMaskedAmount(summary.remainingBudget),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold
@@ -612,7 +622,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
 
                     if (summary.scheduledInstallmentsSpend > 0.0) {
                         Text(
-                            text = "Upcoming scheduled: +${formatEuro(summary.scheduledInstallmentsSpend)} (Projected ${formatEuro(summary.projectedCycleSpend)})",
+                            text = "Upcoming scheduled: +${formatMaskedAmount(summary.scheduledInstallmentsSpend)} (Projected ${formatMaskedAmount(summary.projectedCycleSpend)})",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold
@@ -640,7 +650,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
                                         color = badgeBg
                                     ) {
                                         Text(
-                                            text = "${activeDayPoint.label}: ${formatEuro(activeDayPoint.amount)}",
+                                            text = "${activeDayPoint.label}: ${formatMaskedAmount(activeDayPoint.amount)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold,
@@ -721,7 +731,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = formatEuro(summary.netSpend),
+                        text = formatMaskedAmount(summary.netSpend),
                         style = MaterialTheme.typography.headlineLarge,
                         color = Color.White,
                         fontWeight = FontWeight.Bold
@@ -743,7 +753,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
                             color = Color(0xFF8E8E93)
                         )
                         Text(
-                            text = formatEuro(summary.remainingBudget),
+                            text = formatMaskedAmount(summary.remainingBudget),
                             style = MaterialTheme.typography.titleMedium,
                             color = if (summary.remainingBudget >= 0) Color.White else NothingRed,
                             fontWeight = FontWeight.Bold
@@ -820,7 +830,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
 
             if (summary.scheduledInstallmentsSpend > 0.0) {
                 Text(
-                    text = "SCHEDULED BNPL: +${formatEuro(summary.scheduledInstallmentsSpend)} (PROJ: ${formatEuro(summary.projectedCycleSpend)})",
+                    text = "SCHEDULED BNPL: +${formatMaskedAmount(summary.scheduledInstallmentsSpend)} (PROJ: ${formatMaskedAmount(summary.projectedCycleSpend)})",
                     style = MaterialTheme.typography.labelSmall,
                     color = NothingRed,
                     fontWeight = FontWeight.Bold
@@ -847,7 +857,7 @@ private fun BudgetHeroCard(summary: DashboardSummary) {
                                 border = BorderStroke(1.dp, Color(0xFF2E2E2E))
                             ) {
                                 Text(
-                                    text = "${activeDayPoint.label.uppercase(Locale.ROOT)}: ${formatEuro(activeDayPoint.amount)}",
+                                    text = "${activeDayPoint.label.uppercase(Locale.ROOT)}: ${formatMaskedAmount(activeDayPoint.amount)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
@@ -914,11 +924,11 @@ private fun CycleHighlightsStrip(summary: DashboardSummary) {
         )
         HighlightKpiCard(
             title = if (isNothing) "AVG TICKET" else "🎯 Avg Ticket",
-            primaryValue = formatEuro(summary.dayToDayAverageTicket),
+            primaryValue = formatMaskedAmount(summary.dayToDayAverageTicket),
             secondaryValue = if (isNothing) {
-                "ALL ${formatEuro(summary.overallAverageTicket)}"
+                "ALL ${formatMaskedAmount(summary.overallAverageTicket)}"
             } else {
-                "${formatEuro(summary.overallAverageTicket)} overall"
+                "${formatMaskedAmount(summary.overallAverageTicket)} overall"
             },
             isNothing = isNothing,
             modifier = Modifier.weight(1f)
@@ -1081,17 +1091,17 @@ private fun CategoryDonutSection(
         else -> if (isNothing) "ALL SPEND" else "All Spending"
     }
     val centerAmount = when {
-        activeCategoryRow != null -> formatEuro(activeCategoryRow.amount)
-        activeDonutSlice != null -> formatEuro(activeDonutSlice.amount)
-        else -> formatEuro(scopeTotal)
+        activeCategoryRow != null -> formatMaskedAmount(activeCategoryRow.amount)
+        activeDonutSlice != null -> formatMaskedAmount(activeDonutSlice.amount)
+        else -> formatMaskedAmount(scopeTotal)
     }
     val centerSub = when {
         activeCategoryRow != null -> {
             val pct = (activeCategoryRow.amount / safeScopeTotal) * 100.0
-            "${String.format(Locale.US, "%.1f", pct)}% • avg ${formatEuro(activeCategoryRow.averageTicket)}"
+            "${String.format(Locale.US, "%.1f", pct)}% • avg ${formatMaskedAmount(activeCategoryRow.averageTicket)}"
         }
         activeDonutSlice != null -> {
-            "${String.format(Locale.US, "%.1f", activeDonutSlice.percentage)}% • avg ${formatEuro(activeDonutSlice.averageTicket)}"
+            "${String.format(Locale.US, "%.1f", activeDonutSlice.percentage)}% • avg ${formatMaskedAmount(activeDonutSlice.averageTicket)}"
         }
         else -> {
             val totalCount = scopedCats.sumOf { it.transactionCount }
@@ -1123,7 +1133,7 @@ private fun CategoryDonutSection(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = formatEuro(scopeTotal),
+                        text = formatMaskedAmount(scopeTotal),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1409,7 +1419,7 @@ private fun CategoryDonutSection(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${cat.transactionCount} ${if (cat.transactionCount == 1) "purchase" else "purchases"} • avg ${formatEuro(cat.averageTicket)}",
+                                                text = "${cat.transactionCount} ${if (cat.transactionCount == 1) "purchase" else "purchases"} • avg ${formatMaskedAmount(cat.averageTicket)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -1422,7 +1432,7 @@ private fun CategoryDonutSection(
 
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = formatEuro(cat.amount),
+                                            text = formatMaskedAmount(cat.amount),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.ExtraBold
                                         )
@@ -1513,7 +1523,7 @@ private fun Phase3QuickHubRow(
                 PlayfulQuickHubTile(
                     title = "Work Expenses",
                     subtitle = "${ndfLedgerSummary.openReceiptsCount} open",
-                    value = formatEuro(ndfLedgerSummary.netCompanyOwesYou),
+                    value = formatMaskedAmount(ndfLedgerSummary.netCompanyOwesYou),
                     accentColor = WarmTeal,
                     icon = Icons.Default.Work,
                     onClick = onOpenNdfHub,
@@ -1523,7 +1533,7 @@ private fun Phase3QuickHubRow(
                 PlayfulQuickHubTile(
                     title = "Pay in X (30d)",
                     subtitle = if (hasDue) "${installmentHubSummary.dueToConfirmTransactions.size} due" else "${installmentHubSummary.activePlans.size} plans",
-                    value = formatEuro(installmentHubSummary.totalOutstandingLiability),
+                    value = formatMaskedAmount(installmentHubSummary.totalOutstandingLiability),
                     accentColor = WarmAmber,
                     icon = Icons.Default.CalendarMonth,
                     onClick = onOpenInstallmentHub,
@@ -1537,7 +1547,7 @@ private fun Phase3QuickHubRow(
                 PlayfulQuickHubTile(
                     title = "Subscriptions",
                     subtitle = "${subscriptionHubSummary.activeCount} active",
-                    value = "${formatEuro(subscriptionHubSummary.activeMonthlyCommitment)}/mo",
+                    value = "${formatMaskedAmount(subscriptionHubSummary.activeMonthlyCommitment)}/mo",
                     accentColor = WarmViolet,
                     icon = Icons.Default.Autorenew,
                     onClick = onOpenSubscriptionHub,
@@ -1546,7 +1556,7 @@ private fun Phase3QuickHubRow(
                 PlayfulQuickHubTile(
                     title = "Loans",
                     subtitle = "${loanHubSummary.activeLoanCount} active",
-                    value = formatEuro(loanHubSummary.totalRemainingDebt),
+                    value = formatMaskedAmount(loanHubSummary.totalRemainingDebt),
                     accentColor = WarmIndigo,
                     icon = Icons.Default.AccountBalance,
                     onClick = onOpenLoanHub,
@@ -1562,7 +1572,7 @@ private fun Phase3QuickHubRow(
             PlayfulQuickHubTile(
                 title = "Trips & Getaways",
                 subtitle = tripSubtitle,
-                value = formatEuro(tripHubSummary.totalTripSpend),
+                value = formatMaskedAmount(tripHubSummary.totalTripSpend),
                 accentColor = WarmAmber,
                 icon = Icons.Default.Flight,
                 onClick = onOpenTripHub,
@@ -1583,7 +1593,7 @@ private fun Phase3QuickHubRow(
             NothingQuickHubTile(
                 title = "NDF OWED",
                 badge = "${ndfLedgerSummary.openReceiptsCount} OPEN",
-                value = formatEuro(ndfLedgerSummary.netCompanyOwesYou),
+                value = formatMaskedAmount(ndfLedgerSummary.netCompanyOwesYou),
                 highlight = ndfLedgerSummary.netCompanyOwesYou > 0.0,
                 onClick = onOpenNdfHub,
                 modifier = Modifier.weight(1f)
@@ -1592,7 +1602,7 @@ private fun Phase3QuickHubRow(
             NothingQuickHubTile(
                 title = "BNPL (30D)",
                 badge = if (hasDue) "${installmentHubSummary.dueToConfirmTransactions.size} DUE" else "${installmentHubSummary.activePlans.size} PLANS",
-                value = formatEuro(installmentHubSummary.totalOutstandingLiability),
+                value = formatMaskedAmount(installmentHubSummary.totalOutstandingLiability),
                 highlight = hasDue,
                 onClick = onOpenInstallmentHub,
                 modifier = Modifier.weight(1f)
@@ -1605,7 +1615,7 @@ private fun Phase3QuickHubRow(
             NothingQuickHubTile(
                 title = "SUBSCRIPTIONS",
                 badge = "${subscriptionHubSummary.activeCount} ACTIVE",
-                value = "${formatEuro(subscriptionHubSummary.activeMonthlyCommitment)}/mo",
+                value = "${formatMaskedAmount(subscriptionHubSummary.activeMonthlyCommitment)}/mo",
                 highlight = subscriptionHubSummary.activeCount > 0,
                 onClick = onOpenSubscriptionHub,
                 modifier = Modifier.weight(1f)
@@ -1613,7 +1623,7 @@ private fun Phase3QuickHubRow(
             NothingQuickHubTile(
                 title = "LOANS",
                 badge = "${loanHubSummary.activeLoanCount} ACTIVE",
-                value = formatEuro(loanHubSummary.totalRemainingDebt),
+                value = formatMaskedAmount(loanHubSummary.totalRemainingDebt),
                 highlight = loanHubSummary.activeLoanCount > 0,
                 onClick = onOpenLoanHub,
                 modifier = Modifier.weight(1f)
@@ -1628,7 +1638,7 @@ private fun Phase3QuickHubRow(
         NothingQuickHubTile(
             title = "TRIPS & GETAWAYS",
             badge = tripBadge,
-            value = formatEuro(tripHubSummary.totalTripSpend),
+            value = formatMaskedAmount(tripHubSummary.totalTripSpend),
             highlight = tripHubSummary.activeTripCount > 0,
             onClick = onOpenTripHub,
             modifier = Modifier.fillMaxWidth()
@@ -1816,7 +1826,7 @@ private fun CardSpendSection(
                                 )
                             }
                             Text(
-                                text = formatEuro(card.netAmount),
+                                text = formatMaskedAmount(card.netAmount),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1902,7 +1912,7 @@ private fun InstallmentsSummaryCard(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (isNothing) "LEFT ${formatEuro(model.remainingAmount)}" else "${formatEuro(model.remainingAmount)} left",
+                                text = if (isNothing) "LEFT ${formatMaskedAmount(model.remainingAmount)}" else "${formatMaskedAmount(model.remainingAmount)} left",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

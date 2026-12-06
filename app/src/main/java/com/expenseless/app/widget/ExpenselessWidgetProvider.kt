@@ -82,11 +82,18 @@ class ExpenselessWidgetProvider : AppWidgetProvider() {
                     val prefs = context.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
                     val themeStyle = AppThemeStyle.fromPref(prefs.getString("pref_app_theme_style", AppThemeStyle.WARM_LIGHT.name))
                     val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
+                    val isPrivacyBlur = prefs.getBoolean("pref_privacy_blur_enabled", false)
                     val isNothing = themeStyle == AppThemeStyle.NOTHING
 
                     val cycleLabel = "${cycleWindow.startDate.format(dateFormatter)} – ${cycleWindow.endDate.format(dateFormatter)}"
-                    val spentText = String.format(Locale.US, "%.2f %s", summary.netSpend, currencySymbol)
-                    val allowanceText = if (isNothing) {
+                    val spentText = if (isPrivacyBlur) {
+                        "•••• $currencySymbol"
+                    } else {
+                        String.format(Locale.US, "%.2f %s", summary.netSpend, currencySymbol)
+                    }
+                    val allowanceText = if (isPrivacyBlur) {
+                        if (isNothing) "•••• $currencySymbol/DAY SAFE PACE" else "•••• $currencySymbol/day safe pace"
+                    } else if (isNothing) {
                         String.format(Locale.US, "%.2f %s/DAY SAFE PACE", summary.recommendedDailyAllowance, currencySymbol)
                     } else {
                         String.format(Locale.US, "%.2f %s/day safe pace", summary.recommendedDailyAllowance, currencySymbol)

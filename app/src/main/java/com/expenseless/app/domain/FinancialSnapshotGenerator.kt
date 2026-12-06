@@ -47,7 +47,9 @@ object FinancialSnapshotGenerator {
         allTransactions: List<TransactionWithDetails>,
         currencySymbol: String = "€",
         today: LocalDate = LocalDate.now(),
-        generatedAtEpochMs: Long = System.currentTimeMillis()
+        generatedAtEpochMs: Long = System.currentTimeMillis(),
+        allocationSummary: PortfolioAllocationSummary? = null,
+        savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap()
     ): FinancialSnapshotResult {
         fun fmt(value: Double): String = String.format(Locale.US, "%.2f %s", value, currencySymbol)
         fun fmtSigned(value: Double): String =
@@ -145,6 +147,13 @@ object FinancialSnapshotGenerator {
                 if (acc.apyPercent != null && acc.apyPercent > 0.0) {
                     val estInterest = liq?.estimatedAnnualInterest ?: (acc.balance * acc.apyPercent / 100.0)
                     parts += "APY: ${String.format(Locale.US, "%.2f%%", acc.apyPercent)} (~${fmt(estInterest)}/yr)"
+                }
+                val savingsInterest = savingsInterestSummaries[acc.id]
+                if (savingsInterest != null) {
+                    parts += "YTD Accrued Interest: ${fmt(savingsInterest.ytdAccruedInterest)} (${savingsInterest.completedQuinzaines}/24 quinzaines, proj FY ${fmt(savingsInterest.projectedYearEndInterest)})"
+                    savingsInterest.capRemaining?.let { capRem ->
+                        parts += "Cap Remaining: ${fmt(capRem)}"
+                    }
                 }
                 if (liq != null && acc.type == "CHECKING") {
                     parts += "True Free Cash: **${fmt(liq.trueFreeCash)}**"
@@ -283,9 +292,25 @@ object FinancialSnapshotGenerator {
             sb.appendLine("- Held Positions:")
             ownedPositions.forEach { pos ->
                 val accTag = pos.holdingAccountName?.let { " | Account: $it" }.orEmpty()
+                val allocItem = allocationSummary?.items?.firstOrNull { it.symbol == pos.stock.symbol }
+                val allocTag = if (allocItem?.targetPercent != null) {
+                    val driftSign = if ((allocItem.driftPercent ?: 0.0) >= 0.0) "+" else ""
+                    " | Weight ${fmtPct(allocItem.actualPercent)} vs Target ${fmtPct(allocItem.targetPercent)} (Drift $driftSign${fmtPct(allocItem.driftPercent ?: 0.0)})"
+                } else {
+                    ""
+                }
                 sb.appendLine(
-                    "  - **${pos.stock.symbol}** (${pos.stock.displayName}): ${formatShares(pos.sharesOwned)} shares | PRU ${fmtNative(pos.averageBuyPrice, pos.stock.currency)} | Price ${fmtNative(pos.effectivePrice, pos.stock.currency)} | Value **${fmtNative(pos.marketValue, pos.stock.currency)}** | P&L ${fmtNativeSigned(pos.unrealizedGainLoss, pos.stock.currency)} (${fmtSignedPercent(pos.unrealizedGainPercent)})$accTag"
+                    "  - **${pos.stock.symbol}** (${pos.stock.displayName}): ${formatShares(pos.sharesOwned)} shares | PRU ${fmtNative(pos.averageBuyPrice, pos.stock.currency)} | Price ${fmtNative(pos.effectivePrice, pos.stock.currency)} | Value **${fmtNative(pos.marketValue, pos.stock.currency)}** | P&L ${fmtNativeSigned(pos.unrealizedGainLoss, pos.stock.currency)} (${fmtSignedPercent(pos.unrealizedGainPercent)})$accTag$allocTag"
                 )
+            }
+        }
+        if (allocationSummary != null && allocationSummary.recommendedSplitTotal > 0.0) {
+            val splitItems = allocationSummary.items.filter { it.recommendedDcaAmount > 0.0 }
+            if (splitItems.isNotEmpty()) {
+                sb.appendLine("- Suggested Monthly Surplus DCA Split (${fmt(allocationSummary.recommendedSplitTotal)}):")
+                splitItems.forEach { item ->
+                    sb.appendLine("  - **${item.symbol}**: ${fmt(item.recommendedDcaAmount)}")
+                }
             }
         }
 

@@ -34,6 +34,10 @@ import com.expenseless.app.data.SubscriptionEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
+import com.expenseless.app.data.repository.CashFlowRepository
+import com.expenseless.app.data.repository.NdfRepository
+import com.expenseless.app.data.repository.PortfolioRepository
+import com.expenseless.app.data.repository.SyncRepository
 import com.expenseless.app.domain.BillingCycleCalculator
 import com.expenseless.app.domain.CashFlowForecastEngine
 import com.expenseless.app.domain.CashFlowForecastSummary
@@ -58,8 +62,11 @@ import com.expenseless.app.domain.LoanHubSummary
 import com.expenseless.app.domain.NdfLedgerCalculator
 import com.expenseless.app.domain.NdfLedgerSummary
 import com.expenseless.app.domain.NetWorthSummary
+import com.expenseless.app.domain.PortfolioAllocationSummary
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.PortfolioSummary
+import com.expenseless.app.domain.SavingsInterestCalculator
+import com.expenseless.app.domain.SavingsInterestSummary
 import com.expenseless.app.domain.StockMarketParser
 import com.expenseless.app.domain.StockSearchResult
 import com.expenseless.app.domain.SubscriptionAndLoanManager
@@ -174,7 +181,12 @@ data class ExpenselessUiState(
     val netWorthSummary: NetWorthSummary = NetWorthSummary(),
     val includeVouchersInNetWorth: Boolean = false,
     // v2.6.0 Google Drive Financial Snapshot Sync
-    val driveSyncState: DriveSyncState = DriveSyncState()
+    val driveSyncState: DriveSyncState = DriveSyncState(),
+    // v2.9.0 Portfolio Depth, Smart DCA & Privacy Mode
+    val portfolioAllocationSummary: PortfolioAllocationSummary = PortfolioAllocationSummary(),
+    val savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
+    val isPrivacyBlurEnabled: Boolean = false,
+    val isPrivacyBlurAutoOnLaunch: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -295,6 +307,16 @@ class ExpenselessViewModel(
     }
     private val currencySymbolFlow = MutableStateFlow(initialCurrencySymbol)
     private val onboardingCompletedFlow = MutableStateFlow(true)
+    private val privacyBlurAutoOnLaunchFlow = MutableStateFlow(
+        prefs.getBoolean("pref_privacy_blur_auto_on_launch", false)
+    )
+    private val privacyBlurEnabledFlow = MutableStateFlow(
+        if (prefs.getBoolean("pref_privacy_blur_auto_on_launch", false)) {
+            true
+        } else {
+            prefs.getBoolean("pref_privacy_blur_enabled", false)
+        }
+    )
 
     private val dailySummaryEnabledFlow = MutableStateFlow(
         prefs.getBoolean(DailySummaryScheduler.PREF_DAILY_SUMMARY_ENABLED, true)
@@ -338,6 +360,10 @@ class ExpenselessViewModel(
         prefs.getBoolean("pref_include_vouchers_net_worth", false)
     )
     private val driveSyncManager = GoogleDriveSyncManager(application.applicationContext)
+    private val portfolioRepository = PortfolioRepository(dao)
+    private val cashFlowRepository = CashFlowRepository(dao)
+    private val ndfRepository = NdfRepository(dao)
+    private val syncRepository = SyncRepository(dao, driveSyncManager)
     private val driveSyncStateFlow = MutableStateFlow(driveSyncManager.loadState())
     private var autoSyncJob: Job? = null
     private var autoSyncPendingHash: String? = null
@@ -360,7 +386,9 @@ class ExpenselessViewModel(
         val cycleTransactions: List<TransactionWithDetails>,
         val allTransactions: List<TransactionWithDetails>,
         val currencySymbol: String,
-        val today: LocalDate
+        val today: LocalDate,
+        val allocationSummary: PortfolioAllocationSummary,
+        val savingsInterestSummaries: Map<String, SavingsInterestSummary>
     )
 
     @Volatile
@@ -562,6 +590,14 @@ class ExpenselessViewModel(
         Pair(filters, phase5And6)
     }
 
+    private data class AppearanceBundle(
+        val themeStyle: String,
+        val currencySymbol: String,
+        val isOnboardingCompleted: Boolean,
+        val isPrivacyBlurEnabled: Boolean,
+        val isPrivacyBlurAutoOnLaunch: Boolean
+    )
+
     private data class PrefsAndSuggestions(
         val isOngoing: Boolean,
         val isAutoDetect: Boolean,
@@ -569,15 +605,19 @@ class ExpenselessViewModel(
         val appThemeStyle: String,
         val currencySymbol: String,
         val isOnboardingCompleted: Boolean,
+        val isPrivacyBlurEnabled: Boolean,
+        val isPrivacyBlurAutoOnLaunch: Boolean,
         val suggestions: List<MerchantSuggestion>
     )
 
     private val appearanceAndOnboardingFlow = combine(
         appThemeStyleFlow,
         currencySymbolFlow,
-        onboardingCompletedFlow
-    ) { themeStyle, currencySymbol, isOnboardingCompleted ->
-        Triple(themeStyle, currencySymbol, isOnboardingCompleted)
+        onboardingCompletedFlow,
+        privacyBlurEnabledFlow,
+        privacyBlurAutoOnLaunchFlow
+    ) { themeStyle, currencySymbol, isOnboardingCompleted, privacyBlur, privacyAuto ->
+        AppearanceBundle(themeStyle, currencySymbol, isOnboardingCompleted, privacyBlur, privacyAuto)
     }
 
     private val notificationPrefsFlow = combine(
@@ -591,9 +631,11 @@ class ExpenselessViewModel(
             isOngoing = isOngoing,
             isAutoDetect = isAutoDetect,
             isAppLockEnabled = isAppLockEnabled,
-            appThemeStyle = appearanceBundle.first,
-            currencySymbol = appearanceBundle.second,
-            isOnboardingCompleted = appearanceBundle.third,
+            appThemeStyle = appearanceBundle.themeStyle,
+            currencySymbol = appearanceBundle.currencySymbol,
+            isOnboardingCompleted = appearanceBundle.isOnboardingCompleted,
+            isPrivacyBlurEnabled = appearanceBundle.isPrivacyBlurEnabled,
+            isPrivacyBlurAutoOnLaunch = appearanceBundle.isPrivacyBlurAutoOnLaunch,
             suggestions = suggestions
         )
     }
@@ -670,7 +712,7 @@ class ExpenselessViewModel(
     ) { core, phase3, subLoan, filterPair, notifBundle ->
         val (filters, phase5And6) = filterPair
         val (dailyPrefs, geminiState, phase6, wealth) = phase5And6
-        val (isOngoing, isAutoDetect, isAppLockEnabled, themeStyle, currencySymbol, isOnboardingCompleted, suggestions) = notifBundle
+        val (isOngoing, isAutoDetect, isAppLockEnabled, themeStyle, currencySymbol, isOnboardingCompleted, isPrivacyBlurEnabled, isPrivacyBlurAutoOnLaunch, suggestions) = notifBundle
         val (window, budget) = core.cycleWindowAndBudget
         val today = LocalDate.now()
 
@@ -764,6 +806,17 @@ class ExpenselessViewModel(
             accounts = wealth.accounts
         )
 
+        val portfolioAllocationSummary = PortfolioAnalyticsCalculator.computeAllocationAndDcaSplit(
+            portfolioSummary = portfolioSummary,
+            deployableSurplus = cashFlowForecastSummary.waterfall.deployableSurplus
+        )
+
+        val savingsInterestSummaries = SavingsInterestCalculator.computeAll(
+            accounts = wealth.accounts,
+            transfers = wealth.transfers,
+            today = today
+        )
+
         val netWorthSummary = PortfolioAnalyticsCalculator.computeNetWorth(
             forecastSummary = cashFlowForecastSummary,
             portfolioSummary = portfolioSummary,
@@ -819,7 +872,9 @@ class ExpenselessViewModel(
             incomeSources = phase6.incomeSources,
             incomeEntries = wealth.incomeEntries,
             portfolioSummary = portfolioSummary,
-            netWorthSummary = netWorthSummary
+            netWorthSummary = netWorthSummary,
+            allocationSummary = portfolioAllocationSummary,
+            savingsInterestSummaries = savingsInterestSummaries
         )
 
         val activeTripTag = filters.tripFilterTag
@@ -865,7 +920,9 @@ class ExpenselessViewModel(
             cycleTransactions = currentTodayCycleTransactions,
             allTransactions = phase3.allTransactions,
             currencySymbol = currencySymbol,
-            today = today
+            today = today,
+            allocationSummary = portfolioAllocationSummary,
+            savingsInterestSummaries = savingsInterestSummaries
         )
 
         ExpenselessUiState(
@@ -930,7 +987,11 @@ class ExpenselessViewModel(
             portfolioSummary = portfolioSummary,
             netWorthSummary = netWorthSummary,
             includeVouchersInNetWorth = wealth.includeVouchersInNetWorth,
-            driveSyncState = wealth.driveSyncState
+            driveSyncState = wealth.driveSyncState,
+            portfolioAllocationSummary = portfolioAllocationSummary,
+            savingsInterestSummaries = savingsInterestSummaries,
+            isPrivacyBlurEnabled = isPrivacyBlurEnabled,
+            isPrivacyBlurAutoOnLaunch = isPrivacyBlurAutoOnLaunch
         )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -1219,7 +1280,9 @@ class ExpenselessViewModel(
         apyPercent: Double?,
         colorHex: String,
         existingId: String? = null,
-        linkedCardIds: Set<String>? = null
+        linkedCardIds: Set<String>? = null,
+        regulatedCapAmount: Double? = null,
+        ytdInterestSeed: Double = 0.0
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
@@ -1239,10 +1302,12 @@ class ExpenselessViewModel(
             targetBalance = targetBalance?.takeIf { it > 0.0 },
             apyPercent = apyPercent?.takeIf { it >= 0.0 },
             lastReconciledEpochMs = System.currentTimeMillis(),
-            isArchived = false
+            isArchived = false,
+            regulatedCapAmount = regulatedCapAmount?.takeIf { it > 0.0 },
+            ytdInterestSeed = ytdInterestSeed.coerceAtLeast(0.0)
         )
         viewModelScope.launch {
-            dao.insertAccount(account)
+            cashFlowRepository.upsertAccount(account)
             if (linkedCardIds != null) {
                 val plan = CashFlowForecastEngine.applyAccountCardLinks(
                     accountId = resolvedAccountId,
@@ -1635,7 +1700,7 @@ class ExpenselessViewModel(
         val cleanPru = averageBuyPrice.coerceAtLeast(0.0)
         val resolvedAccount = holdingAccountId?.takeIf { it.isNotBlank() }
         viewModelScope.launch {
-            dao.updateTrackedStockHolding(
+            portfolioRepository.updateHolding(
                 symbol = symbol,
                 sharesOwned = cleanShares,
                 averageBuyPrice = cleanPru,
@@ -1647,6 +1712,49 @@ class ExpenselessViewModel(
                 "Cleared holding position for $symbol"
             }
             notifyDataChanged()
+        }
+    }
+
+    fun updateTrackedStockTargetAllocation(
+        symbol: String,
+        targetAllocationPercent: Double?
+    ) {
+        viewModelScope.launch {
+            portfolioRepository.updateTargetAllocation(symbol, targetAllocationPercent)
+            statusMessageFlow.value = if (targetAllocationPercent != null) {
+                "Set target allocation for $symbol to ${String.format(Locale.US, "%.1f%%", targetAllocationPercent.coerceIn(0.0, 100.0))}"
+            } else {
+                "Cleared target allocation for $symbol"
+            }
+            notifyDataChanged()
+        }
+    }
+
+    fun executeDcaContribution(
+        fromAccountId: String,
+        toAccountId: String,
+        symbol: String,
+        amount: Double,
+        executionPrice: Double,
+        date: LocalDate = LocalDate.now(),
+        note: String = ""
+    ) {
+        viewModelScope.launch {
+            val result = portfolioRepository.executeDcaContribution(
+                fromAccountId = fromAccountId,
+                toAccountId = toAccountId,
+                symbol = symbol,
+                amount = amount,
+                executionPrice = executionPrice,
+                date = date,
+                note = note
+            )
+            if (result.isSuccess) {
+                statusMessageFlow.value = "Executed DCA: ${CurrencyFormatConfig.format(amount)} -> $symbol"
+                notifyDataChanged()
+            } else {
+                statusMessageFlow.value = result.exceptionOrNull()?.message ?: "DCA execution failed"
+            }
         }
     }
 
@@ -1780,6 +1888,22 @@ class ExpenselessViewModel(
 
     fun toggleNothingTheme(enabled: Boolean) {
         setAppThemeStyle(if (enabled) "NOTHING" else "WARM_LIGHT")
+    }
+
+    fun togglePrivacyBlur() {
+        val next = !privacyBlurEnabledFlow.value
+        prefs.edit().putBoolean("pref_privacy_blur_enabled", next).apply()
+        privacyBlurEnabledFlow.value = next
+        ExpenselessWidgetProvider.updateAllWidgets(getApplication())
+    }
+
+    fun setPrivacyBlurAutoOnLaunch(enabled: Boolean) {
+        prefs.edit().putBoolean("pref_privacy_blur_auto_on_launch", enabled).apply()
+        privacyBlurAutoOnLaunchFlow.value = enabled
+        if (enabled && !privacyBlurEnabledFlow.value) {
+            prefs.edit().putBoolean("pref_privacy_blur_enabled", true).apply()
+            privacyBlurEnabledFlow.value = true
+        }
     }
 
     fun setCurrencySymbol(symbol: String) {
@@ -2650,21 +2774,16 @@ class ExpenselessViewModel(
     fun reconcileNdfReceipts(receiptIds: List<String>, refundTransactionId: String?) {
         if (receiptIds.isEmpty()) return
         viewModelScope.launch {
-            val batchId = "batch_" + UUID.randomUUID().toString().take(8)
-            dao.updateNdfStatusForIds(receiptIds, "SETTLED", batchId)
-            if (refundTransactionId != null) {
-                dao.updateNdfStatusForIds(listOf(refundTransactionId), "SETTLED", batchId)
-            }
-            statusMessageFlow.value = "Settled ${receiptIds.size} NDF receipt(s)"
+            val count = ndfRepository.reconcileReceipts(receiptIds, refundTransactionId)
+            statusMessageFlow.value = "Settled $count NDF receipt(s)"
         }
     }
 
     fun markNdfReceiptsStatus(receiptIds: List<String>, status: String) {
         if (receiptIds.isEmpty()) return
         viewModelScope.launch {
-            val batchId = if (status == "SETTLED") "batch_" + UUID.randomUUID().toString().take(8) else null
-            dao.updateNdfStatusForIds(receiptIds, status, batchId)
-            statusMessageFlow.value = "Updated ${receiptIds.size} NDF item(s) -> $status"
+            val count = ndfRepository.markReceiptsStatus(receiptIds, status)
+            statusMessageFlow.value = "Updated $count NDF item(s) -> $status"
         }
     }
 
@@ -2757,49 +2876,14 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        val snapshot = AppBackupSnapshot(
-            schemaVersion = AppBackupManager.CURRENT_SCHEMA_VERSION,
-            appVersion = "2.8.2",
-            exportedAtEpochMs = System.currentTimeMillis(),
-            cycleSetting = dao.getCycleSettingOnce(),
-            cards = dao.getAllCardsOnce(),
-            categories = dao.getAllCategoriesOnce(),
-            installmentPlans = dao.getAllInstallmentPlansOnce(),
-            installmentSlices = dao.getAllInstallmentSlicesOnce(),
-            subscriptions = dao.getAllSubscriptionsOnce(),
-            loans = dao.getAllLoansOnce(),
-            transactions = dao.getAllTransactionEntitiesOnce(),
-            incomeSources = dao.getAllIncomeSourcesOnce(),
-            trackedStocks = dao.getAllTrackedStocksOnce(),
-            accounts = dao.getAllAccountsOnce(),
-            accountTransfers = dao.getAllAccountTransfersOnce(),
-            incomeEntries = dao.getAllIncomeEntriesOnce()
-        )
-        return AppBackupManager.exportJson(snapshot)
+        return syncRepository.exportFullBackupJson(appVersion = "2.9.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {
         viewModelScope.launch {
             try {
-                val snapshot = AppBackupManager.importJson(jsonContent)
-                val cardsToRestore = snapshot.cards.ifEmpty { SeedData.defaultCards }
-                val categoriesToRestore = snapshot.categories.ifEmpty { SeedData.defaultCategories }
-                val accountsToRestore = snapshot.accounts.ifEmpty { SeedData.defaultAccounts }
-                dao.restoreBackupSnapshot(
-                    cards = cardsToRestore,
-                    categories = categoriesToRestore,
-                    cycleSetting = snapshot.cycleSetting,
-                    plans = snapshot.installmentPlans,
-                    subscriptions = snapshot.subscriptions,
-                    loans = snapshot.loans,
-                    transactions = snapshot.transactions,
-                    incomeSources = snapshot.incomeSources,
-                    trackedStocks = snapshot.trackedStocks,
-                    accounts = accountsToRestore,
-                    accountTransfers = snapshot.accountTransfers,
-                    incomeEntries = snapshot.incomeEntries,
-                    installmentSlices = snapshot.installmentSlices
-                )
+                val snapshot = syncRepository.importFullBackupJson(jsonContent)
+                val accountsCount = snapshot.accounts.ifEmpty { SeedData.defaultAccounts }.size
                 syncIncomeEntriesHorizon()
                 cycleOffsetFlow.value = 0
                 selectedCardFilterFlow.value = null
@@ -2807,7 +2891,7 @@ class ExpenselessViewModel(
                 selectedTripFilterFlow.value = null
                 searchQueryFlow.value = ""
                 statusMessageFlow.value =
-                    "Backup restored: ${snapshot.transactions.size} transactions, ${accountsToRestore.size} accounts"
+                    "Backup restored: ${snapshot.transactions.size} transactions, $accountsCount accounts"
                 notifyDataChanged()
             } catch (e: Exception) {
                 statusMessageFlow.value = "Backup restore failed: ${e.message ?: "Invalid JSON"}"
@@ -2836,7 +2920,9 @@ class ExpenselessViewModel(
                 cycleTransactions = cached.cycleTransactions,
                 allTransactions = cached.allTransactions,
                 currencySymbol = cached.currencySymbol,
-                today = cached.today
+                today = cached.today,
+                allocationSummary = cached.allocationSummary,
+                savingsInterestSummaries = cached.savingsInterestSummaries
             )
         } else {
             FinancialSnapshotGenerator.generate(
@@ -2856,7 +2942,9 @@ class ExpenselessViewModel(
                 cycleTransactions = fallbackState.cycleTransactions,
                 allTransactions = fallbackState.cycleTransactions,
                 currencySymbol = fallbackState.currencySymbol,
-                today = LocalDate.now()
+                today = LocalDate.now(),
+                allocationSummary = fallbackState.portfolioAllocationSummary,
+                savingsInterestSummaries = fallbackState.savingsInterestSummaries
             )
         }
     }

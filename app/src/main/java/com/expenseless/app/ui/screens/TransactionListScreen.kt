@@ -53,6 +53,9 @@ import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
+import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
+import com.expenseless.app.ui.components.PrivacyEyeToggleButton
+import com.expenseless.app.ui.components.formatMaskedAmount
 import com.expenseless.app.ui.theme.LocalIsDarkTheme
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
@@ -87,7 +90,8 @@ fun TransactionListScreen(
     onDeleteTransaction: (TransactionEntity) -> Unit,
     onImportCsvClick: () -> Unit,
     onExportCsvClick: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
     val isDark = LocalIsDarkTheme.current
@@ -139,6 +143,10 @@ fun TransactionListScreen(
                 IconButton(onClick = onExportCsvClick) {
                     Icon(Icons.Default.FileDownload, contentDescription = "Export CSV")
                 }
+                PrivacyEyeToggleButton(
+                    isPrivacyEnabled = LocalPrivacyBlurEnabled.current,
+                    onToggle = onTogglePrivacyBlur
+                )
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings")
                 }
@@ -337,7 +345,7 @@ fun TransactionListScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = formatEuro(dayTotal),
+                                text = formatMaskedAmount(dayTotal),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -546,7 +554,13 @@ fun TransactionRowCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (isNegative && !isNothing) "+${formatEuro(abs(t.amount))}" else formatEuro(t.amount),
+                    text = if (LocalPrivacyBlurEnabled.current) {
+                        formatMaskedAmount(t.amount)
+                    } else if (isNegative && !isNothing) {
+                        "+${formatEuro(abs(t.amount))}"
+                    } else {
+                        formatEuro(t.amount)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = when {

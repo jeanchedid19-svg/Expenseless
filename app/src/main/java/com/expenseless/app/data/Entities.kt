@@ -177,7 +177,9 @@ data class AccountEntity(
     val targetBalance: Double? = null,
     val apyPercent: Double? = null,
     val lastReconciledEpochMs: Long = System.currentTimeMillis(),
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    val regulatedCapAmount: Double? = null,
+    val ytdInterestSeed: Double = 0.0
 )
 
 @Entity(tableName = "account_transfers")
@@ -224,7 +226,8 @@ data class TrackedStockEntity(
     val addedAtEpochMs: Long = System.currentTimeMillis(),
     val sharesOwned: Double = 0.0,
     val averageBuyPrice: Double = 0.0,
-    val holdingAccountId: String? = null
+    val holdingAccountId: String? = null,
+    val targetAllocationPercent: Double? = null
 )
 
 data class TransactionWithDetails(

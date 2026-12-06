@@ -86,7 +86,9 @@ fun ManageAccountSheet(
         apyPercent: Double?,
         colorHex: String,
         existingId: String?,
-        linkedCardIds: Set<String>
+        linkedCardIds: Set<String>,
+        regulatedCapAmount: Double?,
+        ytdInterestSeed: Double
     ) -> Unit,
     onDelete: ((AccountEntity) -> Unit)? = null,
     onDismiss: () -> Unit
@@ -119,6 +121,16 @@ fun ManageAccountSheet(
     var apyText by remember(editingAccount) {
         mutableStateOf(
             editingAccount?.apyPercent?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+        )
+    }
+    var regulatedCapText by remember(editingAccount) {
+        mutableStateOf(
+            editingAccount?.regulatedCapAmount?.let { String.format(Locale.US, "%.0f", it) } ?: ""
+        )
+    }
+    var ytdSeedText by remember(editingAccount) {
+        mutableStateOf(
+            editingAccount?.ytdInterestSeed?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
         )
     }
     var selectedCardIds by remember(editingAccount, cards) {
@@ -249,12 +261,36 @@ fun ManageAccountSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = regulatedCapText,
+                        onValueChange = { regulatedCapText = it },
+                        label = { Text("Regulated Cap (opt.)") },
+                        placeholder = { Text("22950") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(buttonCorner),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = ytdSeedText,
+                        onValueChange = { ytdSeedText = it },
+                        label = { Text("YTD Seed (opt.)") },
+                        placeholder = { Text("0.00") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(buttonCorner),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             val parsedBalance = balanceText.replace(",", ".").trim().toDoubleOrNull() ?: 0.0
             val parsedBuffer = bufferText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
             val parsedTarget = targetText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
             val parsedApy = apyText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
+            val parsedRegulatedCap = regulatedCapText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+            val parsedYtdSeed = ytdSeedText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
             val defaultColor = when (type) {
                 "SAVINGS" -> "#10B981"
                 "VOUCHER" -> "#FF5A5F"
@@ -318,7 +354,9 @@ fun ManageAccountSheet(
                         parsedApy,
                         editingAccount?.colorHex ?: defaultColor,
                         editingAccount?.id,
-                        selectedCardIds
+                        selectedCardIds,
+                        if (type == "SAVINGS") parsedRegulatedCap else null,
+                        if (type == "SAVINGS") parsedYtdSeed else 0.0
                     )
                     onDismiss()
                 },
@@ -1344,6 +1382,7 @@ fun EditHoldingDialog(
     accounts: List<AccountEntity>,
     currencySymbol: String,
     onConfirm: (sharesOwned: Double, averageBuyPrice: Double, holdingAccountId: String?) -> Unit,
+    onTargetAllocationChange: ((Double?) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val isNothing = LocalIsNothingTheme.current
@@ -1367,6 +1406,14 @@ fun EditHoldingDialog(
         )
     }
     var holdingAccountId by remember(stock) { mutableStateOf(stock.holdingAccountId) }
+    var targetAllocText by remember(stock) {
+        mutableStateOf(
+            stock.targetAllocationPercent?.let {
+                String.format(Locale.US, "%.1f", it).trimEnd('0').trimEnd('.')
+            } ?: ""
+        )
+    }
+    val parsedTargetAlloc = targetAllocText.replace(",", ".").trim().toDoubleOrNull()?.coerceIn(0.0, 100.0)
     val sortedAccounts = remember(accounts) {
         accounts.sortedBy { if (it.type == "INVESTMENT") 0 else 1 }
     }
@@ -1424,6 +1471,16 @@ fun EditHoldingDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                OutlinedTextField(
+                    value = targetAllocText,
+                    onValueChange = { targetAllocText = it },
+                    label = { Text("Target Allocation % (opt.)") },
+                    placeholder = { Text("e.g. 60.0") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (sortedAccounts.isNotEmpty()) {
                     Text(
@@ -1492,6 +1549,7 @@ fun EditHoldingDialog(
             Button(
                 onClick = {
                     onConfirm(parsedShares, parsedPru, holdingAccountId)
+                    onTargetAllocationChange?.invoke(parsedTargetAlloc)
                     onDismiss()
                 }
             ) {

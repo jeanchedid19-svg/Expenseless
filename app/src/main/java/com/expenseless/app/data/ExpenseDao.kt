@@ -352,6 +352,35 @@ interface ExpenseDao {
         holdingAccountId: String?
     )
 
+    @Query("UPDATE tracked_stocks SET targetAllocationPercent = :targetAllocationPercent WHERE symbol = :symbol")
+    suspend fun updateTrackedStockTargetAllocation(
+        symbol: String,
+        targetAllocationPercent: Double?
+    )
+
+    @Transaction
+    suspend fun executeDcaContributionTx(
+        fromAccountId: String,
+        toAccountId: String,
+        transfer: AccountTransferEntity,
+        symbol: String,
+        newSharesOwned: Double,
+        newAverageBuyPrice: Double,
+        holdingAccountId: String?
+    ) {
+        insertAccountTransfer(transfer)
+        adjustAccountBalance(fromAccountId, -transfer.amount)
+        if (toAccountId.isNotBlank()) {
+            adjustAccountBalance(toAccountId, +transfer.amount)
+        }
+        updateTrackedStockHolding(
+            symbol = symbol,
+            sharesOwned = newSharesOwned,
+            averageBuyPrice = newAverageBuyPrice,
+            holdingAccountId = holdingAccountId
+        )
+    }
+
     @Query("UPDATE tracked_stocks SET holdingAccountId = NULL WHERE holdingAccountId = :accountId")
     suspend fun unlinkTrackedStocksFromAccount(accountId: String)
 

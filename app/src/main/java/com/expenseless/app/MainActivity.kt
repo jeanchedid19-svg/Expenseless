@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expenseless.app.ui.components.FloatingBottomNavBar
+import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CsvTransferManager
@@ -154,6 +156,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalPrivacyBlurEnabled provides uiState.isPrivacyBlurEnabled) {
             ExpenselessTheme(
                 themeStyle = AppThemeStyle.fromPref(uiState.appThemeStyle),
                 currencySymbol = uiState.currencySymbol
@@ -503,7 +506,8 @@ class MainActivity : ComponentActivity() {
                                     onDrillDownToCategory = { catId ->
                                         viewModel.drillDownToCategory(catId)
                                         navigateToPage(1)
-                                    }
+                                    },
+                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
 
                                 1 -> TransactionListScreen(
@@ -538,7 +542,8 @@ class MainActivity : ComponentActivity() {
                                         skipNextStopLock = true
                                         csvExportLauncher.launch("expenseless_export.csv")
                                     },
-                                    onOpenSettings = { showSettingsSheet = true }
+                                    onOpenSettings = { showSettingsSheet = true },
+                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
 
                                 2 -> CashFlowScreen(
@@ -570,7 +575,9 @@ class MainActivity : ComponentActivity() {
                                     onSkipIncomeClick = viewModel::skipIncomeEntry,
                                     onOpenSettings = { showSettingsSheet = true },
                                     driveSyncState = uiState.driveSyncState,
-                                    onSyncDriveNow = { viewModel.syncFinancialSnapshotToDrive(isManual = true) }
+                                    onSyncDriveNow = { viewModel.syncFinancialSnapshotToDrive(isManual = true) },
+                                    savingsInterestSummaries = uiState.savingsInterestSummaries,
+                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
 
                                 3 -> {
@@ -612,7 +619,19 @@ class MainActivity : ComponentActivity() {
                                                 showInvestmentAdvisorSheet = true
                                             }
                                         },
-                                        onOpenSettings = { showSettingsSheet = true }
+                                        onOpenSettings = { showSettingsSheet = true },
+                                        portfolioAllocationSummary = uiState.portfolioAllocationSummary,
+                                        accounts = uiState.accounts,
+                                        onExecuteDcaContribution = { fromAccId, toAccId, symbol, amt, execPrice ->
+                                            viewModel.executeDcaContribution(
+                                                fromAccountId = fromAccId,
+                                                toAccountId = toAccId,
+                                                symbol = symbol,
+                                                amount = amt,
+                                                executionPrice = execPrice
+                                            )
+                                        },
+                                        onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                     )
                                 }
                             }
@@ -872,6 +891,8 @@ class MainActivity : ComponentActivity() {
                             viewModel.reopenOnboarding()
                         },
                         onToggleAppLock = viewModel::toggleAppLockEnabled,
+                        isPrivacyBlurAutoOnLaunch = uiState.isPrivacyBlurAutoOnLaunch,
+                        onTogglePrivacyBlurAutoOnLaunch = viewModel::setPrivacyBlurAutoOnLaunch,
                         isDailySummaryEnabled = uiState.isDailySummaryEnabled,
                         dailySummaryHour = uiState.dailySummaryHour,
                         dailySummaryMinute = uiState.dailySummaryMinute,
@@ -1081,7 +1102,7 @@ class MainActivity : ComponentActivity() {
                         editingAccount = editingAccount,
                         cards = uiState.cards,
                         accounts = uiState.accounts,
-                        onSave = { name, type, balance, buffer, targetBalance, apyPercent, colorHex, existingId, linkedCardIds ->
+                        onSave = { name, type, balance, buffer, targetBalance, apyPercent, colorHex, existingId, linkedCardIds, regulatedCap, ytdSeed ->
                             viewModel.addOrUpdateAccount(
                                 name = name,
                                 type = type,
@@ -1091,7 +1112,9 @@ class MainActivity : ComponentActivity() {
                                 apyPercent = apyPercent,
                                 colorHex = colorHex,
                                 existingId = existingId,
-                                linkedCardIds = linkedCardIds
+                                linkedCardIds = linkedCardIds,
+                                regulatedCapAmount = regulatedCap,
+                                ytdInterestSeed = ytdSeed
                             )
                         },
                         onDelete = viewModel::deleteAccount,
@@ -1205,6 +1228,9 @@ class MainActivity : ComponentActivity() {
                                 holdingAccountId = holdingAccountId
                             )
                         },
+                        onTargetAllocationChange = { pct ->
+                            viewModel.updateTrackedStockTargetAllocation(stock.symbol, pct)
+                        },
                         onDismiss = { editingHoldingStock = null }
                     )
                 }
@@ -1251,6 +1277,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 }
+            }
             }
         }
     }

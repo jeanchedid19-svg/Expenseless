@@ -115,6 +115,8 @@ fun SettingsSheet(
     onToggleOngoingNotification: (Boolean) -> Unit,
     onToggleAutoDetectNotifications: (Boolean) -> Unit,
     onToggleAppLock: (Boolean) -> Unit = {},
+    isPrivacyBlurAutoOnLaunch: Boolean = false,
+    onTogglePrivacyBlurAutoOnLaunch: (Boolean) -> Unit = {},
     isDailySummaryEnabled: Boolean = true,
     dailySummaryHour: Int = 21,
     dailySummaryMinute: Int = 0,
@@ -209,7 +211,7 @@ fun SettingsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isNothing) "SETTINGS // v2.8.2 (DB v7)" else "Settings • v2.8.2 (DB v7)",
+                    text = if (isNothing) "SETTINGS // v2.9.0 (DB v8)" else "Settings • v2.9.0 (DB v8)",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -646,6 +648,36 @@ fun SettingsSheet(
                         Switch(
                             checked = isAppLockEnabled,
                             onCheckedChange = onToggleAppLock,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                    // Row 3b: Discreet Privacy Blur on Launch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-Hide Amounts on Launch",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Start Expenseless with monetary values masked until you tap the eye icon",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isPrivacyBlurAutoOnLaunch,
+                            onCheckedChange = onTogglePrivacyBlurAutoOnLaunch,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = primaryAccent,
                                 checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
