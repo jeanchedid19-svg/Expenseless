@@ -344,23 +344,28 @@ object FinancialSnapshotGenerator {
             }
         }
 
-        val recentConfirmed = allTransactions
+        val windowStartDate = today.minusDays(6)
+        val windowStartEpoch = windowStartDate.toEpochDay()
+        val todayEpoch = today.toEpochDay()
+        val last7DaysConfirmed = allTransactions
             .filter {
                 it.transaction.transactionStatus != "SCHEDULED" &&
-                    !it.transaction.localDate.isAfter(today)
+                    it.transaction.dateEpochDay in windowStartEpoch..todayEpoch
             }
             .sortedByDescending { it.transaction.dateEpochDay }
-            .take(12)
-        if (recentConfirmed.isNotEmpty()) {
-            sb.appendLine("- Last ${recentConfirmed.size} Confirmed Transactions:")
-            recentConfirmed.forEach { item ->
+        val sevenDayTotal = last7DaysConfirmed.sumOf { it.transaction.amount }
+        sb.appendLine(
+            "- Confirmed Transactions — Last 7 Days (${windowStartDate.format(isoDateFormatter)} to ${today.format(isoDateFormatter)}, ${last7DaysConfirmed.size} tx, Total ${fmt(sevenDayTotal)}):"
+        )
+        if (last7DaysConfirmed.isNotEmpty()) {
+            last7DaysConfirmed.forEach { item ->
                 val tx = item.transaction
                 val cardName = item.card?.name ?: "Card"
                 val catName = item.category?.name ?: "Other"
                 sb.appendLine("  - [${tx.localDate.format(isoDateFormatter)}] ${tx.place}: ${fmt(tx.amount)} ($cardName • $catName)")
             }
-        } else if (cycleTransactions.isNotEmpty()) {
-            sb.appendLine("- Cycle Transactions Count: ${cycleTransactions.size}")
+        } else {
+            sb.appendLine("  - No confirmed transactions recorded in the last 7 days.")
         }
 
         val markdown = sb.toString()

@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "2.9.0",
+    val appVersion: String = "2.9.1",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),

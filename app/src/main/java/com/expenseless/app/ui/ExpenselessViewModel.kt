@@ -2876,7 +2876,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "2.9.0")
+        return syncRepository.exportFullBackupJson(appVersion = "2.9.1")
     }
 
     fun importFullBackupJson(jsonContent: String) {

@@ -2,7 +2,7 @@
 
 A native, local-first Android expense tracker and personal finance companion built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room (SQLite)**.
 
-## Key Features (`v2.9.0`)
+## Key Features (`v2.9.1`)
 
 - **Custom Pay Cycle (`26th – 25th`)**: Configurable cycle start day with cycle navigation, daily burn rate, and safe daily allowance.
 - **Floating Dock & Swipeable 4-Tab Navigation**: Smooth `HorizontalPager` synced with a floating pill dock across **Overview**, **Activity**, **Cash Flow**, and **Invest**.
@@ -16,7 +16,7 @@ A native, local-first Android expense tracker and personal finance companion bui
 - **Investments, Target Allocation & 1-Tap DCA**: Live stock/ETF quotes (Yahoo Finance & optional Finnhub), holdings & cost-basis (PRU) tracking, per-ticker target allocation & drift alerts, surplus DCA split recommendations, and atomic **1-Tap DCA** execution (`SG -> PEA/CTO` + PRU update).
 - **Optional AI & Sync (Privacy-First, Off by Default)**:
   - **Ask Gemini Advisors (BYOK)**: Optional Budget Coach and Investment Co-Pilot using your own Google AI Studio API key.
-  - **Google Drive Financial Brief Sync**: Optional export of `Expenseless_Finance_Brief.md` via Android SAF or Google OAuth (`drive.file` scope).
+  - **Google Drive Financial Brief Sync**: Optional export of `Expenseless_Finance_Brief.md` (with a full rolling 7-day confirmed transaction window) via Android SAF or Google OAuth (`drive.file` scope).
 - **Everyday Convenience & Privacy**: Warm & Nothing OS themes, multi-currency support, **Discreet / Privacy Blur Mode** (top-bar eye toggle + optional auto-hide on launch), home screen widget, Quick Settings tile, optional on-device bank notification listener, native biometric/PIN App Lock, and full CSV / JSON import & export (`schemaVersion = 6`).
 
 ## Privacy

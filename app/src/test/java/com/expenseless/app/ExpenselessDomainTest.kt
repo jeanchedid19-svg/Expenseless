@@ -17,6 +17,7 @@ import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
 import com.expenseless.app.domain.BillingCycleCalculator
 import com.expenseless.app.domain.CashFlowForecastEngine
+import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusCalculator
 import com.expenseless.app.domain.DailyLimitVerdict
 import com.expenseless.app.domain.DailySummaryCalculator
@@ -31,6 +32,7 @@ import com.expenseless.app.domain.LoanHubSummary
 import com.expenseless.app.domain.SavingsInterestCalculator
 import com.expenseless.app.domain.NdfLedgerCalculator
 import com.expenseless.app.domain.NdfLedgerSummary
+import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.OAuthRedirectResult
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.StockMarketParser
@@ -2277,5 +2279,94 @@ class ExpenselessDomainTest {
         assertEquals(22950.0, restored.accounts.first().regulatedCapAmount!!, 0.001)
         assertEquals(42.5, restored.accounts.first().ytdInterestSeed, 0.001)
         assertEquals(75.0, restored.trackedStocks.first().targetAllocationPercent!!, 0.001)
+    }
+
+    @Test
+    fun financialSnapshotUsesRolling7DayWindowWithoutTruncation() {
+        val today = LocalDate.of(2026, 12, 6)
+        val cycleWindow = BillingCycleCalculator.calculateCycle(referenceDate = today, startDay = 26)
+        val card = SeedData.defaultCards.first()
+        val category = SeedData.defaultCategories.first()
+
+        fun txItem(id: String, date: LocalDate, place: String, amount: Double, status: String = "CONFIRMED") =
+            TransactionWithDetails(
+                transaction = TransactionEntity(
+                    id = id,
+                    dateEpochDay = date.toEpochDay(),
+                    place = place,
+                    amount = amount,
+                    cardId = card.id,
+                    categoryId = category.id,
+                    transactionStatus = status
+                ),
+                card = card,
+                category = category
+            )
+
+        // 15 confirmed transactions inside [today - 6 .. today], plus out-of-window & scheduled items
+        val inWindow = (0 until 15).map { idx ->
+            val date = today.minusDays((idx % 7).toLong())
+            txItem("in_$idx", date, "InWindow_$idx", 10.0)
+        }
+        val boundaryOldIncluded = txItem("old_inc", today.minusDays(6), "BoundaryStart", 5.0)
+        val boundaryTooOldExcluded = txItem("old_exc", today.minusDays(7), "TooOldTx", 99.0)
+        val futureExcluded = txItem("fut_exc", today.plusDays(1), "FutureTx", 88.0)
+        val scheduledExcluded = txItem("sched_exc", today, "ScheduledTx", 77.0, status = "SCHEDULED")
+
+        val allTx = inWindow + listOf(boundaryOldIncluded, boundaryTooOldExcluded, futureExcluded, scheduledExcluded)
+        val summary = DashboardAnalytics.computeSummary(cycleWindow, 2200.0, allTx)
+        val daily = DailySummaryCalculator.compute(today, cycleWindow, 2200.0, allTx)
+        val forecast = CashFlowForecastSummary()
+        val portfolio = PortfolioAnalyticsCalculator.computePortfolio(emptyList(), SeedData.defaultAccounts)
+        val netWorth = NetWorthSummary()
+
+        val result = FinancialSnapshotGenerator.generate(
+            dashboardSummary = summary,
+            dailySummaryReport = daily,
+            forecastSummary = forecast,
+            portfolioSummary = portfolio,
+            netWorthSummary = netWorth,
+            installmentHubSummary = InstallmentHubSummary(),
+            subscriptionHubSummary = SubscriptionHubSummary(),
+            loanHubSummary = LoanHubSummary(),
+            ndfLedgerSummary = NdfLedgerSummary(),
+            accounts = SeedData.defaultAccounts,
+            cards = SeedData.defaultCards,
+            incomeSources = emptyList(),
+            incomeEntries = emptyList(),
+            cycleTransactions = allTx,
+            allTransactions = allTx,
+            today = today
+        )
+
+        // 15 + 1 boundary = 16 tx, Total = 155.00 €
+        assertTrue(result.markdown.contains("Confirmed Transactions — Last 7 Days (2026-11-30 to 2026-12-06, 16 tx, Total 155.00 €):"))
+        assertTrue(result.markdown.contains("BoundaryStart"))
+        assertTrue(result.markdown.contains("InWindow_14"))
+        assertFalse(result.markdown.contains("TooOldTx"))
+        assertFalse(result.markdown.contains("FutureTx"))
+        assertFalse(result.markdown.contains("ScheduledTx"))
+
+        // Empty 7-day window check
+        val emptyResult = FinancialSnapshotGenerator.generate(
+            dashboardSummary = DashboardAnalytics.computeSummary(cycleWindow, 2200.0, emptyList()),
+            dailySummaryReport = DailySummaryCalculator.compute(today, cycleWindow, 2200.0, emptyList()),
+            forecastSummary = forecast,
+            portfolioSummary = portfolio,
+            netWorthSummary = netWorth,
+            installmentHubSummary = InstallmentHubSummary(),
+            subscriptionHubSummary = SubscriptionHubSummary(),
+            loanHubSummary = LoanHubSummary(),
+            ndfLedgerSummary = NdfLedgerCalculator.computeLedger(emptyList()),
+            accounts = SeedData.defaultAccounts,
+            cards = SeedData.defaultCards,
+            incomeSources = emptyList(),
+            incomeEntries = emptyList(),
+            cycleTransactions = emptyList(),
+            allTransactions = listOf(boundaryTooOldExcluded),
+            today = today
+        )
+        assertTrue(emptyResult.markdown.contains("Confirmed Transactions — Last 7 Days (2026-11-30 to 2026-12-06, 0 tx, Total 0.00 €):"))
+        assertTrue(emptyResult.markdown.contains("No confirmed transactions recorded in the last 7 days."))
     }
 }
