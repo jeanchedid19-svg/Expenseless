@@ -44,33 +44,32 @@
   const tutorialSteps = [
     {
       num: "01",
-      title: "First-Time Setup & Pay Cycle (26th – 25th)",
+      title: "Interactive Feature Tour, Starter Packs & Setup Hub",
       summary:
-        "Configure your currency, payday cycle start day, monthly budget, cards, and visual theme in the Onboarding Wizard.",
+        "Preview all 5 app pillars on launch, choose a Clean Neutral Starter (Main Checking + Debit Card) or optional French Ecosystem Pack, customize accounts, and track progress with the Overview Setup Checklist.",
       checklist: [
-        "Pick your currency (€, $, £, CHF, CA$) and cycle start day (default: 26th).",
-        "Select or add payment cards (AMEX, SG, Revolut, Edenred, Visa, Mastercard).",
-        "Choose Warm Light, Warm Dark, or Nothing OS theme.",
+        "Pick Clean Neutral Starter (day 1) or French Pack (SG, Livret A, Edenred, day 26).",
+        "Rename Checking & Vaults directly in Cash Flow or Group 1 of the Setup Hub.",
+        "Replay the 5-slide visual tour anytime from Settings without touching your ledger.",
       ],
       dockIndex: 0,
-      tabLabel: "ONBOARDING // SETUP",
+      tabLabel: "TOUR // SETUP HUB",
       renderScreen: () => `
         <div class="mock-card">
-          <div class="mock-title">Step 1 • Payday Cycle</div>
-          <div class="mock-amount blurred-val">2,400.00 €</div>
-          <div style="font-size:0.8rem;color:var(--muted);">Cycle: 26th → 25th • Currency: €</div>
+          <div class="mock-title">Step 1 • Template & Checking</div>
+          <div class="mock-amount blurred-val">2,000.00 €</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Main Checking • Cycle: 1st • Complete Setup (3/5)</div>
           <div class="mock-chip-row">
-            <span class="mock-chip active">26th</span>
-            <span class="mock-chip">1st</span>
-            <span class="mock-chip">15th</span>
+            <span class="mock-chip active">Neutral Starter</span>
+            <span class="mock-chip">French Pack</span>
           </div>
         </div>
         <div class="mock-card">
-          <div class="mock-title">Cards & Theme</div>
+          <div class="mock-title">Setup Hub & Theme</div>
           <div class="mock-chip-row">
-            <span class="mock-chip active">SG Debit</span>
-            <span class="mock-chip active">AMEX Deferred</span>
-            <span class="mock-chip active">Edenred</span>
+            <span class="mock-chip active">Debit Card</span>
+            <span class="mock-chip">Credit Card</span>
+            <span class="mock-chip">Rename Vault</span>
           </div>
           <div class="mock-chip-row">
             <span class="mock-chip active">Warm</span>

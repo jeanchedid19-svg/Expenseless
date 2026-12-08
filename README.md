@@ -2,9 +2,11 @@
 
 A native, local-first Android expense tracker and personal finance companion built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room (SQLite)**.
 
-## Key Features (`v2.11.0`)
+## Key Features (`v2.12.0`)
 
-- **Custom Pay Cycle (`26th – 25th`)**: Configurable cycle start day with cycle navigation, daily burn rate, and safe daily allowance.
+- **Interactive Feature Tour & Guided First-Time Setup**: Swipeable 5-slide feature tour (replayable anytime from Settings without changing data), 4-step guided onboarding with Clean Neutral Starter or optional French Bank & Voucher Pack templates, customizable checking/savings names & balances, and a dismissible 5-item Overview Setup Checklist (`Complete Setup X/5`).
+- **Centralized Setup & Settings Hub**: Organized into 4 groups (*Core Money Setup*, *Automation & Security*, *Optional AI & Cloud Sync*, *Data & Help*) with quick jump navigation and inline account renaming.
+- **Custom Pay Cycle (`1st` / `26th – 25th` or any day `1–28`)**: Configurable cycle start day with cycle navigation, daily burn rate, and safe daily allowance.
 - **Floating Dock & Swipeable 4-Tab Navigation**: Smooth `HorizontalPager` synced with a floating pill dock across **Overview**, **Activity**, **Cash Flow**, and **Invest**.
 - **Multi-Card, Settlement & Rewards Break-Even**: Supports immediate debit cards, deferred monthly credit cards (cutoff & debit day), meal vouchers (e.g., Edenred), hybrid/split-card purchases, YTD points/value vs. annual fee break-even tracking, and 1-tap subscription optimization recommendations.
 - **Cash Flow, Accounts & Wealth Cockpit**: Track checking, regulated savings (e.g., Livret A / LDDS with target, *quinzaine* YTD accrued interest estimator, and regulated cap headroom), investment vaults (PEA/CTO with 5-year tax exemption countdown), **Historical Net Worth Curve** with automatic cycle-boundary snapshots, **5 / 10 / 20Y Compound Wealth Simulator**, **French Tax Radar**, internal transfers, recurring/variable income, and next-cycle cash-flow forecasting.

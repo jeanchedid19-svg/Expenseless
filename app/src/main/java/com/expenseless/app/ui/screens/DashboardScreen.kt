@@ -27,10 +27,13 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Work
@@ -62,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +80,8 @@ import com.expenseless.app.domain.InstallmentHubSummary
 import com.expenseless.app.domain.LoanHubSummary
 import com.expenseless.app.domain.NdfLedgerSummary
 import com.expenseless.app.domain.NetWorthSummary
+import com.expenseless.app.domain.SetupChecklistItemKey
+import com.expenseless.app.domain.SetupChecklistSummary
 import com.expenseless.app.domain.SubscriptionHubSummary
 import com.expenseless.app.domain.TripHubSummary
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
@@ -88,6 +94,7 @@ import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
 import com.expenseless.app.ui.theme.WarmAmber
 import com.expenseless.app.ui.theme.WarmCoral
+import com.expenseless.app.ui.theme.WarmEmerald
 import com.expenseless.app.ui.theme.WarmIndigo
 import com.expenseless.app.ui.theme.WarmTeal
 import com.expenseless.app.ui.theme.WarmViolet
@@ -127,7 +134,11 @@ fun DashboardScreen(
     onDrillDownToCategory: (String) -> Unit = {},
     onTogglePrivacyBlur: () -> Unit = {},
     cardRewardsSummary: CardRewardsSummary = CardRewardsSummary(),
-    onOptimizeSubscription: (SubscriptionEntity, CardEntity) -> Unit = { _, _ -> }
+    onOptimizeSubscription: (SubscriptionEntity, CardEntity) -> Unit = { _, _ -> },
+    setupChecklistSummary: SetupChecklistSummary = SetupChecklistSummary(),
+    isSetupChecklistDismissed: Boolean = true,
+    onDismissSetupChecklist: () -> Unit = {},
+    onSetupChecklistItemClick: (SetupChecklistItemKey) -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val isNothing = LocalIsNothingTheme.current
@@ -245,6 +256,17 @@ fun DashboardScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (!isSetupChecklistDismissed && setupChecklistSummary.items.isNotEmpty()) {
+            item(key = "setup_checklist_card") {
+                SetupChecklistCard(
+                    summary = setupChecklistSummary,
+                    isNothing = isNothing,
+                    onDismiss = onDismissSetupChecklist,
+                    onItemClick = onSetupChecklistItemClick
+                )
             }
         }
 
@@ -1945,6 +1967,152 @@ private fun InstallmentsSummaryCard(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             strokeCap = if (isNothing) StrokeCap.Butt else StrokeCap.Round
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupChecklistCard(
+    summary: SetupChecklistSummary,
+    isNothing: Boolean,
+    onDismiss: () -> Unit,
+    onItemClick: (SetupChecklistItemKey) -> Unit
+) {
+    val cardCorner = if (isNothing) 10.dp else 18.dp
+    val accent = if (isNothing) NothingRed else WarmIndigo
+    val progress = if (summary.totalCount > 0) {
+        summary.completedCount.toFloat() / summary.totalCount.toFloat()
+    } else {
+        0f
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(cardCorner),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (summary.isAllCompleted) WarmEmerald.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (summary.isAllCompleted) {
+                            if (isNothing) "SETUP COMPLETE (${summary.completedCount}/${summary.totalCount})"
+                            else "Setup Complete (${summary.completedCount}/${summary.totalCount})"
+                        } else {
+                            if (isNothing) "COMPLETE SETUP (${summary.completedCount}/${summary.totalCount})"
+                            else "Complete Setup (${summary.completedCount}/${summary.totalCount})"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (summary.isAllCompleted) WarmEmerald else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (summary.isAllCompleted) {
+                            "Everything is wired up. Dismiss this card anytime."
+                        } else {
+                            "Tap any item to jump straight to that Setup Hub step."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss setup checklist",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isNothing) 4.dp else 6.dp)
+                    .clip(RoundedCornerShape(if (isNothing) 2.dp else 50.dp)),
+                color = if (summary.isAllCompleted) WarmEmerald else accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeCap = if (isNothing) StrokeCap.Butt else StrokeCap.Round
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                summary.items.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(if (isNothing) 6.dp else 12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (item.isCompleted) 0.35f else 0.7f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onItemClick(item.key) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (item.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (item.isCompleted) WarmEmerald else accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                                    color = if (item.isCompleted) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                if (!item.isCompleted) {
+                                    Text(
+                                        text = item.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (!item.isCompleted) {
+                                Surface(
+                                    shape = RoundedCornerShape(if (isNothing) 4.dp else 999.dp),
+                                    color = accent.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = item.ctaLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

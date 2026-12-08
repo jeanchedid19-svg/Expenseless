@@ -83,6 +83,8 @@ import com.expenseless.app.data.IncomeEntryEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.domain.DeferredCardStatementSummary
+import com.expenseless.app.domain.SetupChecklistItemKey
+import com.expenseless.app.domain.SetupHubSection
 import com.expenseless.app.receiver.QuickLogReceiver
 import com.expenseless.app.service.DailySummaryScheduler
 import com.expenseless.app.ui.ExpenselessViewModel
@@ -187,6 +189,7 @@ class MainActivity : ComponentActivity() {
                 }
                 var showAddSheet by remember { mutableStateOf(false) }
                 var showSettingsSheet by remember { mutableStateOf(false) }
+                var settingsInitialSection by remember { mutableStateOf(SetupHubSection.NONE) }
                 var showCsvGuideDialog by remember { mutableStateOf(false) }
                 var showInstallmentHubSheet by remember { mutableStateOf(false) }
                 var showNdfHubSheet by remember { mutableStateOf(false) }
@@ -493,7 +496,10 @@ class MainActivity : ComponentActivity() {
                                     onPreviousCycle = viewModel::previousCycle,
                                     onNextCycle = viewModel::nextCycle,
                                     onResetCycle = viewModel::resetToCurrentCycle,
-                                    onOpenSettings = { showSettingsSheet = true },
+                                    onOpenSettings = {
+                                        settingsInitialSection = SetupHubSection.NONE
+                                        showSettingsSheet = true
+                                    },
                                     onOpenInstallmentHub = { showInstallmentHubSheet = true },
                                     onOpenNdfHub = { showNdfHubSheet = true },
                                     onOpenSubscriptionHub = { showSubscriptionHubSheet = true },
@@ -511,7 +517,20 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur,
                                     cardRewardsSummary = uiState.cardRewardsSummary,
-                                    onOptimizeSubscription = viewModel::optimizeSubscriptionCard
+                                    onOptimizeSubscription = viewModel::optimizeSubscriptionCard,
+                                    setupChecklistSummary = uiState.setupChecklistSummary,
+                                    isSetupChecklistDismissed = uiState.isSetupChecklistDismissed,
+                                    onDismissSetupChecklist = viewModel::dismissSetupChecklist,
+                                    onSetupChecklistItemClick = { itemKey ->
+                                        settingsInitialSection = when (itemKey) {
+                                            SetupChecklistItemKey.PAY_CYCLE_BUDGET -> SetupHubSection.CYCLE_BUDGET
+                                            SetupChecklistItemKey.PRIMARY_CHECKING -> SetupHubSection.ACCOUNTS
+                                            SetupChecklistItemKey.LINKED_CARD -> SetupHubSection.CARDS
+                                            SetupChecklistItemKey.FIRST_INCOME -> SetupHubSection.INCOMES
+                                            SetupChecklistItemKey.SAVINGS_OR_SECURITY -> SetupHubSection.AUTOMATION_SECURITY
+                                        }
+                                        showSettingsSheet = true
+                                    }
                                 )
 
                                 1 -> TransactionListScreen(
@@ -546,7 +565,10 @@ class MainActivity : ComponentActivity() {
                                         skipNextStopLock = true
                                         csvExportLauncher.launch("expenseless_export.csv")
                                     },
-                                    onOpenSettings = { showSettingsSheet = true },
+                                    onOpenSettings = {
+                                        settingsInitialSection = SetupHubSection.NONE
+                                        showSettingsSheet = true
+                                    },
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
 
@@ -577,7 +599,10 @@ class MainActivity : ComponentActivity() {
                                     onMarkIncomeReceivedClick = { entry -> markingIncomeEntry = entry },
                                     onRevertIncomeClick = viewModel::revertIncomeEntryToExpected,
                                     onSkipIncomeClick = viewModel::skipIncomeEntry,
-                                    onOpenSettings = { showSettingsSheet = true },
+                                    onOpenSettings = {
+                                        settingsInitialSection = SetupHubSection.NONE
+                                        showSettingsSheet = true
+                                    },
                                     driveSyncState = uiState.driveSyncState,
                                     onSyncDriveNow = { viewModel.syncFinancialSnapshotToDrive(isManual = true) },
                                     savingsInterestSummaries = uiState.savingsInterestSummaries,
@@ -625,7 +650,10 @@ class MainActivity : ComponentActivity() {
                                                 showInvestmentAdvisorSheet = true
                                             }
                                         },
-                                        onOpenSettings = { showSettingsSheet = true },
+                                        onOpenSettings = {
+                                        settingsInitialSection = SetupHubSection.NONE
+                                        showSettingsSheet = true
+                                    },
                                         portfolioAllocationSummary = uiState.portfolioAllocationSummary,
                                         accounts = uiState.accounts,
                                         onExecuteDcaContribution = { fromAccId, toAccId, symbol, amt, execPrice ->
@@ -1001,7 +1029,35 @@ class MainActivity : ComponentActivity() {
                             }
                             viewModel.toggleAutoDetectNotifications(enabled)
                         },
-                        onDismiss = { showSettingsSheet = false },
+                        onDismiss = {
+                            showSettingsSheet = false
+                            settingsInitialSection = SetupHubSection.NONE
+                        },
+                        initialSection = settingsInitialSection,
+                        incomeSources = uiState.incomeSources,
+                        onRenameAccount = { acc, newName -> viewModel.renameAccount(acc.id, newName) },
+                        onOpenManageAccount = { acc ->
+                            editingAccount = acc
+                            showSettingsSheet = false
+                            showManageAccountSheet = true
+                        },
+                        onOpenAddIncome = {
+                            showSettingsSheet = false
+                            showManageIncomeSheet = true
+                        },
+                        onReplayFeatureTour = {
+                            showSettingsSheet = false
+                            viewModel.replayFeatureTour()
+                        },
+                        onImportCsv = {
+                            showSettingsSheet = false
+                            showCsvGuideDialog = true
+                        },
+                        onExportCsv = {
+                            showSettingsSheet = false
+                            skipNextStopLock = true
+                            csvExportLauncher.launch("expenseless_export.csv")
+                        },
                         onSaveCycleSettings = viewModel::updateCycleSettings,
                         accounts = uiState.accounts,
                         onAddCard = viewModel::addCard,
@@ -1307,14 +1363,24 @@ class MainActivity : ComponentActivity() {
                         initialStartDay = uiState.dashboardSummary.cycleWindow.startDaySetting,
                         initialBudget = uiState.dashboardSummary.monthlyBudget,
                         currentThemeStyle = uiState.appThemeStyle,
+                        tourOnlyMode = uiState.isTutorialReplayOnly,
                         onPreviewThemeStyle = viewModel::setAppThemeStyle,
                         onSkip = viewModel::skipOnboardingWithDefaults,
-                        onComplete = { currency, startDay, budget, selectedCards, loadSampleData, themeStyle ->
+                        onTourReplayFinish = viewModel::completeFeatureTourOnly,
+                        onComplete = { currency, startDay, budget, templateId, checkingName, checkingBal, savingsName, savingsBal, cardDrafts, incomeTitle, incomeAmt, incomeDay, loadSampleData, themeStyle ->
                             viewModel.completeOnboarding(
                                 currencySymbol = currency,
                                 startDay = startDay,
                                 monthlyBudget = budget,
-                                selectedCardNames = selectedCards,
+                                starterTemplateId = templateId,
+                                primaryCheckingName = checkingName,
+                                primaryCheckingBalance = checkingBal,
+                                optionalSavingsName = savingsName,
+                                optionalSavingsBalance = savingsBal,
+                                cardDrafts = cardDrafts,
+                                firstIncomeTitle = incomeTitle,
+                                firstIncomeAmount = incomeAmt,
+                                firstIncomeDay = incomeDay,
                                 loadSampleData = loadSampleData,
                                 themeStyle = themeStyle
                             )

@@ -85,9 +85,15 @@ object CsvTransferManager {
 
             val place = cols.getOrNull(colMap.placeIndex)?.trim().orEmpty().ifEmpty { "Expense" }
             val rawComments = cols.getOrNull(colMap.commentsIndex)?.trim().orEmpty()
-            val rawCardName = cols.getOrNull(colMap.cardIndex)?.trim().orEmpty().ifEmpty { "AMEX" }
+val rawCardName = cols.getOrNull(colMap.cardIndex)?.trim().orEmpty().ifEmpty {
+                existingCards.firstOrNull()?.name ?: "Debit Card"
+            }
             val rawCategoryName = cols.getOrNull(colMap.categoryIndex)?.trim().orEmpty().ifEmpty {
-                if (parsedAmount < 0.0) "NDF" else "Shopping"
+                if (parsedAmount < 0.0) {
+                    existingCategories.firstOrNull { it.id == "cat_ndf" }?.name ?: "Work & Reimbursable"
+                } else {
+                    existingCategories.firstOrNull { it.id == "cat_shopping" }?.name ?: "Shopping"
+                }
             }
 
             // Resolve or create Card
@@ -118,7 +124,10 @@ object CsvTransferManager {
                 created
             }
 
-            val isNdf = parsedAmount < 0.0 || category.name.equals("NDF", ignoreCase = true)
+            val isNdf = parsedAmount < 0.0 ||
+                category.id == "cat_ndf" ||
+                category.name.equals("NDF", ignoreCase = true) ||
+                category.name.equals("Work & Reimbursable", ignoreCase = true)
             val ndfStatus = when {
                 !isNdf -> "NONE"
                 parsedAmount < 0.0 -> "REFUND"

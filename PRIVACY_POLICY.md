@@ -1,7 +1,7 @@
 # Privacy Policy for Expenseless
 
-**Effective Date:** November 21, 2026  
-**Version:** 2.11.0
+**Effective Date:** November 25, 2026  
+**Version:** 2.12.0
 
 Expenseless ("we", "our", or "the app") is a **local-first, privacy-first personal expense tracker** built for Android. Your financial records belong exclusively to you and stay on your device by default.
 

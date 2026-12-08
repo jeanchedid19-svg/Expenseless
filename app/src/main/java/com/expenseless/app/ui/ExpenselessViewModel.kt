@@ -41,6 +41,7 @@ import com.expenseless.app.data.repository.CashFlowRepository
 import com.expenseless.app.data.repository.NdfRepository
 import com.expenseless.app.data.repository.PortfolioRepository
 import com.expenseless.app.data.repository.SyncRepository
+import com.expenseless.app.domain.AccountResolutionHelper
 import com.expenseless.app.domain.BillingCycleCalculator
 import com.expenseless.app.domain.CardRewardsCalculator
 import com.expenseless.app.domain.CardRewardsSummary
@@ -48,6 +49,9 @@ import com.expenseless.app.domain.CashFlowForecastEngine
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusCalculator
 import com.expenseless.app.domain.CashFlowSurplusSummary
+import com.expenseless.app.domain.OnboardingCardDraft
+import com.expenseless.app.domain.SetupChecklistCalculator
+import com.expenseless.app.domain.SetupChecklistSummary
 import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DailySummaryReport
 import com.expenseless.app.domain.DashboardAnalytics
@@ -135,10 +139,13 @@ data class ExpenselessUiState(
     val isNothingTheme: Boolean = false,
     val currencySymbol: String = "€",
     val isOnboardingCompleted: Boolean = true,
+    val isTutorialReplayOnly: Boolean = false,
+    val isSetupChecklistDismissed: Boolean = false,
+    val setupChecklistSummary: SetupChecklistSummary = SetupChecklistSummary(),
     val dailySummaryReport: DailySummaryReport = DailySummaryCalculator.compute(
         today = LocalDate.now(),
         cycleWindow = BillingCycleCalculator.calculateCycle(),
-        monthlyBudget = 2200.0,
+        monthlyBudget = 2000.0,
         cycleTransactions = emptyList()
     ),
     val isDailySummaryEnabled: Boolean = true,
@@ -324,6 +331,16 @@ class ExpenselessViewModel(
     }
     private val currencySymbolFlow = MutableStateFlow(initialCurrencySymbol)
     private val onboardingCompletedFlow = MutableStateFlow(true)
+    private val isTutorialReplayOnlyFlow = MutableStateFlow(false)
+    private val setupChecklistDismissedFlow = MutableStateFlow(
+        prefs.getBoolean("pref_setup_checklist_dismissed", false)
+    )
+    private val setupCycleReviewedFlow = MutableStateFlow(
+        prefs.getBoolean("pref_setup_cycle_reviewed", false)
+    )
+    private val setupCardsReviewedFlow = MutableStateFlow(
+        prefs.getBoolean("pref_setup_cards_reviewed", false)
+    )
     private val privacyBlurAutoOnLaunchFlow = MutableStateFlow(
         prefs.getBoolean("pref_privacy_blur_auto_on_launch", false)
     )
@@ -653,10 +670,28 @@ class ExpenselessViewModel(
         Pair(filters, phase5And6)
     }
 
+    private data class OnboardingMetaBundle(
+        val isOnboardingCompleted: Boolean,
+        val isTutorialReplayOnly: Boolean,
+        val isSetupChecklistDismissed: Boolean,
+        val setupCycleReviewed: Boolean,
+        val setupCardsReviewed: Boolean
+    )
+
+    private val onboardingMetaFlow = combine(
+        onboardingCompletedFlow,
+        isTutorialReplayOnlyFlow,
+        setupChecklistDismissedFlow,
+        setupCycleReviewedFlow,
+        setupCardsReviewedFlow
+    ) { completed, replayOnly, dismissed, cycleReviewed, cardsReviewed ->
+        OnboardingMetaBundle(completed, replayOnly, dismissed, cycleReviewed, cardsReviewed)
+    }
+
     private data class AppearanceBundle(
         val themeStyle: String,
         val currencySymbol: String,
-        val isOnboardingCompleted: Boolean,
+        val onboardingMeta: OnboardingMetaBundle,
         val isPrivacyBlurEnabled: Boolean,
         val isPrivacyBlurAutoOnLaunch: Boolean
     )
@@ -667,20 +702,30 @@ class ExpenselessViewModel(
         val isAppLockEnabled: Boolean,
         val appThemeStyle: String,
         val currencySymbol: String,
-        val isOnboardingCompleted: Boolean,
+        val onboardingMeta: OnboardingMetaBundle,
         val isPrivacyBlurEnabled: Boolean,
         val isPrivacyBlurAutoOnLaunch: Boolean,
         val suggestions: List<MerchantSuggestion>
     )
 
+    private val privacyPairFlow = combine(
+        privacyBlurEnabledFlow,
+        privacyBlurAutoOnLaunchFlow
+    ) { blur, auto -> Pair(blur, auto) }
+
     private val appearanceAndOnboardingFlow = combine(
         appThemeStyleFlow,
         currencySymbolFlow,
-        onboardingCompletedFlow,
-        privacyBlurEnabledFlow,
-        privacyBlurAutoOnLaunchFlow
-    ) { themeStyle, currencySymbol, isOnboardingCompleted, privacyBlur, privacyAuto ->
-        AppearanceBundle(themeStyle, currencySymbol, isOnboardingCompleted, privacyBlur, privacyAuto)
+        onboardingMetaFlow,
+        privacyPairFlow
+    ) { themeStyle, currencySymbol, onboardingMeta, privacyPair ->
+        AppearanceBundle(
+            themeStyle = themeStyle,
+            currencySymbol = currencySymbol,
+            onboardingMeta = onboardingMeta,
+            isPrivacyBlurEnabled = privacyPair.first,
+            isPrivacyBlurAutoOnLaunch = privacyPair.second
+        )
     }
 
     private val notificationPrefsFlow = combine(
@@ -696,7 +741,7 @@ class ExpenselessViewModel(
             isAppLockEnabled = isAppLockEnabled,
             appThemeStyle = appearanceBundle.themeStyle,
             currencySymbol = appearanceBundle.currencySymbol,
-            isOnboardingCompleted = appearanceBundle.isOnboardingCompleted,
+            onboardingMeta = appearanceBundle.onboardingMeta,
             isPrivacyBlurEnabled = appearanceBundle.isPrivacyBlurEnabled,
             isPrivacyBlurAutoOnLaunch = appearanceBundle.isPrivacyBlurAutoOnLaunch,
             suggestions = suggestions
@@ -775,7 +820,8 @@ class ExpenselessViewModel(
     ) { core, phase3, subLoan, filterPair, notifBundle ->
         val (filters, phase5And6) = filterPair
         val (dailyPrefs, geminiState, phase6, wealth) = phase5And6
-        val (isOngoing, isAutoDetect, isAppLockEnabled, themeStyle, currencySymbol, isOnboardingCompleted, isPrivacyBlurEnabled, isPrivacyBlurAutoOnLaunch, suggestions) = notifBundle
+        val (isOngoing, isAutoDetect, isAppLockEnabled, themeStyle, currencySymbol, onboardingMeta, isPrivacyBlurEnabled, isPrivacyBlurAutoOnLaunch, suggestions) = notifBundle
+        val isOnboardingCompleted = onboardingMeta.isOnboardingCompleted
         val (window, budget) = core.cycleWindowAndBudget
         val today = LocalDate.now()
 
@@ -1021,6 +1067,17 @@ class ExpenselessViewModel(
             cardRewardsSummary = cardRewardsSummary
         )
 
+        val setupChecklistSummary = SetupChecklistCalculator.compute(
+            accounts = wealth.accounts,
+            cards = core.cards,
+            incomeSources = phase6.incomeSources,
+            transactionCount = phase3.allTransactions.size,
+            cycleReviewed = onboardingMeta.setupCycleReviewed,
+            cardsReviewed = onboardingMeta.setupCardsReviewed,
+            isAppLockEnabled = isAppLockEnabled,
+            isPrivacyBlurEnabled = isPrivacyBlurEnabled
+        )
+
         ExpenselessUiState(
             cards = core.cards,
             categories = core.categories,
@@ -1047,6 +1104,9 @@ class ExpenselessViewModel(
             isNothingTheme = themeStyle == "NOTHING",
             currencySymbol = currencySymbol,
             isOnboardingCompleted = isOnboardingCompleted,
+            isTutorialReplayOnly = onboardingMeta.isTutorialReplayOnly,
+            isSetupChecklistDismissed = onboardingMeta.isSetupChecklistDismissed,
+            setupChecklistSummary = setupChecklistSummary,
             dailySummaryReport = dailySummaryReport,
             isDailySummaryEnabled = dailyPrefs.enabled,
             dailySummaryHour = dailyPrefs.hour,
@@ -1336,27 +1396,29 @@ class ExpenselessViewModel(
     fun addOrUpdateIncomeSource(
         title: String,
         monthlyAmount: Double,
-        payDayOfMonth: Int = 26,
+        payDayOfMonth: Int = 1,
         existingId: String? = null,
-        targetAccountId: String? = "acc_sg",
+        targetAccountId: String? = null,
         targetCardId: String? = null,
         incomeKind: String = "FIXED"
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty() || monthlyAmount <= 0.0) return
-        val resolvedTargetAccountId = targetAccountId?.takeIf { it.isNotBlank() }
+        val explicitTargetAccountId = targetAccountId?.takeIf { it.isNotBlank() }
         val resolvedKind = if (incomeKind == "VARIABLE_RECURRING") "VARIABLE_RECURRING" else "FIXED"
-        val entity = IncomeSourceEntity(
-            id = existingId ?: UUID.randomUUID().toString(),
-            title = cleanTitle,
-            monthlyAmount = monthlyAmount,
-            payDayOfMonth = payDayOfMonth.coerceIn(1, 28),
-            isActive = true,
-            targetAccountId = resolvedTargetAccountId,
-            targetCardId = targetCardId?.takeIf { it.isNotBlank() },
-            incomeKind = resolvedKind
-        )
         viewModelScope.launch {
+            val resolvedTargetAccountId = explicitTargetAccountId
+                ?: AccountResolutionHelper.resolveDefaultCheckingAccountId(dao.getAllAccountsOnce())
+            val entity = IncomeSourceEntity(
+                id = existingId ?: UUID.randomUUID().toString(),
+                title = cleanTitle,
+                monthlyAmount = monthlyAmount,
+                payDayOfMonth = payDayOfMonth.coerceIn(1, 28),
+                isActive = true,
+                targetAccountId = resolvedTargetAccountId,
+                targetCardId = targetCardId?.takeIf { it.isNotBlank() },
+                incomeKind = resolvedKind
+            )
             dao.insertIncomeSource(entity)
             if (existingId != null) {
                 dao.deleteExpectedEntriesBySourceId(existingId)
@@ -1446,6 +1508,17 @@ class ExpenselessViewModel(
         }
     }
 
+    fun renameAccount(accountId: String, newName: String) {
+        val cleanName = newName.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            val existing = dao.getAccountByIdOnce(accountId) ?: return@launch
+            dao.updateAccount(existing.copy(name = cleanName))
+            statusMessageFlow.value = "Renamed account to $cleanName"
+            notifyDataChanged()
+        }
+    }
+
     fun reconcileAccountBalance(accountId: String, newBalance: Double) {
         viewModelScope.launch {
             val acc = dao.getAccountByIdOnce(accountId) ?: return@launch
@@ -1505,10 +1578,13 @@ class ExpenselessViewModel(
         customAmount: Double? = null,
         settlementDate: LocalDate = LocalDate.now()
     ) {
-        val fromAccountId = statement.linkedAccountId?.takeIf { it.isNotBlank() } ?: "acc_sg"
+        val explicitAccountId = statement.linkedAccountId?.takeIf { it.isNotBlank() }
         val settleAmount = (customAmount ?: statement.unsettledAmount).coerceAtLeast(0.0)
         if (settleAmount <= 0.0) return
         viewModelScope.launch {
+            val fromAccountId = explicitAccountId
+                ?: AccountResolutionHelper.resolveDefaultCheckingAccountId(dao.getAllAccountsOnce())
+                ?: return@launch
             val settled = AccountBalanceCoordinator.settleDeferredCardStatement(
                 dao = dao,
                 cardId = statement.card.id,
@@ -2181,12 +2257,29 @@ class ExpenselessViewModel(
         notifyDataChanged()
     }
 
+    fun dismissSetupChecklist() {
+        prefs.edit().putBoolean("pref_setup_checklist_dismissed", true).apply()
+        setupChecklistDismissedFlow.value = true
+    }
+
+    fun replayFeatureTour() {
+        isTutorialReplayOnlyFlow.value = true
+        onboardingCompletedFlow.value = false
+    }
+
+    fun completeFeatureTourOnly() {
+        isTutorialReplayOnlyFlow.value = false
+        onboardingCompletedFlow.value = true
+    }
+
     fun reopenOnboarding() {
+        isTutorialReplayOnlyFlow.value = false
         onboardingCompletedFlow.value = false
     }
 
     fun skipOnboardingWithDefaults() {
         prefs.edit().putBoolean("pref_onboarding_completed", true).apply()
+        isTutorialReplayOnlyFlow.value = false
         onboardingCompletedFlow.value = true
         viewModelScope.launch {
             ensureEssentialDefaultsIfMissing()
@@ -2199,9 +2292,17 @@ class ExpenselessViewModel(
         currencySymbol: String,
         startDay: Int,
         monthlyBudget: Double,
-        selectedCardNames: List<String>,
-        loadSampleData: Boolean,
-        themeStyle: String
+        starterTemplateId: String = "neutral",
+        primaryCheckingName: String = "Main Checking",
+        primaryCheckingBalance: Double = 0.0,
+        optionalSavingsName: String = "",
+        optionalSavingsBalance: Double = 0.0,
+        cardDrafts: List<OnboardingCardDraft> = emptyList(),
+        firstIncomeTitle: String = "",
+        firstIncomeAmount: Double = 0.0,
+        firstIncomeDay: Int = startDay,
+        loadSampleData: Boolean = false,
+        themeStyle: String = "WARM_LIGHT"
     ) {
         val validCurrency = if (currencySymbol in CurrencyFormatConfig.supportedCurrencies) currencySymbol else "€"
         val validThemeStyle = when (themeStyle) {
@@ -2213,15 +2314,27 @@ class ExpenselessViewModel(
             .putString("pref_app_theme_style", validThemeStyle)
             .putBoolean("pref_nothing_theme", validThemeStyle == "NOTHING")
             .putBoolean("pref_onboarding_completed", true)
+            .putBoolean("pref_setup_cycle_reviewed", true)
+            .putBoolean("pref_setup_cards_reviewed", true)
             .apply()
 
         CurrencyFormatConfig.currentSymbol = validCurrency
         currencySymbolFlow.value = validCurrency
         appThemeStyleFlow.value = validThemeStyle
+        isTutorialReplayOnlyFlow.value = false
         onboardingCompletedFlow.value = true
+        setupCycleReviewedFlow.value = true
+        setupCardsReviewedFlow.value = true
 
         viewModelScope.launch {
             ensureEssentialDefaultsIfMissing()
+            val cleanCheckingName = primaryCheckingName.trim().ifBlank {
+                if (starterTemplateId == "french_pack") "SG Checking" else "Main Checking"
+            }
+            val cleanCheckingBalance = primaryCheckingBalance.coerceAtLeast(0.0)
+            val cleanSavingsName = optionalSavingsName.trim()
+            val cleanSavingsBalance = optionalSavingsBalance.coerceAtLeast(0.0)
+
             dao.upsertCycleSetting(
                 CycleSettingEntity(
                     id = 1,
@@ -2230,14 +2343,23 @@ class ExpenselessViewModel(
                 )
             )
 
+            val existingTransactionsCount = dao.getTransactionCount()
             val existingCards = dao.getAllCardsOnce()
             val existingCardNamesLower = existingCards.map { it.name.lowercase(Locale.ROOT) }.toSet()
 
             if (loadSampleData) {
-                dao.insertAccounts(SeedData.sampleAccounts())
-                dao.insertCards(SeedData.defaultCards)
+                if (existingTransactionsCount == 0) {
+                    dao.deleteAllAccounts()
+                    dao.deleteAllCards()
+                    dao.insertAccounts(SeedData.sampleAccounts())
+                    dao.insertCards(SeedData.demoCards())
+                } else {
+                    dao.insertAccounts(SeedData.sampleAccounts())
+                    dao.insertCards(SeedData.demoCards())
+                }
                 dao.insertCategories(SeedData.defaultCategories)
                 dao.insertInstallmentPlans(SeedData.defaultInstallmentPlans())
+                dao.insertInstallmentSlices(SeedData.defaultInstallmentSlices())
                 dao.insertSubscriptions(SeedData.defaultSubscriptions())
                 dao.insertLoans(SeedData.defaultLoans())
                 dao.insertTransactions(SeedData.sampleTransactions())
@@ -2245,65 +2367,169 @@ class ExpenselessViewModel(
                 dao.insertAccountTransfers(SeedData.sampleAccountTransfers())
                 syncIncomeEntriesHorizon()
 
-                val defaultCardNamesLower = SeedData.defaultCards.map { it.name.lowercase(Locale.ROOT) }.toSet()
-                val customCards = selectedCardNames
-                    .map { it.trim() }
-                    .filter { name ->
-                        name.isNotEmpty() &&
-                            name.lowercase(Locale.ROOT) !in defaultCardNamesLower &&
-                            name.lowercase(Locale.ROOT) !in existingCardNamesLower
+                val demoCardNamesLower = SeedData.demoCards().map { it.name.lowercase(Locale.ROOT) }.toSet()
+                val customCards = cardDrafts
+                    .filter { draft ->
+                        val lower = draft.name.trim().lowercase(Locale.ROOT)
+                        lower.isNotEmpty() && lower !in demoCardNamesLower && lower !in existingCardNamesLower
                     }
-                    .distinctBy { it.lowercase(Locale.ROOT) }
-                    .map { name ->
+                    .distinctBy { it.name.trim().lowercase(Locale.ROOT) }
+                    .map { draft ->
                         CardEntity(
                             id = "card_" + UUID.randomUUID().toString().take(8),
-                            name = name,
-                            colorHex = "#FFFFFF",
-                            type = "CARD"
+                            name = draft.name.trim(),
+                            colorHex = draft.colorHex,
+                            type = draft.type,
+                            billingCutoffDay = draft.billingCutoffDay.coerceIn(1, 31),
+                            settlementMode = draft.settlementMode,
+                            debitDayOfMonth = draft.debitDayOfMonth.coerceIn(1, 28),
+                            linkedAccountId = "acc_main_checking"
                         )
                     }
                 if (customCards.isNotEmpty()) {
                     dao.insertCards(customCards)
                 }
-            } else {
-                val requestedNames = selectedCardNames
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinctBy { it.lowercase(Locale.ROOT) }
+            } else if (existingTransactionsCount == 0) {
+                val existingAccounts = dao.getAllAccountsOnce()
+                val isUntouchedStarter = existingAccounts.isEmpty() ||
+                    (existingAccounts.size == 1 && existingAccounts.first().id == "acc_main_checking" && existingAccounts.first().balance == 0.0)
 
-                val resolvedCards = if (requestedNames.isEmpty()) {
-                    SeedData.defaultCards
+                val primaryCheckingId: String
+                val primaryVoucherId: String?
+                var presetCardsFallback: List<CardEntity> = SeedData.defaultCards
+
+                if (starterTemplateId == "french_pack" && isUntouchedStarter) {
+                    val preset = SeedData.frenchEcosystemPreset()
+                    val presetAccounts = preset.accounts.map { acc ->
+                        when (acc.type) {
+                            "CHECKING" -> acc.copy(name = cleanCheckingName, balance = cleanCheckingBalance)
+                            "SAVINGS" -> if (cleanSavingsName.isNotEmpty() || cleanSavingsBalance > 0.0) {
+                                acc.copy(
+                                    name = cleanSavingsName.ifBlank { acc.name },
+                                    balance = cleanSavingsBalance
+                                )
+                            } else {
+                                acc
+                            }
+                            else -> acc
+                        }
+                    }
+                    dao.deleteAllAccounts()
+                    dao.insertAccounts(presetAccounts)
+                    primaryCheckingId = AccountResolutionHelper.resolveDefaultCheckingAccountId(presetAccounts) ?: "acc_sg"
+                    primaryVoucherId = AccountResolutionHelper.resolveDefaultVoucherAccountId(presetAccounts)
+                    presetCardsFallback = preset.cards
                 } else {
-                    requestedNames.map { cardName ->
-                        SeedData.defaultCards.firstOrNull {
-                            it.name.equals(cardName, ignoreCase = true)
-                        } ?: CardEntity(
-                            id = "card_" + cardName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_") + "_" + UUID.randomUUID().toString().take(4),
-                            name = cardName,
-                            colorHex = "#FFFFFF",
-                            type = "CARD"
+                    if (isUntouchedStarter) {
+                        val starterChecking = AccountEntity(
+                            id = "acc_main_checking",
+                            name = cleanCheckingName,
+                            type = "CHECKING",
+                            colorHex = "#1E293B",
+                            balance = cleanCheckingBalance,
+                            minimumBuffer = 0.0,
+                            lastReconciledEpochMs = System.currentTimeMillis()
                         )
+                        val accountsToInsert = buildList {
+                            add(starterChecking)
+                            if (cleanSavingsName.isNotEmpty() || cleanSavingsBalance > 0.0) {
+                                add(
+                                    AccountEntity(
+                                        id = "acc_savings_" + UUID.randomUUID().toString().take(6),
+                                        name = cleanSavingsName.ifBlank { "Savings" },
+                                        type = "SAVINGS",
+                                        colorHex = "#10B981",
+                                        balance = cleanSavingsBalance,
+                                        minimumBuffer = 0.0,
+                                        lastReconciledEpochMs = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }
+                        dao.deleteAllAccounts()
+                        dao.insertAccounts(accountsToInsert)
+                        primaryCheckingId = starterChecking.id
+                        primaryVoucherId = null
+                    } else {
+                        primaryCheckingId = AccountResolutionHelper.resolveDefaultCheckingAccountId(existingAccounts) ?: "acc_main_checking"
+                        primaryVoucherId = AccountResolutionHelper.resolveDefaultVoucherAccountId(existingAccounts)
                     }
                 }
 
-                if (dao.getTransactionCount() == 0) {
-                    dao.deleteAllCards()
-                    dao.insertCards(resolvedCards)
+                val resolvedCards = if (cardDrafts.isEmpty()) {
+                    presetCardsFallback.map { card ->
+                        if (card.settlementMode == "RINGFENCED") {
+                            card.copy(linkedAccountId = primaryVoucherId ?: primaryCheckingId)
+                        } else if (card.linkedAccountId != null) {
+                            card.copy(linkedAccountId = primaryCheckingId)
+                        } else {
+                            card
+                        }
+                    }
                 } else {
-                    val newCards = resolvedCards.filter {
-                        it.name.lowercase(Locale.ROOT) !in existingCardNamesLower
-                    }
-                    if (newCards.isNotEmpty()) {
-                        dao.insertCards(newCards)
-                    }
+                    cardDrafts
+                        .filter { it.name.trim().isNotEmpty() }
+                        .distinctBy { it.name.trim().lowercase(Locale.ROOT) }
+                        .map { draft ->
+                            val draftName = draft.name.trim()
+                            val matchedPreset = presetCardsFallback.firstOrNull {
+                                it.name.equals(draftName, ignoreCase = true)
+                            }
+                            if (matchedPreset != null) {
+                                matchedPreset.copy(
+                                    linkedAccountId = if (matchedPreset.settlementMode == "RINGFENCED") {
+                                        primaryVoucherId ?: primaryCheckingId
+                                    } else if (matchedPreset.linkedAccountId != null) {
+                                        primaryCheckingId
+                                    } else {
+                                        null
+                                    }
+                                )
+                            } else {
+                                val resolvedLinked = if (draft.settlementMode == "RINGFENCED") {
+                                    primaryVoucherId ?: primaryCheckingId
+                                } else {
+                                    primaryCheckingId
+                                }
+                                CardEntity(
+                                    id = "card_" + draftName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "custom" } + "_" + UUID.randomUUID().toString().take(4),
+                                    name = draftName,
+                                    colorHex = draft.colorHex,
+                                    type = draft.type,
+                                    billingCutoffDay = draft.billingCutoffDay.coerceIn(1, 31),
+                                    settlementMode = draft.settlementMode,
+                                    debitDayOfMonth = draft.debitDayOfMonth.coerceIn(1, 28),
+                                    linkedAccountId = resolvedLinked
+                                )
+                            }
+                        }
+                }
+
+                dao.deleteAllCards()
+                dao.insertCards(resolvedCards.ifEmpty { SeedData.defaultCards })
+
+                if (firstIncomeTitle.trim().isNotEmpty() && firstIncomeAmount > 0.0) {
+                    dao.insertIncomeSource(
+                        IncomeSourceEntity(
+                            id = "inc_" + UUID.randomUUID().toString().take(8),
+                            title = firstIncomeTitle.trim(),
+                            monthlyAmount = firstIncomeAmount,
+                            payDayOfMonth = firstIncomeDay.coerceIn(1, 28),
+                            isActive = true,
+                            targetAccountId = primaryCheckingId,
+                            targetCardId = null,
+                            incomeKind = "FIXED"
+                        )
+                    )
+                    syncIncomeEntriesHorizon()
                 }
             }
 
             notifyDataChanged()
             statusMessageFlow.value = if (loadSampleData) {
-                "Setup complete • Sample data loaded"
+                "Setup complete • Generic demo data loaded"
             } else {
-                "Welcome to Expenseless • Clean slate ready"
+                "Welcome to Expenseless • Your setup is ready"
             }
         }
     }
@@ -2355,6 +2581,8 @@ class ExpenselessViewModel(
     }
 
     fun updateCycleSettings(startDay: Int, monthlyBudget: Double) {
+        prefs.edit().putBoolean("pref_setup_cycle_reviewed", true).apply()
+        setupCycleReviewedFlow.value = true
         viewModelScope.launch {
             dao.upsertCycleSetting(
                 CycleSettingEntity(
@@ -2389,17 +2617,20 @@ class ExpenselessViewModel(
             "RINGFENCED" -> "MEAL_VOUCHER"
             else -> "DEBIT"
         }
-        val resolvedLinkedAccountId = if (settlementMode != null) {
+        val explicitLinkedAccountId = if (settlementMode != null) {
             linkedAccountId?.takeIf { it.isNotBlank() }
         } else {
-            when {
-                lower.contains("amex") || lower.contains("american express") || lower == "sg" -> "acc_sg"
-                lower.contains("edenred") || lower.contains("swile") || lower.contains("ticket") -> "acc_edenred"
-                else -> null
-            }
+            null
         }
+        prefs.edit().putBoolean("pref_setup_cards_reviewed", true).apply()
+        setupCardsReviewedFlow.value = true
         viewModelScope.launch {
-            var finalLinkedAccountId = resolvedLinkedAccountId
+            val allAccounts = dao.getAllAccountsOnce()
+            var finalLinkedAccountId = explicitLinkedAccountId ?: when {
+                resolvedMode == "RINGFENCED" -> AccountResolutionHelper.resolveDefaultVoucherAccountId(allAccounts)
+                lower.contains("revolut") -> null
+                else -> AccountResolutionHelper.resolveDefaultCheckingAccountId(allAccounts)
+            }
             if (createMatchingAccount) {
                 val createdAccId = "acc_" + UUID.randomUUID().toString().take(8)
                 val createdAccType = if (resolvedMode == "RINGFENCED") "VOUCHER" else "CHECKING"
@@ -3154,7 +3385,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "2.11.0")
+        return syncRepository.exportFullBackupJson(appVersion = "2.12.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {
@@ -3357,7 +3588,7 @@ class ExpenselessViewModel(
     fun restoreSampleTransactions() {
         viewModelScope.launch {
             dao.insertAccounts(SeedData.sampleAccounts())
-            dao.insertCards(SeedData.defaultCards)
+            dao.insertCards(SeedData.demoCards())
             dao.insertCategories(SeedData.defaultCategories)
             dao.insertInstallmentPlans(SeedData.defaultInstallmentPlans())
             dao.insertInstallmentSlices(SeedData.defaultInstallmentSlices())
@@ -3367,7 +3598,7 @@ class ExpenselessViewModel(
             dao.insertIncomeSources(SeedData.sampleIncomeSources())
             dao.insertAccountTransfers(SeedData.sampleAccountTransfers())
             syncIncomeEntriesHorizon()
-            statusMessageFlow.value = "Sample transactions & cash-flow data restored"
+            statusMessageFlow.value = "Generic demo data restored"
             notifyDataChanged()
         }
     }

@@ -2,34 +2,24 @@ package com.expenseless.app.data
 
 import java.time.LocalDate
 
+data class StarterTemplatePreset(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val accounts: List<AccountEntity>,
+    val cards: List<CardEntity>,
+    val categories: List<CategoryEntity>,
+    val cycleSetting: CycleSettingEntity
+)
+
 object SeedData {
 
     val defaultAccounts = listOf(
         AccountEntity(
-            id = "acc_sg",
-            name = "SG Checking",
+            id = "acc_main_checking",
+            name = "Main Checking",
             type = "CHECKING",
             colorHex = "#1E293B",
-            balance = 0.0,
-            minimumBuffer = 300.0,
-            targetBalance = null,
-            apyPercent = null
-        ),
-        AccountEntity(
-            id = "acc_livret_a",
-            name = "Livret A",
-            type = "SAVINGS",
-            colorHex = "#10B981",
-            balance = 0.0,
-            minimumBuffer = 0.0,
-            targetBalance = 10000.0,
-            apyPercent = 2.4
-        ),
-        AccountEntity(
-            id = "acc_edenred",
-            name = "Edenred",
-            type = "VOUCHER",
-            colorHex = "#FF5A5F",
             balance = 0.0,
             minimumBuffer = 0.0,
             targetBalance = null,
@@ -39,44 +29,14 @@ object SeedData {
 
     val defaultCards = listOf(
         CardEntity(
-            id = "card_amex",
-            name = "AMEX",
-            colorHex = "#006FCF",
-            type = "CREDIT",
-            billingCutoffDay = 25,
-            settlementMode = "DEFERRED_MONTHLY",
-            debitDayOfMonth = 2,
-            linkedAccountId = "acc_sg"
-        ),
-        CardEntity(
-            id = "card_sg",
-            name = "SG",
+            id = "card_main_debit",
+            name = "Debit Card",
             colorHex = "#1E293B",
             type = "DEBIT",
-            billingCutoffDay = 25,
-            settlementMode = "IMMEDIATE",
-            debitDayOfMonth = 2,
-            linkedAccountId = "acc_sg"
-        ),
-        CardEntity(
-            id = "card_edenred",
-            name = "Edenred",
-            colorHex = "#FF5A5F",
-            type = "MEAL_VOUCHER",
-            billingCutoffDay = 31,
-            settlementMode = "RINGFENCED",
-            debitDayOfMonth = 31,
-            linkedAccountId = "acc_edenred"
-        ),
-        CardEntity(
-            id = "card_revolut",
-            name = "Revolut",
-            colorHex = "#3B82F6",
-            type = "DEBIT",
             billingCutoffDay = 31,
             settlementMode = "IMMEDIATE",
-            debitDayOfMonth = 2,
-            linkedAccountId = null
+            debitDayOfMonth = 1,
+            linkedAccountId = "acc_main_checking"
         )
     )
 
@@ -89,7 +49,7 @@ object SeedData {
         ),
         CategoryEntity(
             id = "cat_dining",
-            name = "Dining & Uber Eats",
+            name = "Dining & Delivery",
             iconName = "Restaurant",
             colorHex = "#FF6B6B"
         ),
@@ -119,13 +79,13 @@ object SeedData {
         ),
         CategoryEntity(
             id = "cat_ndf",
-            name = "NDF",
+            name = "Work & Reimbursable",
             iconName = "Work",
             colorHex = "#14B8A6"
         ),
         CategoryEntity(
             id = "cat_trip",
-            name = "Trip",
+            name = "Travel",
             iconName = "Flight",
             colorHex = "#F59E0B"
         )
@@ -133,8 +93,120 @@ object SeedData {
 
     val defaultCycleSetting = CycleSettingEntity(
         id = 1,
-        startDay = 26,
-        monthlyBudget = 2200.0
+        startDay = 1,
+        monthlyBudget = 2000.0
+    )
+
+    /**
+     * Explicit opt-in French bank & meal-voucher pack available from the Setup Wizard.
+     * Never applied automatically on fresh installs unless the user selects it.
+     */
+    fun frenchEcosystemPreset(): StarterTemplatePreset {
+        val checking = AccountEntity(
+            id = "acc_sg",
+            name = "SG Checking",
+            type = "CHECKING",
+            colorHex = "#1E293B",
+            balance = 0.0,
+            minimumBuffer = 300.0,
+            targetBalance = null,
+            apyPercent = null
+        )
+        val livretA = AccountEntity(
+            id = "acc_livret_a",
+            name = "Livret A",
+            type = "SAVINGS",
+            colorHex = "#10B981",
+            balance = 0.0,
+            minimumBuffer = 0.0,
+            targetBalance = 22950.0,
+            apyPercent = 2.4,
+            regulatedCapAmount = 22950.0
+        )
+        val edenred = AccountEntity(
+            id = "acc_edenred",
+            name = "Edenred",
+            type = "VOUCHER",
+            colorHex = "#FF5A5F",
+            balance = 0.0,
+            minimumBuffer = 0.0,
+            targetBalance = null,
+            apyPercent = null
+        )
+        val presetCards = listOf(
+            CardEntity(
+                id = "card_amex",
+                name = "AMEX",
+                colorHex = "#006FCF",
+                type = "CREDIT",
+                billingCutoffDay = 25,
+                settlementMode = "DEFERRED_MONTHLY",
+                debitDayOfMonth = 2,
+                linkedAccountId = checking.id
+            ),
+            CardEntity(
+                id = "card_sg",
+                name = "SG",
+                colorHex = "#1E293B",
+                type = "DEBIT",
+                billingCutoffDay = 25,
+                settlementMode = "IMMEDIATE",
+                debitDayOfMonth = 2,
+                linkedAccountId = checking.id
+            ),
+            CardEntity(
+                id = "card_edenred",
+                name = "Edenred",
+                colorHex = "#FF5A5F",
+                type = "MEAL_VOUCHER",
+                billingCutoffDay = 31,
+                settlementMode = "RINGFENCED",
+                debitDayOfMonth = 31,
+                linkedAccountId = edenred.id
+            ),
+            CardEntity(
+                id = "card_revolut",
+                name = "Revolut",
+                colorHex = "#3B82F6",
+                type = "DEBIT",
+                billingCutoffDay = 31,
+                settlementMode = "IMMEDIATE",
+                debitDayOfMonth = 2,
+                linkedAccountId = null
+            )
+        )
+        return StarterTemplatePreset(
+            id = "french_pack",
+            title = "French Bank & Voucher Pack",
+            subtitle = "SG Checking, Livret A (22,950 € cap / 2.4%), Edenred, AMEX, Revolut, cycle day 26",
+            accounts = listOf(checking, livretA, edenred),
+            cards = presetCards,
+            categories = defaultCategories,
+            cycleSetting = CycleSettingEntity(id = 1, startDay = 26, monthlyBudget = 2200.0)
+        )
+    }
+
+    fun demoCards(): List<CardEntity> = listOf(
+        CardEntity(
+            id = "card_main_debit",
+            name = "Debit Card",
+            colorHex = "#1E293B",
+            type = "DEBIT",
+            billingCutoffDay = 31,
+            settlementMode = "IMMEDIATE",
+            debitDayOfMonth = 1,
+            linkedAccountId = "acc_main_checking"
+        ),
+        CardEntity(
+            id = "card_rewards_credit",
+            name = "Credit Card",
+            colorHex = "#006FCF",
+            type = "CREDIT",
+            billingCutoffDay = 25,
+            settlementMode = "DEFERRED_MONTHLY",
+            debitDayOfMonth = 2,
+            linkedAccountId = "acc_main_checking"
+        )
     )
 
     fun defaultInstallmentPlans(): List<InstallmentPlanEntity> {
@@ -146,7 +218,7 @@ object SeedData {
                 installmentAmount = 100.00,
                 totalInstallments = 4,
                 paidInstallments = 2,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 startDateEpochDay = LocalDate.of(2026, 9, 27).toEpochDay(),
                 status = "ACTIVE"
@@ -158,7 +230,7 @@ object SeedData {
                 installmentAmount = 120.00,
                 totalInstallments = 4,
                 paidInstallments = 1,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_housing",
                 startDateEpochDay = LocalDate.of(2026, 10, 26).toEpochDay(),
                 status = "ACTIVE"
@@ -170,7 +242,7 @@ object SeedData {
                 installmentAmount = 65.00,
                 totalInstallments = 4,
                 paidInstallments = 3,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 startDateEpochDay = LocalDate.of(2026, 9, 9).toEpochDay(),
                 status = "ACTIVE"
@@ -194,7 +266,7 @@ object SeedData {
                 billingDayOfMonth = 5,
                 startDateEpochDay = LocalDate.of(2026, 9, 5).toEpochDay(),
                 endDateEpochDay = null,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_subscriptions",
                 status = "ACTIVE"
             ),
@@ -205,7 +277,7 @@ object SeedData {
                 billingDayOfMonth = 18,
                 startDateEpochDay = LocalDate.of(2026, 10, 18).toEpochDay(),
                 endDateEpochDay = null,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_subscriptions",
                 status = "ACTIVE"
             )
@@ -221,7 +293,7 @@ object SeedData {
                 durationMonths = 12,
                 paymentDayOfMonth = 15,
                 monthlyInstallment = 150.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_shopping",
                 status = "ACTIVE"
             )
@@ -231,34 +303,26 @@ object SeedData {
     fun sampleAccounts(): List<AccountEntity> {
         return listOf(
             AccountEntity(
-                id = "acc_sg",
-                name = "SG Checking",
+                id = "acc_main_checking",
+                name = "Main Checking",
                 type = "CHECKING",
                 colorHex = "#1E293B",
                 balance = 2500.0,
                 minimumBuffer = 300.0
             ),
             AccountEntity(
-                id = "acc_livret_a",
-                name = "Livret A",
+                id = "acc_savings_vault",
+                name = "Savings Vault",
                 type = "SAVINGS",
                 colorHex = "#10B981",
                 balance = 6000.0,
                 minimumBuffer = 0.0,
                 targetBalance = 10000.0,
-                apyPercent = 2.4
+                apyPercent = 2.5
             ),
             AccountEntity(
-                id = "acc_edenred",
-                name = "Edenred",
-                type = "VOUCHER",
-                colorHex = "#FF5A5F",
-                balance = 180.0,
-                minimumBuffer = 0.0
-            ),
-            AccountEntity(
-                id = "acc_pea",
-                name = "PEA Vault",
+                id = "acc_invest_vault",
+                name = "Index Portfolio",
                 type = "INVESTMENT",
                 colorHex = "#6366F1",
                 balance = 3500.0,
@@ -271,32 +335,22 @@ object SeedData {
         return listOf(
             IncomeSourceEntity(
                 id = "inc_salary",
-                title = "Net Salary",
+                title = "Employer Salary",
                 monthlyAmount = 3000.0,
-                payDayOfMonth = 26,
+                payDayOfMonth = 1,
                 isActive = true,
-                targetAccountId = "acc_sg",
-                targetCardId = null,
-                incomeKind = "VARIABLE_RECURRING"
-            ),
-            IncomeSourceEntity(
-                id = "inc_side",
-                title = "Consulting Income",
-                monthlyAmount = 600.0,
-                payDayOfMonth = 5,
-                isActive = true,
-                targetAccountId = "acc_sg",
+                targetAccountId = "acc_main_checking",
                 targetCardId = null,
                 incomeKind = "FIXED"
             ),
             IncomeSourceEntity(
-                id = "inc_edenred",
-                title = "Edenred Meal Top-up",
-                monthlyAmount = 190.0,
-                payDayOfMonth = 2,
+                id = "inc_side",
+                title = "Freelance Side Gig",
+                monthlyAmount = 600.0,
+                payDayOfMonth = 15,
                 isActive = true,
-                targetAccountId = "acc_edenred",
-                targetCardId = "card_edenred",
+                targetAccountId = "acc_main_checking",
+                targetCardId = null,
                 incomeKind = "VARIABLE_RECURRING"
             )
         )
@@ -307,17 +361,17 @@ object SeedData {
             AccountTransferEntity(
                 id = "sample_tr_1",
                 dateEpochDay = today.withDayOfMonth(2).toEpochDay(),
-                fromAccountId = "acc_sg",
-                toAccountId = "acc_livret_a",
+                fromAccountId = "acc_main_checking",
+                toAccountId = "acc_savings_vault",
                 amount = 350.0,
-                note = "Monthly Livret A cushion transfer",
+                note = "Monthly emergency fund transfer",
                 kind = "TRANSFER"
             ),
             AccountTransferEntity(
                 id = "sample_tr_2",
                 dateEpochDay = today.withDayOfMonth(3).toEpochDay(),
-                fromAccountId = "acc_sg",
-                toAccountId = "acc_pea",
+                fromAccountId = "acc_main_checking",
+                toAccountId = "acc_invest_vault",
                 amount = 250.0,
                 note = "Monthly ETF DCA allocation",
                 kind = "INVESTMENT_CONTRIBUTION"
@@ -330,10 +384,10 @@ object SeedData {
             TransactionEntity(
                 id = "sample_tx_1",
                 dateEpochDay = LocalDate.of(2026, 11, 10).toEpochDay(),
-                place = "Food Delivery",
-                comments = "Lunch order",
-                amount = 16.50,
-                cardId = "card_edenred",
+                place = "Coffee Shop",
+                comments = "Morning coffee & pastry",
+                amount = 12.50,
+                cardId = "card_main_debit",
                 categoryId = "cat_dining"
             ),
             TransactionEntity(
@@ -342,17 +396,17 @@ object SeedData {
                 place = "Supermarket",
                 comments = "Weekly groceries",
                 amount = 65.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_groceries"
             ),
             TransactionEntity(
                 id = "sample_tx_3",
                 dateEpochDay = LocalDate.of(2026, 10, 27).toEpochDay(),
-                place = "Transit Pass & Media",
-                comments = "Monthly pass & streaming",
+                place = "City Transit",
+                comments = "Monthly commuter pass",
                 amount = 85.00,
-                cardId = "card_sg",
-                categoryId = "cat_subscriptions"
+                cardId = "card_main_debit",
+                categoryId = "cat_transport"
             ),
             // Installment Plan: Smartwatch (2/4 paid, 2 upcoming)
             TransactionEntity(
@@ -361,7 +415,7 @@ object SeedData {
                 place = "Smartwatch",
                 comments = "Pay x4 (1/4)",
                 amount = 100.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 1,
@@ -375,7 +429,7 @@ object SeedData {
                 place = "Smartwatch",
                 comments = "Pay x4 (2/4)",
                 amount = 100.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 2,
@@ -389,7 +443,7 @@ object SeedData {
                 place = "Smartwatch",
                 comments = "Pay x4 (3/4)",
                 amount = 100.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 3,
@@ -403,7 +457,7 @@ object SeedData {
                 place = "Smartwatch",
                 comments = "Pay x4 (4/4)",
                 amount = 100.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 4,
@@ -418,7 +472,7 @@ object SeedData {
                 place = "Washing Machine",
                 comments = "Pay x4 (1/4)",
                 amount = 120.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_housing",
                 isInstallment = true,
                 installmentIndex = 1,
@@ -432,7 +486,7 @@ object SeedData {
                 place = "Washing Machine",
                 comments = "Pay x4 (2/4)",
                 amount = 120.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_housing",
                 isInstallment = true,
                 installmentIndex = 2,
@@ -446,7 +500,7 @@ object SeedData {
                 place = "Washing Machine",
                 comments = "Pay x4 (3/4)",
                 amount = 120.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_housing",
                 isInstallment = true,
                 installmentIndex = 3,
@@ -460,7 +514,7 @@ object SeedData {
                 place = "Washing Machine",
                 comments = "Pay x4 (4/4)",
                 amount = 120.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_housing",
                 isInstallment = true,
                 installmentIndex = 4,
@@ -475,7 +529,7 @@ object SeedData {
                 place = "PC Monitor",
                 comments = "Pay x4 (1/4)",
                 amount = 65.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 1,
@@ -489,7 +543,7 @@ object SeedData {
                 place = "PC Monitor",
                 comments = "Pay x4 (2/4)",
                 amount = 65.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 2,
@@ -503,7 +557,7 @@ object SeedData {
                 place = "PC Monitor",
                 comments = "Pay x4 (3/4)",
                 amount = 65.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 3,
@@ -517,7 +571,7 @@ object SeedData {
                 place = "PC Monitor",
                 comments = "Pay x4 (4/4)",
                 amount = 65.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_shopping",
                 isInstallment = true,
                 installmentIndex = 4,
@@ -525,14 +579,14 @@ object SeedData {
                 installmentPlanId = "plan_monitor",
                 transactionStatus = "SCHEDULED"
             ),
-            // NDF Open Receipts + Reimbursements
+            // Work Reimbursable Open Receipts + Reimbursements
             TransactionEntity(
                 id = "sample_ndf_open_1",
                 dateEpochDay = LocalDate.of(2026, 11, 4).toEpochDay(),
                 place = "City Taxi",
                 comments = "Client site transfer",
                 amount = 35.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 tripTag = "#ClientTrip",
@@ -542,9 +596,9 @@ object SeedData {
                 id = "sample_ndf_open_2",
                 dateEpochDay = LocalDate.of(2026, 11, 2).toEpochDay(),
                 place = "Airport Shuttle",
-                comments = "Airport shuttle taxi",
+                comments = "Airport shuttle transfer",
                 amount = 20.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 tripTag = "#ClientTrip",
@@ -554,9 +608,9 @@ object SeedData {
                 id = "sample_ndf_open_3",
                 dateEpochDay = LocalDate.of(2026, 10, 29).toEpochDay(),
                 place = "Bistro Central",
-                comments = "Mission dinner",
+                comments = "Client dinner",
                 amount = 45.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 tripTag = "#WeekendTrip",
@@ -568,7 +622,7 @@ object SeedData {
                 place = "Highway Toll",
                 comments = "Highway toll",
                 amount = 15.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 tripTag = "#WeekendTrip",
@@ -580,7 +634,7 @@ object SeedData {
                 place = "Rail & Client Lunch",
                 comments = "Business travel batch #1",
                 amount = 95.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 ndfStatus = "SETTLED",
@@ -592,7 +646,7 @@ object SeedData {
                 place = "Client Dinner & Tolls",
                 comments = "Business travel batch #2",
                 amount = 75.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 ndfStatus = "SETTLED",
@@ -604,7 +658,7 @@ object SeedData {
                 place = "Acme Corp",
                 comments = "Expense report #2 reimbursement",
                 amount = -95.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 ndfStatus = "SETTLED",
@@ -616,20 +670,20 @@ object SeedData {
                 place = "Acme Corp",
                 comments = "Expense report #1 reimbursement",
                 amount = -75.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_ndf",
                 isNdf = true,
                 ndfStatus = "SETTLED",
                 ndfBatchId = "batch_ndf_2"
             ),
-            // Phase 3B: Trip & Vacation Getaway sample items
+            // Trip & Vacation Getaway sample items
             TransactionEntity(
                 id = "sample_trip_weekend_1",
                 dateEpochDay = LocalDate.of(2026, 10, 30).toEpochDay(),
                 place = "Harbor Cafe",
                 comments = "Seafood lunch",
                 amount = 40.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_trip",
                 isNdf = false,
                 tripTag = "#WeekendTrip"
@@ -640,7 +694,7 @@ object SeedData {
                 place = "Pizzeria Centrale",
                 comments = "Evening pizza & drinks",
                 amount = 25.00,
-                cardId = "card_sg",
+                cardId = "card_main_debit",
                 categoryId = "cat_dining",
                 isNdf = false,
                 tripTag = "#WeekendTrip"
@@ -651,7 +705,7 @@ object SeedData {
                 place = "Riverside Grill",
                 comments = "Dinner near riverfront",
                 amount = 45.00,
-                cardId = "card_amex",
+                cardId = "card_rewards_credit",
                 categoryId = "cat_dining",
                 isNdf = false,
                 tripTag = "#ClientTrip"

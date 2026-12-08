@@ -19,6 +19,7 @@ import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
+import com.expenseless.app.domain.AccountResolutionHelper
 import com.expenseless.app.domain.BillingCycleCalculator
 import com.expenseless.app.domain.CardRewardsCalculator
 import com.expenseless.app.domain.CashFlowForecastEngine
@@ -28,6 +29,7 @@ import com.expenseless.app.domain.DailyLimitVerdict
 import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DashboardAnalytics
 import com.expenseless.app.domain.FinancialSnapshotGenerator
+import com.expenseless.app.domain.SetupChecklistCalculator
 import com.expenseless.app.domain.FrenchTaxRadarCalculator
 import com.expenseless.app.domain.GeminiFinancialContextBuilder
 import com.expenseless.app.domain.GoogleDriveProtocol
@@ -764,7 +766,7 @@ class ExpenselessDomainTest {
     @Test
     fun `deferred card statement computes next month debit date and clears unsettled balance upon settlement`() {
         val today = LocalDate.of(2026, 11, 28) // Nov 25 AMEX cycle closed; debits Dec 2!
-        val amex = SeedData.defaultCards.first { it.id == "card_amex" }
+        val amex = SeedData.frenchEcosystemPreset().cards.first { it.id == "card_amex" }
         val sgAcc = AccountEntity(
             id = "acc_sg",
             name = "SG Checking",
@@ -850,8 +852,9 @@ class ExpenselessDomainTest {
     @Test
     fun `true free cash deducts deferred statements, scheduled immediate bills, and buffer with zero double counting`() {
         val today = LocalDate.of(2026, 11, 14)
-        val sgCard = SeedData.defaultCards.first { it.id == "card_sg" }
-        val amexCard = SeedData.defaultCards.first { it.id == "card_amex" }
+        val frenchCards = SeedData.frenchEcosystemPreset().cards
+        val sgCard = frenchCards.first { it.id == "card_sg" }
+        val amexCard = frenchCards.first { it.id == "card_amex" }
         val sgAcc = AccountEntity(
             id = "acc_sg",
             name = "SG Checking",
@@ -991,8 +994,9 @@ class ExpenselessDomainTest {
     @Test
     fun `ringfenced voucher spend and income stay isolated from checking surplus`() {
         val today = LocalDate.of(2026, 11, 14)
-        val accounts = SeedData.defaultAccounts
-        val cards = SeedData.defaultCards
+        val frenchPreset = SeedData.frenchEcosystemPreset()
+        val accounts = frenchPreset.accounts
+        val cards = frenchPreset.cards
         val sgCard = cards.first { it.id == "card_sg" }
         val edenredCard = cards.first { it.id == "card_edenred" }
         val incomes = listOf(
@@ -1124,10 +1128,10 @@ class ExpenselessDomainTest {
         val amexRestored = upgraded.cards.first { it.id == "card_amex" }
         val edenRestored = upgraded.cards.first { it.id == "card_edenred" }
         assertEquals("DEFERRED_MONTHLY", amexRestored.settlementMode)
-        assertEquals("acc_sg", amexRestored.linkedAccountId)
+        assertEquals(null, amexRestored.linkedAccountId)
         assertEquals("RINGFENCED", edenRestored.settlementMode)
-        assertEquals("acc_edenred", edenRestored.linkedAccountId)
-        assertEquals("acc_sg", upgraded.incomeSources.first().targetAccountId)
+        assertEquals(null, edenRestored.linkedAccountId)
+        assertEquals(null, upgraded.incomeSources.first().targetAccountId)
     }
 
     @Test
@@ -1158,10 +1162,11 @@ class ExpenselessDomainTest {
         val edenAcc = AccountEntity(id = "acc_edenred", name = "Edenred", type = "VOUCHER")
         val accounts = listOf(sgAcc, edenAcc)
 
-        val sgCard = SeedData.defaultCards.first { it.id == "card_sg" }
-        val amexCard = SeedData.defaultCards.first { it.id == "card_amex" }
-        val edenCard = SeedData.defaultCards.first { it.id == "card_edenred" }
-        val revCard = SeedData.defaultCards.first { it.id == "card_revolut" } // linkedAccountId = null
+        val frenchCards = SeedData.frenchEcosystemPreset().cards
+        val sgCard = frenchCards.first { it.id == "card_sg" }
+        val amexCard = frenchCards.first { it.id == "card_amex" }
+        val edenCard = frenchCards.first { it.id == "card_edenred" }
+        val revCard = frenchCards.first { it.id == "card_revolut" } // linkedAccountId = null
         val orphanCard = CardEntity(id = "card_ghost", name = "Old Bank", colorHex = "#000000", type = "DEBIT", linkedAccountId = "acc_deleted")
 
         val unlinked = CashFlowForecastEngine.unlinkedCards(
@@ -1209,13 +1214,13 @@ class ExpenselessDomainTest {
 
     @Test
     fun `seed data defaults omit paypal card and leave revolut unlinked by default`() {
-        val defaults = SeedData.defaultCards
-        assertTrue(defaults.none { it.id == "card_paypal" || it.name.equals("PayPal", ignoreCase = true) })
-        val revolut = defaults.first { it.id == "card_revolut" }
+        val frenchDefaults = SeedData.frenchEcosystemPreset().cards
+        assertTrue(frenchDefaults.none { it.id == "card_paypal" || it.name.equals("PayPal", ignoreCase = true) })
+        val revolut = frenchDefaults.first { it.id == "card_revolut" }
         assertEquals(null, revolut.linkedAccountId)
-        assertEquals("acc_sg", defaults.first { it.id == "card_amex" }.linkedAccountId)
-        assertEquals("acc_sg", defaults.first { it.id == "card_sg" }.linkedAccountId)
-        assertEquals("acc_edenred", defaults.first { it.id == "card_edenred" }.linkedAccountId)
+        assertEquals("acc_sg", frenchDefaults.first { it.id == "card_amex" }.linkedAccountId)
+        assertEquals("acc_sg", frenchDefaults.first { it.id == "card_sg" }.linkedAccountId)
+        assertEquals("acc_edenred", frenchDefaults.first { it.id == "card_edenred" }.linkedAccountId)
     }
 
     @Test
@@ -1371,7 +1376,7 @@ class ExpenselessDomainTest {
                 holdingAccountId = "acc_pea" // Links directly to acc_pea -> don't double-count acc_pea.balance!
             )
         )
-        val cards = SeedData.defaultCards
+        val cards = SeedData.frenchEcosystemPreset().cards
         val amex = cards.first { it.id == "card_amex" }
         val txs = listOf(
             TransactionWithDetails(
@@ -1455,7 +1460,7 @@ class ExpenselessDomainTest {
                 averageBuyPrice = 480.0
             )
         )
-        val cards = SeedData.defaultCards
+        val cards = SeedData.frenchEcosystemPreset().cards
         val amex = cards.first { it.id == "card_amex" }
         val txs = listOf(
             TransactionWithDetails(
@@ -2775,5 +2780,163 @@ class ExpenselessDomainTest {
         assertEquals(1, restored.rentalProperties.size)
         assertEquals(150_000.0, restored.rentalProperties.first().purchasePrice, 0.01)
         assertEquals("prop_1", restored.transactions.first().propertyId)
+    }
+
+    @Test
+    fun neutralSeedDefaultsContainNoPersonalBankReferencesAndFrenchPresetIsOptIn() {
+        val forbiddenTerms = listOf("sg", "livret", "edenred", "amex", "revolut", "deloitte", "honfleur", "uber eats")
+
+        val allNeutralText = (
+            SeedData.defaultAccounts.flatMap { listOf(it.id, it.name) } +
+                SeedData.defaultCards.flatMap { listOf(it.id, it.name) } +
+                SeedData.defaultCategories.map { it.name } +
+                SeedData.sampleAccounts().flatMap { listOf(it.id, it.name) } +
+                SeedData.sampleIncomeSources().flatMap { listOf(it.id, it.title, it.targetAccountId.orEmpty()) } +
+                SeedData.sampleTransactions().flatMap { listOf(it.place, it.comments, it.cardId.orEmpty()) }
+            ).joinToString(" ").lowercase()
+
+        forbiddenTerms.forEach { term ->
+            assertFalse("Neutral defaults/demo must not contain '$term'", allNeutralText.contains(term))
+        }
+
+        assertEquals("acc_main_checking", SeedData.defaultAccounts.single().id)
+        assertEquals("Main Checking", SeedData.defaultAccounts.single().name)
+        assertEquals("Debit Card", SeedData.defaultCards.single().name)
+        assertEquals(1, SeedData.defaultCycleSetting.startDay)
+        assertEquals(2000.0, SeedData.defaultCycleSetting.monthlyBudget, 0.01)
+
+        // Opt-in French pack preserves expected regional accounts and caps
+        val frenchPack = SeedData.frenchEcosystemPreset()
+        assertEquals(26, frenchPack.cycleSetting.startDay)
+        assertTrue(frenchPack.accounts.any { it.name == "SG Checking" && it.type == "CHECKING" })
+        val livretA = frenchPack.accounts.first { it.name == "Livret A" }
+        assertEquals(22_950.0, livretA.regulatedCapAmount!!, 0.01)
+        assertEquals(2.4, livretA.apyPercent!!, 0.01)
+        assertTrue(frenchPack.cards.any { it.name == "AMEX" && it.settlementMode == "DEFERRED_MONTHLY" })
+    }
+
+    @Test
+    fun dynamicAccountResolutionWorksWithoutAccSg() {
+        val customAccounts = listOf(
+            AccountEntity(id = "acc_savings_1", name = "Emergency Fund", type = "SAVINGS", balance = 5000.0),
+            AccountEntity(id = "acc_chase", name = "Chase Checking", type = "CHECKING", balance = 1800.0),
+            AccountEntity(id = "acc_swile", name = "Work Meal Card", type = "VOUCHER", balance = 120.0)
+        )
+        assertEquals("acc_chase", AccountResolutionHelper.resolveDefaultCheckingAccountId(customAccounts))
+        assertEquals("acc_savings_1", AccountResolutionHelper.resolveDefaultSavingsAccountId(customAccounts))
+        assertEquals("acc_swile", AccountResolutionHelper.resolveDefaultVoucherAccountId(customAccounts))
+
+        // Archived checking is skipped cleanly
+        val withArchivedChecking = listOf(
+            AccountEntity(id = "acc_old", name = "Old", type = "CHECKING", isArchived = true),
+            AccountEntity(id = "acc_new", name = "New", type = "CHECKING", isArchived = false)
+        )
+        assertEquals("acc_new", AccountResolutionHelper.resolveDefaultCheckingAccountId(withArchivedChecking))
+    }
+
+    @Test
+    fun setupChecklistTracksProgressFromZeroToFive() {
+        val zero = SetupChecklistCalculator.compute(
+            accounts = SeedData.defaultAccounts,
+            cards = SeedData.defaultCards,
+            incomeSources = emptyList(),
+            transactionCount = 0,
+            cycleReviewed = false,
+            cardsReviewed = false,
+            isAppLockEnabled = false,
+            isPrivacyBlurEnabled = false
+        )
+        assertEquals(0, zero.completedCount)
+        assertEquals(5, zero.totalCount)
+        assertFalse(zero.isAllCompleted)
+
+        val step3 = SetupChecklistCalculator.compute(
+            accounts = listOf(AccountEntity(id = "acc_main_checking", name = "My Bank", type = "CHECKING", balance = 1200.0)),
+            cards = SeedData.defaultCards + CardEntity(id = "card_visa", name = "Visa", colorHex = "#000000", type = "DEBIT"),
+            incomeSources = emptyList(),
+            transactionCount = 0,
+            cycleReviewed = true,
+            cardsReviewed = false,
+            isAppLockEnabled = false,
+            isPrivacyBlurEnabled = false
+        )
+        assertEquals(3, step3.completedCount)
+
+        val five = SetupChecklistCalculator.compute(
+            accounts = listOf(
+                AccountEntity(id = "acc_main_checking", name = "My Bank", type = "CHECKING", balance = 1200.0),
+                AccountEntity(id = "acc_sav", name = "High Yield", type = "SAVINGS", balance = 3000.0)
+            ),
+            cards = SeedData.defaultCards,
+            incomeSources = listOf(
+                IncomeSourceEntity(id = "inc_1", title = "Salary", monthlyAmount = 3200.0, payDayOfMonth = 1)
+            ),
+            transactionCount = 0,
+            cycleReviewed = true,
+            cardsReviewed = true,
+            isAppLockEnabled = true,
+            isPrivacyBlurEnabled = false
+        )
+        assertEquals(5, five.completedCount)
+        assertTrue(five.isAllCompleted)
+    }
+
+    @Test
+    fun legacyBackupWithoutLinkedAccountResolvesCustomCheckingDynamically() {
+        val json = """
+            {
+              "schemaVersion": 8,
+              "appVersion": "2.12.0",
+              "exportedAtEpochMs": 1765000000000,
+              "accounts": [
+                {
+                  "id": "acc_custom_check",
+                  "name": "Everyday Checking",
+                  "type": "CHECKING",
+                  "colorHex": "#1E293B",
+                  "balance": 1500.0
+                }
+              ],
+              "cards": [
+                {
+                  "id": "card_custom_1",
+                  "name": "Rewards Visa",
+                  "type": "CREDIT",
+                  "settlementMode": "DEFERRED_MONTHLY"
+                }
+              ],
+              "income_sources": [
+                {
+                  "id": "inc_1",
+                  "title": "Paycheck",
+                  "monthlyAmount": 2800.0,
+                  "payDayOfMonth": 1
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val restored = AppBackupManager.importJson(json)
+        assertEquals("2.12.0", restored.appVersion)
+        assertEquals("acc_custom_check", restored.cards.single().linkedAccountId)
+        assertEquals("acc_custom_check", restored.incomeSources.single().targetAccountId)
+    }
+
+    @Test
+    fun csvParserFallsBackToExistingNeutralCardWhenColumnMissing() {
+        val csv = """
+            Date;Place;Comments;Amount;Card;Category
+            14/11/2026;Bakery;Morning croissant;6.50;;Dining
+        """.trimIndent()
+
+        val result = CsvTransferManager.parseCsv(
+            csvContent = csv,
+            existingCards = SeedData.defaultCards,
+            existingCategories = SeedData.defaultCategories
+        )
+
+        assertEquals(1, result.importedTransactions.size)
+        assertEquals("card_main_debit", result.importedTransactions.single().cardId)
+        assertTrue(result.newCards.isEmpty())
     }
 }

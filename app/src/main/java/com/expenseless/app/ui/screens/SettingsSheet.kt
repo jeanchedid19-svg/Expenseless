@@ -1,4 +1,4 @@
-package com.expenseless.app.ui.screens
+﻿package com.expenseless.app.ui.screens
 
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -32,12 +32,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
@@ -64,15 +66,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -85,15 +92,20 @@ import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.GeminiAdvisorService
+import com.expenseless.app.data.IncomeSourceEntity
 import com.expenseless.app.data.SubscriptionEntity
 import com.expenseless.app.domain.CardRewardsSummary
 import com.expenseless.app.domain.DriveConnectionMode
 import com.expenseless.app.domain.DriveSyncState
+import com.expenseless.app.domain.SetupHubSection
+import com.expenseless.app.ui.components.formatMaskedAmount
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
 import com.expenseless.app.ui.theme.WarmEmerald
+import com.expenseless.app.ui.theme.WarmIndigo
 import com.expenseless.app.ui.theme.WarmViolet
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -166,9 +178,20 @@ fun SettingsSheet(
     onToggleDriveAutoSync: (Boolean) -> Unit = {},
     onDisconnectDrive: () -> Unit = {},
     onCopyGeminiGemPrompt: () -> Unit = {},
-    onGenerateSnapshotPreview: () -> String = { "" }
+    onGenerateSnapshotPreview: () -> String = { "" },
+    initialSection: SetupHubSection = SetupHubSection.NONE,
+    incomeSources: List<IncomeSourceEntity> = emptyList(),
+    onRenameAccount: (AccountEntity, String) -> Unit = { _, _ -> },
+    onOpenManageAccount: (AccountEntity?) -> Unit = {},
+    onOpenAddIncome: () -> Unit = {},
+    onReplayFeatureTour: () -> Unit = {},
+    onImportCsv: () -> Unit = {},
+    onExportCsv: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    val sectionOffsets = remember { mutableStateMapOf<SetupHubSection, Int>() }
     val isNothing = isNothingTheme || LocalIsNothingTheme.current || appThemeStyle == "NOTHING"
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
     val sheetCorner = if (isNothing) 20.dp else 28.dp
@@ -181,6 +204,8 @@ fun SettingsSheet(
     var newCardName by remember { mutableStateOf("") }
     var editingCard by remember { mutableStateOf<CardEntity?>(null) }
     var showAddCardDialog by remember { mutableStateOf(false) }
+    var renamingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var renameAccountDraft by remember { mutableStateOf("") }
     var newCategoryName by remember { mutableStateOf("") }
     var showRestoreBackupConfirm by remember { mutableStateOf(false) }
 
@@ -196,6 +221,15 @@ fun SettingsSheet(
     var showDriveOAuthPanel by remember { mutableStateOf(false) }
     var previewSnapshotMarkdown by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(initialSection) {
+        if (initialSection != SetupHubSection.NONE) {
+            kotlinx.coroutines.delay(140)
+            sectionOffsets[initialSection]?.let { targetY ->
+                scrollState.animateScrollTo(targetY.coerceAtLeast(0))
+            }
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -205,7 +239,7 @@ fun SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -214,22 +248,69 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isNothing) "SETTINGS // v2.11.0 (DB v10)" else "Settings • v2.11.0 (DB v10)",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isNothing) "SETUP HUB // v2.12.0" else "Setup & Settings Hub",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "v2.12.0 (DB v10) • Local-first configuration",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
                 }
             }
 
+            // Quick jump pills for the 4 Setup Hub groups
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    SetupHubSection.APPEARANCE to "1. Core Setup",
+                    SetupHubSection.ACCOUNTS to "Accounts (${accounts.size})",
+                    SetupHubSection.AUTOMATION_SECURITY to "2. Security",
+                    SetupHubSection.AI_SYNC to "3. AI & Sync",
+                    SetupHubSection.DATA_HELP to "4. Data & Tour"
+                ).forEach { (sec, label) ->
+                    FilterChip(
+                        selected = initialSection == sec,
+                        onClick = {
+                            sectionOffsets[sec]?.let { y ->
+                                coroutineScope.launch { scrollState.animateScrollTo(y.coerceAtLeast(0)) }
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    )
+                }
+            }
+
+            // GROUP 1: CORE MONEY SETUP
+            SetupHubGroupBanner(
+                stepLabel = if (isNothing) "GROUP 01 // CORE MONEY SETUP" else "Group 1 • Core Money Setup",
+                subtitle = "Theme, currency, pay cycle, accounts, cards, categories & incomes",
+                accent = primaryAccent,
+                isNothing = isNothing
+            )
+
             // Appearance & Theme Selector
             Text(
-                text = if (isNothing) "00 / SELECT THEME" else "Appearance & Theme",
+                text = if (isNothing) "01A / APPEARANCE & THEME" else "Appearance & Theme",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.APPEARANCE] = coords.positionInParent().y.toInt()
+                }
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -275,9 +356,12 @@ fun SettingsSheet(
 
             // 1. Billing Cycle, Currency & Budget
             Text(
-                text = if (isNothing) "01 / PAY CYCLE, CURRENCY & BUDGET" else "Pay Cycle, Currency & Budget",
+                text = if (isNothing) "01B / PAY CYCLE, CURRENCY & BUDGET" else "Pay Cycle, Currency & Budget",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.CYCLE_BUDGET] = coords.positionInParent().y.toInt()
+                }
             )
 
             FlowRow(
@@ -363,11 +447,94 @@ fun SettingsSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
+            // Accounts & Vaults Management inside Setup Hub
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        sectionOffsets[SetupHubSection.ACCOUNTS] = coords.positionInParent().y.toInt()
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isNothing) "01C / ACCOUNTS & VAULTS (${accounts.size})" else "Accounts & Vaults (${accounts.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Rename checking, savings, voucher, or investment accounts anytime.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { onOpenManageAccount(null) }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isNothing) "NEW VAULT" else "Add Vault")
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                accounts.filter { !it.isArchived }.forEach { account ->
+                    val linkedCount = cards.count { it.linkedAccountId == account.id }
+                    Surface(
+                        shape = RoundedCornerShape(buttonCorner),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenManageAccount(account) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${account.type} • ${formatMaskedAmount(account.balance, currencySymbol)} • $linkedCount linked card${if (linkedCount == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    renamingAccount = account
+                                    renameAccountDraft = account.name
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Rename ${account.name}",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = primaryAccent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
             // 2. Payment Cards Management
             Text(
-                text = if (isNothing) "02 / PAYMENT CARDS (${cards.size})" else "Payment Cards (${cards.size})",
+                text = if (isNothing) "01D / PAYMENT CARDS (${cards.size})" else "Payment Cards (${cards.size})",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.CARDS] = coords.positionInParent().y.toInt()
+                }
             )
             Text(
                 text = "Tap any card to configure Immediate vs Deferred Monthly debit timing & linked account.",
@@ -471,9 +638,12 @@ fun SettingsSheet(
 
             // 3. Categories Management
             Text(
-                text = if (isNothing) "03 / CATEGORIES (${categories.size})" else "Categories (${categories.size})",
+                text = if (isNothing) "01E / CATEGORIES (${categories.size})" else "Categories (${categories.size})",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.CATEGORIES] = coords.positionInParent().y.toInt()
+                }
             )
 
             FlowRow(
@@ -527,11 +697,67 @@ fun SettingsSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-            // 04 / QUICK ACCESS & NOTIFICATIONS
-            Text(
-                text = if (isNothing) "04 / QUICK ACCESS & NOTIFICATIONS" else "Quick Access & Security",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            // Recurring Incomes quick access inside Group 1
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        sectionOffsets[SetupHubSection.INCOMES] = coords.positionInParent().y.toInt()
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isNothing) "01F / RECURRING INCOMES (${incomeSources.size})" else "Recurring Incomes (${incomeSources.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Paychecks and recurring deposits drive your Safe-to-Spend forecast.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = onOpenAddIncome) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isNothing) "ADD PAY" else "Add Income")
+                }
+            }
+            if (incomeSources.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    incomeSources.forEach { src ->
+                        Surface(
+                            shape = RoundedCornerShape(buttonCorner),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Text(
+                                text = "${src.title} • ${formatMaskedAmount(src.monthlyAmount, currencySymbol)} (Day ${src.payDayOfMonth})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // GROUP 2: AUTOMATION & SECURITY
+            SetupHubGroupBanner(
+                stepLabel = if (isNothing) "GROUP 02 // AUTOMATION & SECURITY" else "Group 2 • Automation & Security",
+                subtitle = "Quick-add widget, bank notifications, daily digest & biometric lock",
+                accent = WarmIndigo,
+                isNothing = isNothing,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.AUTOMATION_SECURITY] = coords.positionInParent().y.toInt()
+                }
             )
 
             Surface(
@@ -591,7 +817,7 @@ fun SettingsSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Suggests 1-tap logging when AMEX, SG, Edenred or Revolut alerts arrive",
+                                text = "Suggests 1-tap logging when bank, card, or wallet payment alerts arrive",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -824,141 +1050,16 @@ fun SettingsSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-            // 5. Full App Backup & Database Actions
-            Text(
-                text = if (isNothing) "05 / BACKUP & DATABASE ACTIONS" else "Backup & Database Actions",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            // GROUP 3: OPTIONAL AI & CLOUD SYNC
+            SetupHubGroupBanner(
+                stepLabel = if (isNothing) "GROUP 03 // OPTIONAL AI & CLOUD SYNC" else "Group 3 • Optional AI & Cloud Sync",
+                subtitle = "Bring-your-own Gemini key, Google Drive brief & optional Finnhub quotes",
+                accent = WarmViolet,
+                isNothing = isNothing,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.AI_SYNC] = coords.positionInParent().y.toInt()
+                }
             )
-
-            Text(
-                text = "Export or restore your full app state (cards, categories, cycles, plans, subscriptions, loans, transactions & NDF batches) as JSON.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onExportFullBackup,
-                    shape = RoundedCornerShape(buttonCorner),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isNothing) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        },
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isNothing) "EXPORT JSON" else "Export JSON",
-                        fontFamily = buttonFont,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                OutlinedButton(
-                    onClick = { showRestoreBackupConfirm = true },
-                    shape = RoundedCornerShape(buttonCorner),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isNothing) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        },
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isNothing) "RESTORE JSON" else "Restore JSON",
-                        fontFamily = buttonFont,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onRestoreSampleData,
-                    shape = RoundedCornerShape(buttonCorner),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isNothing) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        },
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = if (isNothing) "LOAD SAMPLE" else "Load sample",
-                        fontFamily = buttonFont,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                OutlinedButton(
-                    onClick = onClearAllData,
-                    shape = RoundedCornerShape(buttonCorner),
-                    border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isNothing) {
-                            Color.Transparent
-                        } else {
-                            primaryAccent.copy(alpha = 0.08f)
-                        },
-                        contentColor = primaryAccent
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = if (isNothing) "CLEAR ALL" else "Clear all",
-                        fontFamily = buttonFont,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            OutlinedButton(
-                onClick = onReplayOnboarding,
-                shape = RoundedCornerShape(buttonCorner),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (isNothing) {
-                        Color.Transparent
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    },
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (isNothing) "RE-RUN SETUP WIZARD" else "Re-run setup wizard",
-                    fontFamily = buttonFont,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
             // 6. Gemini 3.8 Flash Advisor (Opt-In BYOK)
             val geminiAccent = if (isNothing) NothingRed else WarmViolet
@@ -1633,6 +1734,178 @@ fun SettingsSheet(
                 }
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            // GROUP 4: DATA & HELP
+            SetupHubGroupBanner(
+                stepLabel = if (isNothing) "GROUP 04 // DATA, BACKUPS & HELP" else "Group 4 • Data, Backups & Help",
+                subtitle = "Replay visual tour, import/export CSV, JSON backup & generic demo data",
+                accent = WarmEmerald,
+                isNothing = isNothing,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsets[SetupHubSection.DATA_HELP] = coords.positionInParent().y.toInt()
+                }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onReplayFeatureTour,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isNothing) "APP TOUR" else "Replay Tutorial",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        fontSize = 12.sp
+                    )
+                }
+                OutlinedButton(
+                    onClick = onReplayOnboarding,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isNothing) "SETUP WIZARD" else "Setup Wizard",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onImportCsv,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "IMPORT CSV" else "Import CSV",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onExportCsv,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "EXPORT CSV" else "Export CSV",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onExportFullBackup,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "EXPORT JSON" else "Export JSON",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showRestoreBackupConfirm = true },
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isNothing) "RESTORE JSON" else "Restore JSON",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onRestoreSampleData,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isNothing) "DEMO DATA" else "Load Demo Data",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onClearAllData,
+                    shape = RoundedCornerShape(buttonCorner),
+                    border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isNothing) Color.Transparent else primaryAccent.copy(alpha = 0.08f),
+                        contentColor = primaryAccent
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isNothing) "CLEAR ALL" else "Clear all",
+                        fontFamily = buttonFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(cardCorner),
                 color = WarmEmerald.copy(alpha = 0.12f),
@@ -1810,6 +2083,57 @@ fun SettingsSheet(
         )
     }
 
+    renamingAccount?.let { accountToRename ->
+        AlertDialog(
+            onDismissRequest = { renamingAccount = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = if (isNothing) "RENAME ACCOUNT" else "Rename Account",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Update the display name for ${accountToRename.name} (${accountToRename.type}).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = renameAccountDraft,
+                        onValueChange = { renameAccountDraft = it },
+                        label = { Text("Account Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(buttonCorner),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRenameAccount(accountToRename, renameAccountDraft)
+                        renamingAccount = null
+                    },
+                    enabled = renameAccountDraft.trim().isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(buttonCorner)
+                ) {
+                    Text(if (isNothing) "SAVE" else "Save", fontFamily = buttonFont, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingAccount = null }) {
+                    Text(if (isNothing) "CANCEL" else "Cancel", fontFamily = buttonFont)
+                }
+            }
+        )
+    }
+
     if (showAddCardDialog) {
         AddCardDialog(
             initialName = newCardName,
@@ -1824,6 +2148,37 @@ fun SettingsSheet(
             },
             onDismiss = { showAddCardDialog = false }
         )
+    }
+}
+
+@Composable
+private fun SetupHubGroupBanner(
+    stepLabel: String,
+    subtitle: String,
+    accent: Color,
+    isNothing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(if (isNothing) 8.dp else 14.dp),
+        color = accent.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = stepLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                color = accent
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -1901,9 +2256,9 @@ fun CsvImportGuideDialog(
                             text = "1. Date      (dd/MM/yyyy or yyyy-MM-dd)\n" +
                                 "2. Place     (Merchant name)\n" +
                                 "3. Comments  (Optional notes)\n" +
-                                "4. Amount    (e.g. 65.00 or -75.00 for NDF)\n" +
-                                "5. Card      (e.g. AMEX, SG, Edenred)\n" +
-                                "6. Category  (e.g. Groceries, NDF)",
+                                "4. Amount    (e.g. 65.00 or -75.00 for Refund)\n" +
+                                "5. Card      (e.g. Debit Card, Visa, Credit Card)\n" +
+                                "6. Category  (e.g. Groceries, Work & Reimbursable)",
                             fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.labelSmall
                         )

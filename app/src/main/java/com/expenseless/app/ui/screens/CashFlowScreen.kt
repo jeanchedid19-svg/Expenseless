@@ -885,12 +885,28 @@ private fun AccountVaultCard(
                     }
                 }
 
-                Text(
-                    text = formatMaskedAmount(account.balance, currencySymbol),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = formatMaskedAmount(account.balance, currencySymbol),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Rename or edit ${account.name}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
 
             when (account.type) {
@@ -1040,9 +1056,9 @@ private fun AccountVaultCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onEdit) {
-                    Icon(Icons.Default.CreditCard, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (linkedCards.isEmpty()) "Link Cards" else "Edit / Link")
+                    Text(if (linkedCards.isEmpty()) "Rename & Link" else "Rename & Link")
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 OutlinedButton(

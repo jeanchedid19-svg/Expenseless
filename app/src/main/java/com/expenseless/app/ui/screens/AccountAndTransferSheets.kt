@@ -176,7 +176,7 @@ fun ManageAccountSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (editingAccount == null) "Add Account or Vault" else "Edit Account",
+                    text = if (editingAccount == null) "Add Account or Vault" else "Rename & Edit Account",
                     style = MaterialTheme.typography.titleLarge,
                     fontFamily = titleFont,
                     fontWeight = FontWeight.Bold
@@ -190,7 +190,7 @@ fun ManageAccountSheet(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Account Name") },
-                placeholder = { Text("e.g., SG Checking, Livret A, PEA") },
+                placeholder = { Text("e.g., Main Checking, High-Yield Savings") },
                 singleLine = true,
                 shape = RoundedCornerShape(buttonCorner),
                 modifier = Modifier.fillMaxWidth()

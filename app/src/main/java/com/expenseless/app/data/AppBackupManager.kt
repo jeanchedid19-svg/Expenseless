@@ -1,11 +1,12 @@
 package com.expenseless.app.data
 
+import com.expenseless.app.domain.AccountResolutionHelper
 import com.expenseless.app.domain.InstallmentPlanManager
 import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "2.11.0",
+    val appVersion: String = "2.12.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -340,12 +341,33 @@ object AppBackupManager {
         val appVersion = root.stringOr("appVersion", "1.4.0")
         val exportedAt = root.longOr("exportedAtEpochMs", System.currentTimeMillis())
 
+        val accounts = root.arrayOfObjects("accounts").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AccountEntity(
+                id = id,
+                name = obj.stringOr("name", "Account"),
+                type = obj.stringOr("type", "CHECKING"),
+                colorHex = obj.stringOr("colorHex", "#1E293B"),
+                balance = obj.doubleOr("balance", 0.0),
+                minimumBuffer = obj.doubleOr("minimumBuffer", 0.0).coerceAtLeast(0.0),
+                targetBalance = obj.doubleOrNull("targetBalance"),
+                apyPercent = obj.doubleOrNull("apyPercent"),
+                lastReconciledEpochMs = obj.longOr("lastReconciledEpochMs", exportedAt),
+                isArchived = obj.booleanOr("isArchived", false),
+                regulatedCapAmount = obj.doubleOrNull("regulatedCapAmount")?.coerceAtLeast(0.0),
+                ytdInterestSeed = obj.doubleOr("ytdInterestSeed", 0.0).coerceAtLeast(0.0),
+                openedDateEpochDay = obj.longOrNull("openedDateEpochDay")
+            )
+        }
+        val defaultCheckingAccountId = AccountResolutionHelper.resolveDefaultCheckingAccountId(accounts)
+        val defaultVoucherAccountId = AccountResolutionHelper.resolveDefaultVoucherAccountId(accounts)
+
         val cycleObj = root.objectOrNull("cycle_settings")
         val cycleSetting = cycleObj?.let { obj ->
             CycleSettingEntity(
                 id = obj.intOr("id", 1),
-                startDay = obj.intOr("startDay", 26).coerceIn(1, 28),
-                monthlyBudget = obj.doubleOr("monthlyBudget", 2200.0).coerceAtLeast(0.0)
+                startDay = obj.intOr("startDay", 1).coerceIn(1, 28),
+                monthlyBudget = obj.doubleOr("monthlyBudget", 2000.0).coerceAtLeast(0.0)
             )
         }
 
@@ -365,9 +387,9 @@ object AppBackupManager {
                 else -> 2
             }
             val inferredLinkedAccount = when {
-                inferredMode == "RINGFENCED" -> "acc_edenred"
+                inferredMode == "RINGFENCED" -> defaultVoucherAccountId
                 id == "card_revolut" || nameLower.contains("revolut") -> null
-                else -> "acc_sg"
+                else -> defaultCheckingAccountId
             }
             CardEntity(
                 id = id,
@@ -498,7 +520,7 @@ object AppBackupManager {
             val parsedTargetAccount = if (obj.containsKey("targetAccountId")) {
                 obj.stringOrNull("targetAccountId")
             } else {
-                "acc_sg"
+                defaultCheckingAccountId
             }
             IncomeSourceEntity(
                 id = id,
@@ -534,25 +556,6 @@ object AppBackupManager {
                 averageBuyPrice = obj.doubleOr("averageBuyPrice", 0.0).coerceAtLeast(0.0),
                 holdingAccountId = obj.stringOrNull("holdingAccountId"),
                 targetAllocationPercent = obj.doubleOrNull("targetAllocationPercent")?.coerceIn(0.0, 100.0)
-            )
-        }
-
-        val accounts = root.arrayOfObjects("accounts").mapNotNull { obj ->
-            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            AccountEntity(
-                id = id,
-                name = obj.stringOr("name", "Account"),
-                type = obj.stringOr("type", "CHECKING"),
-                colorHex = obj.stringOr("colorHex", "#1E293B"),
-                balance = obj.doubleOr("balance", 0.0),
-                minimumBuffer = obj.doubleOr("minimumBuffer", 0.0).coerceAtLeast(0.0),
-                targetBalance = obj.doubleOrNull("targetBalance"),
-                apyPercent = obj.doubleOrNull("apyPercent"),
-                lastReconciledEpochMs = obj.longOr("lastReconciledEpochMs", exportedAt),
-                isArchived = obj.booleanOr("isArchived", false),
-                regulatedCapAmount = obj.doubleOrNull("regulatedCapAmount")?.coerceAtLeast(0.0),
-                ytdInterestSeed = obj.doubleOr("ytdInterestSeed", 0.0).coerceAtLeast(0.0),
-                openedDateEpochDay = obj.longOrNull("openedDateEpochDay")
             )
         }
 
