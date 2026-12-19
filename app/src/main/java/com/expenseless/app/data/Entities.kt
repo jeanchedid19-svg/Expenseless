@@ -176,6 +176,67 @@ data class PendingBankDetectionEntity(
     val dedupKey: String
 )
 
+@Entity(
+    tableName = "category_envelopes",
+    indices = [
+        Index(value = ["categoryId"], unique = true)
+    ]
+)
+data class CategoryEnvelopeEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val categoryId: String,
+    val monthlyCap: Double,
+    val rolloverMode: String = "RESET_MONTHLY", // "RESET_MONTHLY", "ROLLOVER_SURPLUS", "ROLLOVER_BOTH", "SINKING_FUND"
+    val rolloverCap: Double? = null,
+    val sinkingTargetAmount: Double? = null,
+    val sinkingTargetDateEpochDay: Long? = null,
+    val sinkingLinkedAccountId: String? = null,
+    val currentBalanceCarryover: Double = 0.0,
+    val isActive: Boolean = true,
+    val sortOrder: Int = 0
+)
+
+@Entity(
+    tableName = "envelope_cycle_snapshots",
+    indices = [
+        Index(value = ["envelopeId", "cycleStartEpochDay"], unique = true)
+    ]
+)
+data class EnvelopeCycleSnapshotEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val envelopeId: String,
+    val cycleStartEpochDay: Long,
+    val cycleEndEpochDay: Long,
+    val cycleLabel: String,
+    val openingCarryover: Double,
+    val allocatedCap: Double,
+    val spentAmount: Double,
+    val closingCarryover: Double,
+    val settledAtEpochMs: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "impulse_items",
+    indices = [
+        Index(value = ["status"])
+    ]
+)
+data class ImpulseItemEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val estimatedAmount: Double,
+    val categoryId: String? = null,
+    val preferredCardId: String? = null,
+    val merchantUrlOrNote: String = "",
+    val reasonNote: String = "",
+    val coolingDays: Int = 14, // 7, 14, 30
+    val addedAtEpochDay: Long,
+    val unlockAtEpochDay: Long,
+    val status: String = "COOLING", // "COOLING", "READY", "RESISTED", "PURCHASED", "EXPIRED"
+    val resolvedAtEpochDay: Long? = null,
+    val linkedTransactionId: String? = null
+)
+
 @Entity(tableName = "subscriptions")
 data class SubscriptionEntity(
     @PrimaryKey val id: String,

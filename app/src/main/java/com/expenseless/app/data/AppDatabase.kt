@@ -29,9 +29,12 @@ import kotlinx.coroutines.launch
         TaxMilestoneEntity::class,
         RentalPropertyEntity::class,
         ReceiptAttachmentEntity::class,
-        PendingBankDetectionEntity::class
+        PendingBankDetectionEntity::class,
+        CategoryEnvelopeEntity::class,
+        EnvelopeCycleSnapshotEntity::class,
+        ImpulseItemEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,6 +42,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
     abstract fun receiptDao(): ReceiptDao
     abstract fun pendingDetectionDao(): PendingDetectionDao
+    abstract fun envelopeDao(): EnvelopeDao
+    abstract fun impulseDao(): ImpulseDao
 
     companion object {
         @Volatile
@@ -505,6 +510,71 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `category_envelopes` (
+                        `id` TEXT NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `monthlyCap` REAL NOT NULL,
+                        `rolloverMode` TEXT NOT NULL DEFAULT 'RESET_MONTHLY',
+                        `rolloverCap` REAL,
+                        `sinkingTargetAmount` REAL,
+                        `sinkingTargetDateEpochDay` INTEGER,
+                        `sinkingLinkedAccountId` TEXT,
+                        `currentBalanceCarryover` REAL NOT NULL DEFAULT 0.0,
+                        `isActive` INTEGER NOT NULL DEFAULT 1,
+                        `sortOrder` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_category_envelopes_categoryId` ON `category_envelopes` (`categoryId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `envelope_cycle_snapshots` (
+                        `id` TEXT NOT NULL,
+                        `envelopeId` TEXT NOT NULL,
+                        `cycleStartEpochDay` INTEGER NOT NULL,
+                        `cycleEndEpochDay` INTEGER NOT NULL,
+                        `cycleLabel` TEXT NOT NULL,
+                        `openingCarryover` REAL NOT NULL,
+                        `allocatedCap` REAL NOT NULL,
+                        `spentAmount` REAL NOT NULL,
+                        `closingCarryover` REAL NOT NULL,
+                        `settledAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_envelope_cycle_snapshots_envelopeId_cycleStartEpochDay` ON `envelope_cycle_snapshots` (`envelopeId`, `cycleStartEpochDay`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `impulse_items` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `estimatedAmount` REAL NOT NULL,
+                        `categoryId` TEXT,
+                        `preferredCardId` TEXT,
+                        `merchantUrlOrNote` TEXT NOT NULL DEFAULT '',
+                        `reasonNote` TEXT NOT NULL DEFAULT '',
+                        `coolingDays` INTEGER NOT NULL DEFAULT 14,
+                        `addedAtEpochDay` INTEGER NOT NULL,
+                        `unlockAtEpochDay` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL DEFAULT 'COOLING',
+                        `resolvedAtEpochDay` INTEGER,
+                        `linkedTransactionId` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_impulse_items_status` ON `impulse_items` (`status`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -515,7 +585,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                         MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                        MIGRATION_9_10, MIGRATION_10_11
+                        MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {

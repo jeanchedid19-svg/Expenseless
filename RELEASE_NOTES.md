@@ -1,29 +1,20 @@
-# Expenseless v3.0.0 — Smart Capture & Zero-Friction Logging
+# Expenseless v3.1.0 — Budgeting Intelligence & Mindful Spending
 
 ## New Features
-- **Pure-Domain Receipt & Invoice OCR Parser (`ReceiptOcrParser.kt`)**:
-  - Parses French & English receipts (`TOTAL TTC`, `NET A PAYER`, `MONTANT TOTAL`, `TOTAL DUE`), statutory TVA/VAT rates (`2.1%`, `5.5%`, `10%`, `20%`), and dates (`DD/MM/YYYY`, `YYYY-MM-DD`, French month names).
-  - Automatically splits meal-voucher-eligible items (Edenred / Swile) against the configurable daily cap (`25.00 €` default) and computes the personal complement.
-- **Natural-Language & Voice Quick-Entry Parser (`NaturalLanguageExpenseParser.kt`)**:
-  - Bilingual multi-card split lexer (e.g., `"32€ Carrefour, 19€ Edenred rest AMEX #Paris ndf"`) with remainder inference, mismatch warnings, `#TripTag`, `NDF` markers, and relative FR/EN dates.
-  - Shared `MerchantCategoryMatcher.kt` for merchant-to-category resolution across voice/NL input and bank alerts.
-- **Bank Push Auto-Classification 2.0 (`BankNotificationParser.kt`, `PendingDetectionDao.kt`, `PendingDetectionsChipBar.kt`)**:
-  - Classifies BoursoBank, Société Générale, AMEX, Revolut, Edenred/Swile, and Google Wallet pushes into `DEBIT`, `CREDIT_INCOME`, `REFUND`, or `IGNORED_SECURITY` (dropping OTP / 3-D Secure / SafeKey alerts immediately).
-  - Persists pending detections in Room with a 90-second dedup key and displays dismissible floating quick-confirm chips (`PendingDetectionsChipBar.kt`).
-- **Burn-Rate Notification Foundation (`BurnRateNotificationFormatter.kt`, `QuickLogReceiver.kt`)**:
-  - Formats safe daily allowance, cycle progress, and redacted lock-screen copy.
-  - Adds `ACTION_MICRO_QUICK_LOG` and `ACTION_UNDO_QUICK_LOG` handlers to `QuickLogReceiver.kt` with atomic `AccountBalanceCoordinator` updates and widget refreshes.
+- **Category Envelopes with Cycle Rollover & Sinking Funds (`CategoryEnvelopeCalculator.kt`, `EnvelopeDao.kt`, `EnvelopeManagerSheet.kt`)**:
+  - Supports all 4 rollover strategies: `RESET_MONTHLY`, `ROLLOVER_SURPLUS`, `ROLLOVER_BOTH`, and `SINKING_FUND` with optional `rolloverCap` and suggested monthly contribution math.
+  - Added `envelope_cycle_snapshots` with unique `(envelopeId, cycleStartEpochDay)` indexing for idempotent cycle settlement.
+- **Burn Trajectory & "What-If" Simulator (`BurnTrajectoryCalculator.kt`, `WhatIfSimulatorSheet.kt`)**:
+  - Computes ideal vs. actual vs. projected end-of-cycle spending, projected zero-day, and pace status (`ON_PACE`, `CAUTION`, `OVERSPEND`).
+  - Stateless `simulateWhatIf(...)` previews Safe Daily Allowance delta, 3× installment preview, and sends tempting purchases straight to the Cooling-Off Locker.
+- **Impulse Cooling-Off Locker (`ImpulseLockerCalculator.kt`, `ImpulseDao.kt`, `ImpulseLockerSheet.kt`)**:
+  - Tracks cooling items (`7`, `14`, or `30` days), auto-transitions to `READY` on unlock day, and computes total resisted savings, resist rate %, and 10-year compound opportunity cost at 7%.
 
-## Architecture, Persistence & Safety
-- **Room `AppDatabase v11` (`MIGRATION_10_11`)**:
-  - Added `vatAmount` and `vatRatePercent` columns to `transactions`.
-  - Added `receipt_attachments` and `pending_bank_detections` tables with indexed lookup columns (`transactionId`, `splitGroupId`, `status`, `dedupKey`).
-  - Introduced domain-scoped `ReceiptDao.kt`, `PendingDetectionDao.kt`, and centralized `PreferencesKeys.kt`.
-  - Removed unconditional `.fallbackToDestructiveMigration()` from `AppDatabase.kt` to protect user financial records.
-- **Platform Readiness**:
-  - Added CameraX (`1.4.1`) and ML Kit Text Recognition (`16.0.1`) dependencies in `gradle/libs.versions.toml` and `app/build.gradle.kts`.
-  - Added `CAMERA` and `RECORD_AUDIO` permissions, `FileProvider` (`res/xml/file_paths.xml`), and `ACTION_SCAN_RECEIPT` intent support in `AndroidManifest.xml`.
-  - Bumped `AppBackupManager.CURRENT_SCHEMA_VERSION` from `8` to `9` (`appVersion = "3.0.0"`).
+## Architecture & Persistence
+- **Room `AppDatabase v12` (`MIGRATION_11_12`)**:
+  - Added `category_envelopes`, `envelope_cycle_snapshots`, and `impulse_items` tables with indexed lookup columns.
+  - Bumped `AppBackupManager.CURRENT_SCHEMA_VERSION` from `9` to `10` (`appVersion = "3.1.0"`).
+  - Zero new Gradle dependencies (pure Kotlin domain + Compose Material 3).
 
 ## Testing
-- Added pure JVM unit test suites: `ReceiptOcrParserTest.kt`, `NaturalLanguageExpenseParserTest.kt`, `BankNotificationParserTest.kt`, and `BurnRateNotificationFormatterTest.kt`.
+- Added pure JVM unit test suites: `CategoryEnvelopeCalculatorTest.kt`, `BurnTrajectoryCalculatorTest.kt`, and `ImpulseLockerCalculatorTest.kt`.
