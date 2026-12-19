@@ -13,7 +13,8 @@ class NaturalLanguageExpenseParserTest {
 
     private val cards = listOf(
         CardEntity(id = "c_edenred", name = "Edenred", colorHex = "#FF0000", type = "MEAL_VOUCHER", billingCutoffDay = 25),
-        CardEntity(id = "c_amex", name = "AMEX", colorHex = "#0000FF", type = "DEFERRED", billingCutoffDay = 25)
+        CardEntity(id = "c_amex", name = "AMEX", colorHex = "#0000FF", type = "DEFERRED", billingCutoffDay = 25),
+        CardEntity(id = "c_sg", name = "SG", colorHex = "#111111", type = "IMMEDIATE", billingCutoffDay = 25)
     )
     private val categories = listOf(
         CategoryEntity(id = "cat_groceries", name = "Groceries", colorHex = "#00FF00", iconName = "shopping_cart"),
@@ -53,5 +54,17 @@ class NaturalLanguageExpenseParserTest {
         assertEquals(50.0, cmd.totalAmount!!, 0.01)
         assertEquals(2, cmd.legs.size)
         assertFalse(cmd.warnings.isEmpty())
+    }
+
+    @Test
+    fun resolvesSingleCardMentionAfterComma() {
+        val cmd = NaturalLanguageExpenseParser.parse(
+            input = "15€ McDonald's, SG",
+            cards = cards,
+            categories = categories
+        )
+        assertEquals(15.0, cmd.totalAmount!!, 0.01)
+        assertEquals("McDonald's", cmd.place)
+        assertEquals("c_sg", cmd.primaryCardId)
     }
 }

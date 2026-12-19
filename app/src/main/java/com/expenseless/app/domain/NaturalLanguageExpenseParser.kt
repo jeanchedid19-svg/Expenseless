@@ -18,6 +18,7 @@ data class ParsedExpenseCommand(
     val place: String,
     val totalAmount: Double?,
     val legs: List<ParsedPaymentLeg>,
+    val primaryCardId: String? = null,
     val categoryId: String?,
     val dateEpochDay: Long?,
     val isNdf: Boolean,
@@ -125,6 +126,7 @@ object NaturalLanguageExpenseParser {
         }
 
         val place = extractPlace(splitParts.firstOrNull() ?: raw, tripTag)
+        val primaryCardId = legs.firstOrNull()?.cardId ?: findCardMentionInParts(splitParts, raw, cards)?.id
         val categoryId = MerchantCategoryMatcher.resolveCategoryId(place, categories)
             ?: MerchantCategoryMatcher.resolveCategoryId(raw, categories)
 
@@ -132,12 +134,13 @@ object NaturalLanguageExpenseParser {
         if (firstAmount != null && firstAmount > 0.0) confidence += 0.35f
         if (place.isNotBlank()) confidence += 0.25f
         if (categoryId != null) confidence += 0.1f
-        if (legs.isNotEmpty()) confidence += 0.1f
+        if (legs.isNotEmpty() || primaryCardId != null) confidence += 0.1f
 
         return ParsedExpenseCommand(
             place = place,
             totalAmount = firstAmount?.let { round2(it) },
             legs = legs,
+            primaryCardId = primaryCardId,
             categoryId = categoryId,
             dateEpochDay = dateEpochDay,
             isNdf = isNdf,
@@ -146,6 +149,26 @@ object NaturalLanguageExpenseParser {
             confidence = confidence.coerceIn(0f, 1f),
             warnings = warnings
         )
+    }
+
+    private fun findCardMentionInParts(
+        splitParts: List<String>,
+        raw: String,
+        cards: List<CardEntity>
+    ): CardEntity? {
+        // Check trailing comma/connector segments first (e.g. "15€ McDonald's, SG")
+        for (part in splitParts.drop(1)) {
+            val cleaned = part.replace(Regex("""\b(?:on|sur|avec|with|par|card|carte)\b""", RegexOption.IGNORE_CASE), " ").trim()
+            if (cleaned.isNotEmpty()) {
+                matchCard(cleaned, cards)?.let { return it }
+            }
+        }
+        // Fallback: word-boundary match of any card name/alias anywhere in raw input
+        val words = raw.split(Regex("""[\s,.;:!?()]+""")).filter { it.length >= 2 }
+        for (word in words.asReversed()) {
+            matchCard(word, cards)?.let { return it }
+        }
+        return null
     }
 
     private fun extractPlace(head: String, tripTag: String?): String {

@@ -227,7 +227,7 @@ fun AddTransactionSheet(
                     parsed.totalAmount?.let { amountText = String.format(java.util.Locale.US, "%.2f", it) }
                     if (parsed.place.isNotBlank()) place = parsed.place
                     parsed.categoryId?.let { selectedCategoryId = it }
-                    parsed.legs.firstOrNull()?.cardId?.let { selectedCardId = it }
+                    (parsed.primaryCardId ?: parsed.legs.firstOrNull()?.cardId)?.let { selectedCardId = it }
                     parsed.dateEpochDay?.let { selectedDate = LocalDate.ofEpochDay(it) }
                     if (parsed.isNdf) isNegativeSign = true
                     if (!parsed.tripTag.isNullOrBlank()) tripTagInput = parsed.tripTag
@@ -307,7 +307,7 @@ fun AddTransactionSheet(
                                 liveParsed.totalAmount?.let { amountText = String.format(java.util.Locale.US, "%.2f", it) }
                                 if (liveParsed.place.isNotBlank()) place = liveParsed.place
                                 liveParsed.categoryId?.let { selectedCategoryId = it }
-                                liveParsed.legs.firstOrNull()?.cardId?.let { selectedCardId = it }
+                                (liveParsed.primaryCardId ?: liveParsed.legs.firstOrNull()?.cardId)?.let { selectedCardId = it }
                                 liveParsed.dateEpochDay?.let { selectedDate = LocalDate.ofEpochDay(it) }
                                 if (liveParsed.isNdf) isNegativeSign = true
                                 if (!liveParsed.tripTag.isNullOrBlank()) tripTagInput = liveParsed.tripTag

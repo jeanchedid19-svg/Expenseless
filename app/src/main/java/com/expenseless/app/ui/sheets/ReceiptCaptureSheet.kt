@@ -1,11 +1,14 @@
 package com.expenseless.app.ui.sheets
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -144,6 +147,36 @@ fun ReceiptCaptureSheet(
         }
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            try {
+                cameraLauncher.launch(null)
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Unable to open camera"
+            }
+        } else {
+            errorMessage = "Camera permission is required to scan receipts. You can still use Gallery."
+        }
+    }
+
+    fun launchCameraWithPermissionCheck() {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            try {
+                cameraLauncher.launch(null)
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Unable to open camera"
+            }
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
@@ -170,7 +203,7 @@ fun ReceiptCaptureSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = { cameraLauncher.launch(null) },
+                    onClick = { launchCameraWithPermissionCheck() },
                     modifier = Modifier.weight(1f),
                     enabled = !isProcessing
                 ) {
