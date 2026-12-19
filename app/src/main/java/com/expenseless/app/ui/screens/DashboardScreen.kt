@@ -182,6 +182,7 @@ fun DashboardScreen(
             val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             var envelopeStatuses by remember { mutableStateOf<List<com.expenseless.app.domain.EnvelopeStatus>>(emptyList()) }
+            var allCategoryNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
             var impulseSummary by remember {
                 mutableStateOf(
                     com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
@@ -205,6 +206,8 @@ fun DashboardScreen(
                             showEnvelopes = true
                             scope.launch {
                                 val today = java.time.LocalDate.now().toEpochDay()
+                                val cats = db.expenseDao().getAllCategoriesOnce()
+                                allCategoryNames = cats.associate { it.id to it.name }
                                 val envs = db.envelopeDao().getAllOnce()
                                 val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
                                 envelopeStatuses = envs.map {
@@ -303,7 +306,37 @@ fun DashboardScreen(
             if (showEnvelopes) {
                 com.expenseless.app.ui.sheets.EnvelopeManagerSheet(
                     statuses = envelopeStatuses,
-                    categoryNames = summary.categoryBreakdowns.associate { it.categoryId to it.categoryName },
+                    categoryNames = allCategoryNames.ifEmpty {
+                        summary.categoryBreakdowns.associate { it.categoryId to it.categoryName }
+                    },
+                    onUpsertEnvelope = { env ->
+                        scope.launch {
+                            db.envelopeDao().upsert(env)
+                            val today = java.time.LocalDate.now().toEpochDay()
+                            val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
+                            envelopeStatuses = db.envelopeDao().getAllOnce().map {
+                                com.expenseless.app.domain.CategoryEnvelopeCalculator.computeStatus(
+                                    envelope = it,
+                                    spentInCycle = spendByCat[it.categoryId] ?: 0.0,
+                                    todayEpochDay = today
+                                )
+                            }
+                        }
+                    },
+                    onDeleteEnvelope = { env ->
+                        scope.launch {
+                            db.envelopeDao().delete(env)
+                            val today = java.time.LocalDate.now().toEpochDay()
+                            val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
+                            envelopeStatuses = db.envelopeDao().getAllOnce().map {
+                                com.expenseless.app.domain.CategoryEnvelopeCalculator.computeStatus(
+                                    envelope = it,
+                                    spentInCycle = spendByCat[it.categoryId] ?: 0.0,
+                                    todayEpochDay = today
+                                )
+                            }
+                        }
+                    },
                     onDismiss = { showEnvelopes = false }
                 )
             }
