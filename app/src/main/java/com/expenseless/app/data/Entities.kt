@@ -121,11 +121,60 @@ data class TransactionEntity(
     val ndfBatchId: String? = null,
     val subscriptionId: String? = null,
     val loanId: String? = null,
-    val propertyId: String? = null
+    val propertyId: String? = null,
+    val vatAmount: Double? = null,
+    val vatRatePercent: Double? = null
 ) {
     val localDate: LocalDate
         get() = LocalDate.ofEpochDay(dateEpochDay)
 }
+
+@Entity(
+    tableName = "receipt_attachments",
+    indices = [
+        Index(value = ["transactionId"]),
+        Index(value = ["splitGroupId"])
+    ]
+)
+data class ReceiptAttachmentEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val transactionId: String? = null,
+    val splitGroupId: String? = null,
+    val localFilePath: String,
+    val thumbnailPath: String? = null,
+    val mimeType: String = "image/jpeg",
+    val fileSizeBytes: Long = 0L,
+    val ocrSource: String = "MLKIT", // "MLKIT", "GEMINI_VISION", "MANUAL"
+    val ocrRawText: String = "",
+    val extractedMerchant: String? = null,
+    val extractedTotal: Double? = null,
+    val extractedVatTotal: Double? = null,
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "pending_bank_detections",
+    indices = [
+        Index(value = ["status"]),
+        Index(value = ["dedupKey"])
+    ]
+)
+data class PendingBankDetectionEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val eventType: String, // "DEBIT", "CREDIT_INCOME", "REFUND"
+    val sourcePackage: String,
+    val rawTitle: String,
+    val rawText: String,
+    val parsedAmount: Double,
+    val parsedCurrency: String = "EUR",
+    val parsedMerchant: String,
+    val matchedCardId: String? = null,
+    val matchedCategoryId: String? = null,
+    val matchedIncomeEntryId: String? = null,
+    val detectedAtEpochMs: Long = System.currentTimeMillis(),
+    val status: String = "PENDING", // "PENDING", "CONFIRMED", "DISMISSED"
+    val dedupKey: String
+)
 
 @Entity(tableName = "subscriptions")
 data class SubscriptionEntity(

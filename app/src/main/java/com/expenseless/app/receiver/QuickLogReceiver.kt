@@ -90,6 +90,76 @@ class QuickLogReceiver : BroadcastReceiver() {
                 }
             }
 
+            ACTION_MICRO_QUICK_LOG -> {
+                val amount = intent.getDoubleExtra(EXTRA_AMOUNT, 0.0)
+                if (amount <= 0.0) return
+
+                val appContext = context.applicationContext
+                val pendingResult = goAsync()
+                receiverScope.launch {
+                    try {
+                        val db = AppDatabase.getInstance(appContext)
+                        val dao = db.expenseDao()
+                        val defaultCardId = com.expenseless.app.domain.AccountResolutionHelper
+                            .resolveDefaultCardId(dao.getAllCardsOnce())
+                        val tx = TransactionEntity(
+                            dateEpochDay = LocalDate.now().toEpochDay(),
+                            place = "Quick Expense",
+                            comments = "Quick-log +${String.format(Locale.US, "%.0f", amount)}€ from shade",
+                            amount = amount,
+                            cardId = defaultCardId,
+                            categoryId = null,
+                            isNdf = false
+                        )
+                        dao.insertTransaction(tx)
+                        AccountBalanceCoordinator.applyTransactionBalanceDelta(
+                            dao = dao,
+                            transaction = tx,
+                            multiplier = 1.0
+                        )
+                        ExpenselessWidgetProvider.updateAllWidgets(appContext)
+                        QuickNotificationManager.refreshOngoingIfEnabled(appContext)
+
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(
+                                appContext,
+                                "Quick-logged +${String.format(Locale.US, "%.2f €", amount)}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+
+            ACTION_UNDO_QUICK_LOG -> {
+                val txId = intent.getStringExtra(EXTRA_TRANSACTION_ID) ?: return
+                val appContext = context.applicationContext
+                val pendingResult = goAsync()
+                receiverScope.launch {
+                    try {
+                        val db = AppDatabase.getInstance(appContext)
+                        val dao = db.expenseDao()
+                        val tx = dao.getTransactionByIdOnce(txId) ?: return@launch
+                        AccountBalanceCoordinator.applyTransactionBalanceDelta(
+                            dao = dao,
+                            transaction = tx,
+                            multiplier = -1.0
+                        )
+                        dao.deleteTransaction(tx)
+                        ExpenselessWidgetProvider.updateAllWidgets(appContext)
+                        QuickNotificationManager.refreshOngoingIfEnabled(appContext)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+
             ACTION_DISMISS_NOTIFICATION -> {
                 // Notification already cancelled above
             }
@@ -98,6 +168,8 @@ class QuickLogReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_CONFIRM_QUICK_LOG = "com.expenseless.app.ACTION_CONFIRM_QUICK_LOG"
+        const val ACTION_MICRO_QUICK_LOG = "com.expenseless.app.ACTION_MICRO_QUICK_LOG"
+        const val ACTION_UNDO_QUICK_LOG = "com.expenseless.app.ACTION_UNDO_QUICK_LOG"
         const val ACTION_DISMISS_NOTIFICATION = "com.expenseless.app.ACTION_DISMISS_NOTIFICATION"
 
         const val EXTRA_AMOUNT = "extra_amount"
@@ -105,6 +177,7 @@ class QuickLogReceiver : BroadcastReceiver() {
         const val EXTRA_CARD_ID = "extra_card_id"
         const val EXTRA_CATEGORY_ID = "extra_category_id"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+        const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
 
         private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

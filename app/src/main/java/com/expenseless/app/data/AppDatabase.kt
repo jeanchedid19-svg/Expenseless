@@ -27,14 +27,18 @@ import kotlinx.coroutines.launch
         IncomeEntryEntity::class,
         NetWorthSnapshotEntity::class,
         TaxMilestoneEntity::class,
-        RentalPropertyEntity::class
+        RentalPropertyEntity::class,
+        ReceiptAttachmentEntity::class,
+        PendingBankDetectionEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun expenseDao(): ExpenseDao
+    abstract fun receiptDao(): ReceiptDao
+    abstract fun pendingDetectionDao(): PendingDetectionDao
 
     companion object {
         @Volatile
@@ -447,6 +451,60 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `vatAmount` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `vatRatePercent` REAL DEFAULT NULL")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `receipt_attachments` (
+                        `id` TEXT NOT NULL,
+                        `transactionId` TEXT,
+                        `splitGroupId` TEXT,
+                        `localFilePath` TEXT NOT NULL,
+                        `thumbnailPath` TEXT,
+                        `mimeType` TEXT NOT NULL DEFAULT 'image/jpeg',
+                        `fileSizeBytes` INTEGER NOT NULL DEFAULT 0,
+                        `ocrSource` TEXT NOT NULL DEFAULT 'MLKIT',
+                        `ocrRawText` TEXT NOT NULL DEFAULT '',
+                        `extractedMerchant` TEXT,
+                        `extractedTotal` REAL,
+                        `extractedVatTotal` REAL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipt_attachments_transactionId` ON `receipt_attachments` (`transactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipt_attachments_splitGroupId` ON `receipt_attachments` (`splitGroupId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_bank_detections` (
+                        `id` TEXT NOT NULL,
+                        `eventType` TEXT NOT NULL,
+                        `sourcePackage` TEXT NOT NULL,
+                        `rawTitle` TEXT NOT NULL,
+                        `rawText` TEXT NOT NULL,
+                        `parsedAmount` REAL NOT NULL,
+                        `parsedCurrency` TEXT NOT NULL DEFAULT 'EUR',
+                        `parsedMerchant` TEXT NOT NULL,
+                        `matchedCardId` TEXT,
+                        `matchedCategoryId` TEXT,
+                        `matchedIncomeEntryId` TEXT,
+                        `detectedAtEpochMs` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL DEFAULT 'PENDING',
+                        `dedupKey` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_bank_detections_status` ON `pending_bank_detections` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_bank_detections_dedupKey` ON `pending_bank_detections` (`dedupKey`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -454,7 +512,11 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "expenseless.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                        MIGRATION_9_10, MIGRATION_10_11
+                    )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
@@ -476,7 +538,6 @@ abstract class AppDatabase : RoomDatabase() {
                             }
                         }
                     })
-                    .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
                 instance
