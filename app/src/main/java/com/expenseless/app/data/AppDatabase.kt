@@ -32,9 +32,11 @@ import kotlinx.coroutines.launch
         PendingBankDetectionEntity::class,
         CategoryEnvelopeEntity::class,
         EnvelopeCycleSnapshotEntity::class,
-        ImpulseItemEntity::class
+        ImpulseItemEntity::class,
+        MileageEntryEntity::class,
+        FxRateCacheEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,6 +46,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pendingDetectionDao(): PendingDetectionDao
     abstract fun envelopeDao(): EnvelopeDao
     abstract fun impulseDao(): ImpulseDao
+    abstract fun mileageDao(): MileageDao
+    abstract fun fxRateDao(): FxRateDao
 
     companion object {
         @Volatile
@@ -575,6 +579,59 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `originalAmount` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `originalCurrency` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `fxRateToBase` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `fxFeeEur` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `fxRateSource` TEXT DEFAULT NULL")
+
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `fxFeePercent` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `fxWeekendFeePercent` REAL NOT NULL DEFAULT 0.0")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `mileage_entries` (
+                        `id` TEXT NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `fiscalYear` INTEGER NOT NULL,
+                        `origin` TEXT NOT NULL,
+                        `destination` TEXT NOT NULL,
+                        `isRoundTrip` INTEGER NOT NULL DEFAULT 0,
+                        `oneWayDistanceKm` REAL NOT NULL,
+                        `totalDistanceKm` REAL NOT NULL,
+                        `vehicleType` TEXT NOT NULL DEFAULT 'CAR',
+                        `fiscalHorsepowerCv` INTEGER NOT NULL DEFAULT 5,
+                        `isElectric` INTEGER NOT NULL DEFAULT 0,
+                        `ytdKmBeforeEntry` REAL NOT NULL DEFAULT 0.0,
+                        `calculatedAmountEur` REAL NOT NULL DEFAULT 0.0,
+                        `purposeNote` TEXT NOT NULL DEFAULT '',
+                        `ndfBatchId` TEXT,
+                        `linkedTransactionId` TEXT,
+                        `tripTag` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_mileage_entries_fiscalYear` ON `mileage_entries` (`fiscalYear`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_mileage_entries_ndfBatchId` ON `mileage_entries` (`ndfBatchId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `fx_rates_cache` (
+                        `pairKey` TEXT NOT NULL,
+                        `rate` REAL NOT NULL,
+                        `rateDateIso` TEXT NOT NULL,
+                        `fetchedAtEpochMs` INTEGER NOT NULL,
+                        `source` TEXT NOT NULL DEFAULT 'FRANKFURTER_ECB',
+                        PRIMARY KEY(`pairKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -585,7 +642,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                         MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                        MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
+                        MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {

@@ -410,6 +410,101 @@ fun DashboardScreen(
             }
         }
 
+        item(key = "ndf_travel_row") {
+            var showMileage by remember { mutableStateOf(false) }
+            var showFxTool by remember { mutableStateOf(false) }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var mileageEntries by remember { mutableStateOf<List<com.expenseless.app.data.MileageEntryEntity>>(emptyList()) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            showMileage = true
+                            scope.launch { mileageEntries = db.mileageDao().getAllOnce() }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "MILEAGE" else "Mileage",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Barème FR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showFxTool = true }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "TRAVEL FX" else "Travel FX",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Fee compare",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (showMileage) {
+                com.expenseless.app.ui.sheets.MileageSheet(
+                    entries = mileageEntries,
+                    onAddEntry = { entry ->
+                        scope.launch {
+                            db.mileageDao().upsert(entry)
+                            mileageEntries = db.mileageDao().getAllOnce()
+                        }
+                    },
+                    onDeleteEntry = { entry ->
+                        scope.launch {
+                            db.mileageDao().delete(entry)
+                            mileageEntries = db.mileageDao().getAllOnce()
+                        }
+                    },
+                    onDismiss = { showMileage = false }
+                )
+            }
+
+            if (showFxTool) {
+                com.expenseless.app.ui.sheets.FxRateToolSheet(
+                    onDismiss = { showFxTool = false }
+                )
+            }
+        }
+
         item(key = "ai_daily_row") {
             Row(
                 modifier = Modifier.fillMaxWidth(),

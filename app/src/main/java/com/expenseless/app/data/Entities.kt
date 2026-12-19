@@ -23,7 +23,9 @@ data class CardEntity(
     val pointsPerEuro: Double = 0.0,
     val pointValueEur: Double = 0.0,
     val annualFeeEur: Double = 0.0,
-    val annualFeeRenewalMonth: Int? = null
+    val annualFeeRenewalMonth: Int? = null,
+    val fxFeePercent: Double = 0.0,
+    val fxWeekendFeePercent: Double = 0.0
 )
 
 @Entity(tableName = "categories")
@@ -123,7 +125,12 @@ data class TransactionEntity(
     val loanId: String? = null,
     val propertyId: String? = null,
     val vatAmount: Double? = null,
-    val vatRatePercent: Double? = null
+    val vatRatePercent: Double? = null,
+    val originalAmount: Double? = null,
+    val originalCurrency: String? = null,
+    val fxRateToBase: Double? = null,
+    val fxFeeEur: Double = 0.0,
+    val fxRateSource: String? = null
 ) {
     val localDate: LocalDate
         get() = LocalDate.ofEpochDay(dateEpochDay)
@@ -235,6 +242,42 @@ data class ImpulseItemEntity(
     val status: String = "COOLING", // "COOLING", "READY", "RESISTED", "PURCHASED", "EXPIRED"
     val resolvedAtEpochDay: Long? = null,
     val linkedTransactionId: String? = null
+)
+
+@Entity(
+    tableName = "mileage_entries",
+    indices = [
+        Index(value = ["fiscalYear"]),
+        Index(value = ["ndfBatchId"])
+    ]
+)
+data class MileageEntryEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val dateEpochDay: Long,
+    val fiscalYear: Int,
+    val origin: String,
+    val destination: String,
+    val isRoundTrip: Boolean = false,
+    val oneWayDistanceKm: Double,
+    val totalDistanceKm: Double,
+    val vehicleType: String = "CAR", // "CAR", "MOTORCYCLE", "MOPED"
+    val fiscalHorsepowerCv: Int = 5,
+    val isElectric: Boolean = false,
+    val ytdKmBeforeEntry: Double = 0.0,
+    val calculatedAmountEur: Double = 0.0,
+    val purposeNote: String = "",
+    val ndfBatchId: String? = null,
+    val linkedTransactionId: String? = null,
+    val tripTag: String? = null
+)
+
+@Entity(tableName = "fx_rates_cache")
+data class FxRateCacheEntity(
+    @PrimaryKey val pairKey: String, // e.g. "USD_EUR"
+    val rate: Double,
+    val rateDateIso: String,
+    val fetchedAtEpochMs: Long = System.currentTimeMillis(),
+    val source: String = "FRANKFURTER_ECB"
 )
 
 @Entity(tableName = "subscriptions")
