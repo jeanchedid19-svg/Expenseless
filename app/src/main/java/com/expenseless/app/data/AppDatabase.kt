@@ -34,9 +34,12 @@ import kotlinx.coroutines.launch
         EnvelopeCycleSnapshotEntity::class,
         ImpulseItemEntity::class,
         MileageEntryEntity::class,
-        FxRateCacheEntity::class
+        FxRateCacheEntity::class,
+        SplitGroupEntity::class,
+        SplitParticipantEntity::class,
+        SplitLedgerEntryEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -48,6 +51,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun impulseDao(): ImpulseDao
     abstract fun mileageDao(): MileageDao
     abstract fun fxRateDao(): FxRateDao
+    abstract fun splitLedgerDao(): SplitLedgerDao
 
     companion object {
         @Volatile
@@ -632,6 +636,64 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `split_groups` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL DEFAULT 'EUR',
+                        `linkedTripTag` TEXT,
+                        `defaultRatioMePercent` REAL NOT NULL DEFAULT 50.0,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `originDeviceId` TEXT NOT NULL,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `split_participants` (
+                        `id` TEXT NOT NULL,
+                        `groupId` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `isSelf` INTEGER NOT NULL DEFAULT 0,
+                        `defaultWeight` REAL NOT NULL DEFAULT 1.0,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `originDeviceId` TEXT NOT NULL,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_split_participants_groupId` ON `split_participants` (`groupId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `split_ledger_entries` (
+                        `id` TEXT NOT NULL,
+                        `groupId` TEXT NOT NULL,
+                        `paidByParticipantId` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `splitMode` TEXT NOT NULL DEFAULT 'EQUAL',
+                        `sharesJson` TEXT NOT NULL DEFAULT '{}',
+                        `linkedTransactionId` TEXT,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `originDeviceId` TEXT NOT NULL,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_split_ledger_entries_groupId` ON `split_ledger_entries` (`groupId`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -642,7 +704,8 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                         MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                        MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13
+                        MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {

@@ -505,6 +505,117 @@ fun DashboardScreen(
             }
         }
 
+        item(key = "splits_wrapped_row") {
+            var showSplits by remember { mutableStateOf(false) }
+            var showWrapped by remember { mutableStateOf(false) }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var groups by remember { mutableStateOf<List<com.expenseless.app.data.SplitGroupEntity>>(emptyList()) }
+            var wrappedCards by remember { mutableStateOf<List<com.expenseless.app.domain.WrappedCard>>(emptyList()) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            showSplits = true
+                            scope.launch { groups = db.splitLedgerDao().getGroupsOnce() }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "SPLITS" else "Splits",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Shared groups",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            showWrapped = true
+                            scope.launch {
+                                val top = summary.categoryBreakdowns.maxByOrNull { it.amount }
+                                val resisted = db.impulseDao().getAllOnce()
+                                    .filter { it.status == "RESISTED" }
+                                    .sumOf { it.estimatedAmount }
+                                wrappedCards = com.expenseless.app.domain.CycleWrappedCalculator.buildCards(
+                                    cycleLabel = summary.cycleWindow.label,
+                                    monthlyBudget = summary.monthlyBudget,
+                                    netSpend = summary.netSpend,
+                                    topCategoryName = top?.categoryName,
+                                    topCategoryAmount = top?.amount ?: 0.0,
+                                    noSpendDays = 0,
+                                    bestStreak = 0,
+                                    resistedImpulsesEur = resisted
+                                )
+                            }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "WRAPPED" else "Wrapped",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Cycle story",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (showSplits) {
+                com.expenseless.app.ui.sheets.SplitLedgerHubSheet(
+                    groups = groups,
+                    onCreateGroup = { name ->
+                        scope.launch {
+                            db.splitLedgerDao().upsertGroup(
+                                com.expenseless.app.data.SplitGroupEntity(name = name)
+                            )
+                            groups = db.splitLedgerDao().getGroupsOnce()
+                        }
+                    },
+                    onDismiss = { showSplits = false }
+                )
+            }
+
+            if (showWrapped) {
+                com.expenseless.app.ui.sheets.CycleWrappedSheet(
+                    cards = wrappedCards,
+                    onDismiss = { showWrapped = false }
+                )
+            }
+        }
+
         item(key = "ai_daily_row") {
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -280,6 +280,57 @@ data class FxRateCacheEntity(
     val source: String = "FRANKFURTER_ECB"
 )
 
+@Entity(tableName = "split_groups")
+data class SplitGroupEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val currency: String = "EUR",
+    val linkedTripTag: String? = null,
+    val defaultRatioMePercent: Double = 50.0,
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val originDeviceId: String = "local",
+    val isDeleted: Boolean = false
+)
+
+@Entity(
+    tableName = "split_participants",
+    indices = [
+        Index(value = ["groupId"])
+    ]
+)
+data class SplitParticipantEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val displayName: String,
+    val isSelf: Boolean = false,
+    val defaultWeight: Double = 1.0,
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val originDeviceId: String = "local",
+    val isDeleted: Boolean = false
+)
+
+@Entity(
+    tableName = "split_ledger_entries",
+    indices = [
+        Index(value = ["groupId"])
+    ]
+)
+data class SplitLedgerEntryEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val paidByParticipantId: String,
+    val amount: Double,
+    val dateEpochDay: Long,
+    val title: String,
+    val splitMode: String = "EQUAL", // "EQUAL", "EXACT", "PERCENTAGE", "SETTLEMENT"
+    val sharesJson: String = "{}",
+    val linkedTransactionId: String? = null,
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val originDeviceId: String = "local",
+    val isDeleted: Boolean = false
+)
+
 @Entity(tableName = "subscriptions")
 data class SubscriptionEntity(
     @PrimaryKey val id: String,

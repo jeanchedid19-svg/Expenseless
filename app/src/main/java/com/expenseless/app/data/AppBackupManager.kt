@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "3.2.0",
+    val appVersion: String = "3.4.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -28,7 +28,7 @@ data class AppBackupSnapshot(
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 11
+    const val CURRENT_SCHEMA_VERSION = 12
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
