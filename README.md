@@ -2,13 +2,15 @@
 
 A native, local-first Android expense tracker and personal finance companion built with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room (SQLite)**.
 
-## Key Features (`v3.4.1`)
+## Key Features (`v4.0.0`)
 
 ### Core Money, Navigation & Onboarding
 - **Interactive Feature Tour & Guided First-Time Setup**: Swipeable 5-slide feature tour (replayable anytime from Settings without changing data), 4-step guided onboarding with Clean Neutral Starter or optional French Bank & Voucher Pack templates, customizable checking/savings names & balances, and a dismissible 5-item Overview Setup Checklist (`Complete Setup X/5`).
 - **Centralized Setup & Settings Hub**: Organized into 4 groups (*Core Money Setup*, *Automation & Security*, *Optional AI & Cloud Sync*, *Data & Help*) with quick jump navigation and inline account renaming.
 - **Custom Pay Cycle (`1st` / `26th – 25th` or any day `1–28`)**: Configurable cycle start day with cycle navigation, daily burn rate, and safe daily allowance.
-- **Floating Dock & Swipeable 4-Tab Navigation**: Smooth `HorizontalPager` synced with a floating pill dock across **Overview**, **Activity**, **Cash Flow**, and **Invest**.
+- **Single-Layer 5-Tab Floating Dock & Inline Action Button (`v4.0.0`)**: Smooth `HorizontalPager` synced with a translucent Liquid Lens pill dock across **Overview**, **Activity**, **Cash Flow**, **Invest**, and **Hubs**, paired with an inline circular **`+`** action button (contextual Transfer icon on Cash Flow).
+- **Dedicated Hubs & Tools Tab (`v4.0.0`)**: Consolidates all 12+ hubs and utilities into 3 scannable groups (*Commitments & Tracking*, *Shared & Work Tools*, *Planning & Insights*), paired with a decluttered **Overview** (Category Donut above the fold + horizontal **Quick Tools** rail).
+- **Streamlined Logging & Activity Filtering (`v4.0.0`)**: Add Transaction combines Voice Mic and Receipt Camera Scan inside one unified AI Magic Entry pill bar with a collapsible **More details** accordion; **Activity** features a single unified horizontal filter chip bar with inline dismissible chips.
 
 ### Smart Capture & Zero-Friction Logging (`v3.0.0`+)
 - **Receipt & Invoice OCR**: Scan restaurant bills and grocery receipts on-device with CameraX + ML Kit Text Recognition to extract totals, VAT/TVA, and split meal-voucher-eligible items from personal complements.

@@ -1,4 +1,4 @@
-# Expenseless v3.5.0 — UI Optimization, Hubs & Tools Tab & Inline Action Dock
+# Expenseless v4.0.0 — UI Optimization, Hubs & Tools Tab & Inline Action Dock
 
 ## New Features
 - **New `Hubs & Tools` Tab (`HubsToolsScreen.kt`)**:
