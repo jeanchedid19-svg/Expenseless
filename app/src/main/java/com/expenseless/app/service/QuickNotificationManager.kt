@@ -14,6 +14,7 @@ import com.expenseless.app.MainActivity
 import com.expenseless.app.R
 import com.expenseless.app.data.AppDatabase
 import com.expenseless.app.domain.BillingCycleCalculator
+import com.expenseless.app.domain.BurnRateNotificationFormatter
 import com.expenseless.app.domain.DailyLimitVerdict
 import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DailySummaryReport
@@ -158,25 +159,60 @@ object QuickNotificationManager {
                 )
 
                 val prefs = appContext.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
-                val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
-                val spentFormatted = String.format(Locale.US, "%.2f %s", summary.netSpend, currencySymbol)
-                val allowanceFormatted = String.format(Locale.US, "%.2f %s/d remaining", summary.recommendedDailyAllowance, currencySymbol)
+                val todayEpochDay = LocalDate.now().toEpochDay()
+                val spentToday = transactions
+                    .filter { it.transaction.dateEpochDay == todayEpochDay && it.transaction.amount > 0.0 && !it.transaction.isNdf }
+                    .sumOf { it.transaction.amount }
+                val totalDays = (cycleWindow.endEpochDay - cycleWindow.startEpochDay + 1).coerceAtLeast(1)
+                val elapsedDays = (todayEpochDay - cycleWindow.startEpochDay + 1).coerceIn(0, totalDays)
+                val cycleProgressPercent = ((elapsedDays.toDouble() / totalDays.toDouble()) * 100.0).toInt()
+                val micro1 = prefs.getFloat(com.expenseless.app.data.PreferencesKeys.MICRO_LOG_AMOUNT_1, 5f).toDouble()
+                val micro2 = prefs.getFloat(com.expenseless.app.data.PreferencesKeys.MICRO_LOG_AMOUNT_2, 15f).toDouble()
+                val micro3 = prefs.getFloat(com.expenseless.app.data.PreferencesKeys.MICRO_LOG_AMOUNT_3, 30f).toDouble()
+                val content = BurnRateNotificationFormatter.format(
+                    safeDailyAllowance = summary.recommendedDailyAllowance,
+                    daysRemaining = cycleWindow.daysRemaining,
+                    spentToday = spentToday,
+                    cycleProgressPercent = cycleProgressPercent,
+                    microAmounts = listOf(micro1, micro2, micro3)
+                )
 
-                val notification = NotificationCompat.Builder(appContext, CHANNEL_PERSISTENT_ID)
+                val hideOnLock = prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.HIDE_AMOUNTS_ON_LOCKSCREEN, false) ||
+                    prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.PRIVACY_BLUR_ENABLED, false)
+
+                val publicRedacted = NotificationCompat.Builder(appContext, CHANNEL_PERSISTENT_ID)
                     .setSmallIcon(R.drawable.ic_stat_expenseless)
-                    .setContentTitle("EXPENSELESS // $spentFormatted SPENT")
-                    .setContentText("$allowanceFormatted (${cycleWindow.daysRemaining}d left)")
-                    .setOngoing(true)
+                    .setContentTitle(content.redactedTitle)
+                    .setContentText(content.redactedSubtitle)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setContentIntent(openPendingIntent)
-                    .addAction(
-                        R.drawable.ic_add_white,
-                        "+ QUICK ADD",
-                        quickAddPendingIntent
-                    )
                     .build()
 
-                notificationManager.notify(NOTIFICATION_PERSISTENT_ID, notification)
+                val builder = NotificationCompat.Builder(appContext, CHANNEL_PERSISTENT_ID)
+                    .setSmallIcon(R.drawable.ic_stat_expenseless)
+                    .setContentTitle(if (hideOnLock) content.redactedTitle else content.title)
+                    .setContentText(if (hideOnLock) content.redactedSubtitle else content.subtitle)
+                    .setOngoing(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(publicRedacted)
+                    .setContentIntent(openPendingIntent)
+
+                content.microAmounts.forEachIndexed { idx, amt ->
+                    val microIntent = Intent(appContext, QuickLogReceiver::class.java).apply {
+                        action = QuickLogReceiver.ACTION_MICRO_QUICK_LOG
+                        putExtra(QuickLogReceiver.EXTRA_AMOUNT, amt)
+                    }
+                    val microPi = PendingIntent.getBroadcast(
+                        appContext,
+                        110 + idx,
+                        microIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    val label = if (amt % 1.0 == 0.0) "+${amt.toInt()} €" else String.format(Locale.US, "+%.2f €", amt)
+                    builder.addAction(R.drawable.ic_add_white, label, microPi)
+                }
+
+                notificationManager.notify(NOTIFICATION_PERSISTENT_ID, builder.build())
             } catch (e: Exception) {
                 e.printStackTrace()
             }

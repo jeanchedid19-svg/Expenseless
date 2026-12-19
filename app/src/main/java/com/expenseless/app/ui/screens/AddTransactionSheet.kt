@@ -17,8 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -29,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -205,14 +208,135 @@ fun AddTransactionSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = when {
-                    isEditMode -> "EDIT TRANSACTION"
-                    isInstallmentMode -> "NEW INSTALLMENT PLAN"
-                    else -> "NEW TRANSACTION"
-                },
-                style = MaterialTheme.typography.titleLarge
-            )
+            var quickEntryText by remember { mutableStateOf("") }
+            var showReceiptScanner by remember { mutableStateOf(false) }
+
+            val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                val spoken = result.data
+                    ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    quickEntryText = spoken
+                    val parsed = com.expenseless.app.domain.NaturalLanguageExpenseParser.parse(
+                        input = spoken,
+                        cards = cards,
+                        categories = categories
+                    )
+                    parsed.totalAmount?.let { amountText = String.format(java.util.Locale.US, "%.2f", it) }
+                    if (parsed.place.isNotBlank()) place = parsed.place
+                    parsed.categoryId?.let { selectedCategoryId = it }
+                    parsed.legs.firstOrNull()?.cardId?.let { selectedCardId = it }
+                    parsed.dateEpochDay?.let { selectedDate = LocalDate.ofEpochDay(it) }
+                    if (parsed.isNdf) isNegativeSign = true
+                    if (!parsed.tripTag.isNullOrBlank()) tripTagInput = parsed.tripTag
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = when {
+                        isEditMode -> "EDIT TRANSACTION"
+                        isInstallmentMode -> "NEW INSTALLMENT PLAN"
+                        else -> "NEW TRANSACTION"
+                    },
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (!isEditMode) {
+                    AssistChip(
+                        onClick = { showReceiptScanner = true },
+                        label = { Text("SCAN", style = MaterialTheme.typography.labelSmall) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.CameraAlt,
+                                contentDescription = "Scan receipt"
+                            )
+                        }
+                    )
+                }
+            }
+
+            if (!isEditMode) {
+                val liveParsed = remember(quickEntryText, cards, categories) {
+                    if (quickEntryText.isBlank()) null
+                    else com.expenseless.app.domain.NaturalLanguageExpenseParser.parse(
+                        input = quickEntryText,
+                        cards = cards,
+                        categories = categories
+                    )
+                }
+                OutlinedTextField(
+                    value = quickEntryText,
+                    onValueChange = { quickEntryText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("e.g. 32€ Carrefour, 19€ Edenred rest AMEX") },
+                    trailingIcon = {
+                        Row {
+                            IconButton(
+                                onClick = {
+                                    val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak expense (e.g. 15€ Lunch Edenred)")
+                                    }
+                                    try {
+                                        voiceLauncher.launch(intent)
+                                    } catch (_: Exception) {
+                                        // Speech recognizer unavailable on device
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = "Voice input")
+                            }
+                        }
+                    }
+                )
+                if (liveParsed != null && (liveParsed.totalAmount != null || liveParsed.place.isNotBlank())) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AssistChip(
+                            onClick = {
+                                liveParsed.totalAmount?.let { amountText = String.format(java.util.Locale.US, "%.2f", it) }
+                                if (liveParsed.place.isNotBlank()) place = liveParsed.place
+                                liveParsed.categoryId?.let { selectedCategoryId = it }
+                                liveParsed.legs.firstOrNull()?.cardId?.let { selectedCardId = it }
+                                liveParsed.dateEpochDay?.let { selectedDate = LocalDate.ofEpochDay(it) }
+                                if (liveParsed.isNdf) isNegativeSign = true
+                                if (!liveParsed.tripTag.isNullOrBlank()) tripTagInput = liveParsed.tripTag
+                                quickEntryText = ""
+                            },
+                            label = {
+                                val amtLabel = liveParsed.totalAmount?.let { String.format(java.util.Locale.US, "%.2f€", it) } ?: ""
+                                val placeLabel = liveParsed.place
+                                Text("Apply: $amtLabel $placeLabel".trim())
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (showReceiptScanner) {
+                com.expenseless.app.ui.sheets.ReceiptCaptureSheet(
+                    onDismiss = { showReceiptScanner = false },
+                    onApplyDraft = { draft, _ ->
+                        draft.totalAmount?.let { amountText = String.format(java.util.Locale.US, "%.2f", it) }
+                        draft.merchant?.let { place = it }
+                        draft.dateEpochDay?.let { selectedDate = LocalDate.ofEpochDay(it) }
+                        draft.totalVatAmount?.let { vat ->
+                            if (comments.isBlank()) comments = "TVA: ${String.format(java.util.Locale.US, "%.2f €", vat)}"
+                        }
+                        showReceiptScanner = false
+                    }
+                )
+            }
 
             // Sign selector: Standard Expense (+) vs Negative / NDF (-)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

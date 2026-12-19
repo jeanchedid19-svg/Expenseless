@@ -52,29 +52,74 @@ class ExpenseNotificationListenerService : NotificationListenerService() {
         val appContext = applicationContext
         serviceScope.launch {
             try {
-                val dao = AppDatabase.getInstance(appContext).expenseDao()
+                val db = AppDatabase.getInstance(appContext)
+                val dao = db.expenseDao()
+                val pendingDao = db.pendingDetectionDao()
                 val userCards = dao.getAllCardsOnce()
+                val userCategories = dao.getAllCategoriesOnce()
 
-                val bankMatch = matchBankPackageOrContent(pkgName, fullContent, userCards) ?: return@launch
-                val parsedPlace = extractPlace(fullContent, bankMatch.defaultPlace)
+                val parsedV2 = com.expenseless.app.domain.BankNotificationParser.parse(
+                    packageName = pkgName,
+                    title = title,
+                    text = "$text $bigText".trim(),
+                    cards = userCards,
+                    categories = userCategories
+                )
+                if (parsedV2?.eventType == com.expenseless.app.domain.BankEventType.IGNORED_SECURITY) {
+                    return@launch // Immediately drop OTP / 3DS / declined alerts
+                }
 
-                // Deduplicate identical (amount + merchant) notifications within 15 seconds
+                val bankMatch = matchBankPackageOrContent(pkgName, fullContent, userCards)
+                val resolvedAmount = parsedV2?.amount ?: parsedAmount
+                val resolvedPlace = parsedV2?.merchant?.takeIf { it.isNotBlank() }
+                    ?: bankMatch?.let { extractPlace(fullContent, it.defaultPlace) }
+                    ?: return@launch
+                val resolvedCardId = parsedV2?.matchedCardId ?: bankMatch?.cardId
+                val resolvedCardName = userCards.firstOrNull { it.id == resolvedCardId }?.name ?: bankMatch?.cardName
+                val matchedCategoryId = parsedV2?.matchedCategoryId
+                    ?: QuickLogReceiver.resolveCategoryForMerchant(dao, resolvedPlace)
+                val eventType = parsedV2?.eventType?.name ?: "DEBIT"
+                val dedupKey = parsedV2?.dedupKey ?: "${eventType}|${(resolvedAmount * 100.0).toLong()}"
+
+                // Persistent 90s dedup window in Room (Wallet + Bank double-push enrichment)
                 val now = System.currentTimeMillis()
-                val signature = "${String.format(Locale.US, "%.2f", parsedAmount)}|${parsedPlace.lowercase(Locale.ROOT)}"
-                if (signature == lastDetectedSignature && abs(now - lastDetectedTimestampMs) < DEDUP_WINDOW_MS) {
+                val recent = pendingDao.findRecentByDedupKey(
+                    dedupKey = dedupKey,
+                    sinceEpochMs = now - com.expenseless.app.domain.BankNotificationParser.DEDUP_WINDOW_MS
+                )
+                if (recent != null) {
+                    val enriched = recent.copy(
+                        parsedMerchant = if (resolvedPlace.length > recent.parsedMerchant.length) resolvedPlace else recent.parsedMerchant,
+                        matchedCardId = recent.matchedCardId ?: resolvedCardId,
+                        matchedCategoryId = recent.matchedCategoryId ?: matchedCategoryId
+                    )
+                    pendingDao.update(enriched)
                     return@launch
                 }
-                lastDetectedSignature = signature
-                lastDetectedTimestampMs = now
 
-                val matchedCategoryId = QuickLogReceiver.resolveCategoryForMerchant(dao, parsedPlace)
+                pendingDao.insert(
+                    com.expenseless.app.data.PendingBankDetectionEntity(
+                        eventType = eventType,
+                        sourcePackage = pkgName,
+                        rawTitle = title,
+                        rawText = "$text $bigText".trim(),
+                        parsedAmount = resolvedAmount,
+                        parsedCurrency = parsedV2?.currency ?: "EUR",
+                        parsedMerchant = resolvedPlace,
+                        matchedCardId = resolvedCardId,
+                        matchedCategoryId = matchedCategoryId,
+                        detectedAtEpochMs = now,
+                        status = "PENDING",
+                        dedupKey = dedupKey
+                    )
+                )
 
                 QuickNotificationManager.postDetectedPaymentNotification(
                     context = appContext,
-                    amount = parsedAmount,
-                    place = parsedPlace,
-                    cardId = bankMatch.cardId,
-                    cardName = bankMatch.cardName,
+                    amount = resolvedAmount,
+                    place = resolvedPlace,
+                    cardId = resolvedCardId,
+                    cardName = resolvedCardName,
                     categoryId = matchedCategoryId
                 )
             } catch (e: Exception) {
