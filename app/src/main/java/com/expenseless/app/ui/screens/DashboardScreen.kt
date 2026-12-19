@@ -88,6 +88,7 @@ import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.ui.components.PrivacyEyeToggleButton
 import com.expenseless.app.ui.components.formatMaskedAmount
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
+import kotlinx.coroutines.launch
 import com.expenseless.app.ui.theme.LocalCurrencySymbol
 import com.expenseless.app.ui.theme.LocalIsDarkTheme
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
@@ -170,6 +171,210 @@ fun DashboardScreen(
 
         item(key = "cycle_highlights") {
             CycleHighlightsStrip(summary = summary)
+        }
+
+        item(key = "budgeting_intelligence_row") {
+            var showEnvelopes by remember { mutableStateOf(false) }
+            var showWhatIf by remember { mutableStateOf(false) }
+            var showImpulseLocker by remember { mutableStateOf(false) }
+
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var envelopeStatuses by remember { mutableStateOf<List<com.expenseless.app.domain.EnvelopeStatus>>(emptyList()) }
+            var impulseSummary by remember {
+                mutableStateOf(
+                    com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
+                        items = emptyList(),
+                        todayEpochDay = java.time.LocalDate.now().toEpochDay()
+                    )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            showEnvelopes = true
+                            scope.launch {
+                                val today = java.time.LocalDate.now().toEpochDay()
+                                val envs = db.envelopeDao().getAllOnce()
+                                val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
+                                envelopeStatuses = envs.map {
+                                    com.expenseless.app.domain.CategoryEnvelopeCalculator.computeStatus(
+                                        envelope = it,
+                                        spentInCycle = spendByCat[it.categoryId] ?: 0.0,
+                                        todayEpochDay = today
+                                    )
+                                }
+                            }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "ENVELOPES" else "Envelopes",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Rollover caps",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showWhatIf = true }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "WHAT-IF" else "What-If",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Simulate buy",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            showImpulseLocker = true
+                            scope.launch {
+                                val items = db.impulseDao().getAllOnce()
+                                impulseSummary = com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
+                                    items = items,
+                                    todayEpochDay = java.time.LocalDate.now().toEpochDay()
+                                )
+                            }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isNothing) "LOCKER" else "Cool-Off",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Impulse guard",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (showEnvelopes) {
+                com.expenseless.app.ui.sheets.EnvelopeManagerSheet(
+                    statuses = envelopeStatuses,
+                    categoryNames = summary.categoryBreakdowns.associate { it.categoryId to it.categoryName },
+                    onDismiss = { showEnvelopes = false }
+                )
+            }
+
+            if (showWhatIf) {
+                val baseTrajectory = remember(summary) {
+                    com.expenseless.app.domain.BurnTrajectoryCalculator.computeTrajectory(
+                        cycleStartEpochDay = summary.cycleWindow.startEpochDay,
+                        cycleEndEpochDay = summary.cycleWindow.endEpochDay,
+                        todayEpochDay = java.time.LocalDate.now().toEpochDay(),
+                        monthlyBudget = summary.monthlyBudget,
+                        dailyActualSpend = emptyMap(),
+                        rollingDiscretionaryDailyAvg = summary.netSpend / summary.cycleWindow.daysElapsed.coerceAtLeast(1).toDouble()
+                    )
+                }
+                com.expenseless.app.ui.sheets.WhatIfSimulatorSheet(
+                    monthlyBudget = summary.monthlyBudget,
+                    currentNetSpend = summary.netSpend,
+                    daysRemaining = summary.cycleWindow.daysRemaining,
+                    baseTrajectory = baseTrajectory,
+                    onBuyAndLog = { showWhatIf = false },
+                    onSendToLocker = { amount ->
+                        val today = java.time.LocalDate.now().toEpochDay()
+                        scope.launch {
+                            db.impulseDao().upsert(
+                                com.expenseless.app.data.ImpulseItemEntity(
+                                    title = "Simulated Purchase",
+                                    estimatedAmount = amount,
+                                    coolingDays = 14,
+                                    addedAtEpochDay = today,
+                                    unlockAtEpochDay = today + 14
+                                )
+                            )
+                        }
+                        showWhatIf = false
+                    },
+                    onDismiss = { showWhatIf = false }
+                )
+            }
+
+            if (showImpulseLocker) {
+                com.expenseless.app.ui.sheets.ImpulseLockerSheet(
+                    summary = impulseSummary,
+                    onResist = { status ->
+                        scope.launch {
+                            db.impulseDao().update(
+                                status.item.copy(
+                                    status = "RESISTED",
+                                    resolvedAtEpochDay = java.time.LocalDate.now().toEpochDay()
+                                )
+                            )
+                            impulseSummary = com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
+                                items = db.impulseDao().getAllOnce(),
+                                todayEpochDay = java.time.LocalDate.now().toEpochDay()
+                            )
+                        }
+                    },
+                    onExtend7Days = { status ->
+                        scope.launch {
+                            db.impulseDao().update(
+                                status.item.copy(unlockAtEpochDay = status.item.unlockAtEpochDay + 7)
+                            )
+                            impulseSummary = com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
+                                items = db.impulseDao().getAllOnce(),
+                                todayEpochDay = java.time.LocalDate.now().toEpochDay()
+                            )
+                        }
+                    },
+                    onDismiss = { showImpulseLocker = false }
+                )
+            }
         }
 
         item(key = "ai_daily_row") {
