@@ -99,6 +99,7 @@ import com.expenseless.app.ui.screens.DashboardScreen
 import com.expenseless.app.ui.screens.EditExpectedIncomeDialog
 import com.expenseless.app.ui.screens.EditHoldingDialog
 import com.expenseless.app.ui.screens.GeminiAdvisorSheet
+import com.expenseless.app.ui.screens.HubsToolsScreen
 import com.expenseless.app.ui.screens.InstallmentHubSheet
 import com.expenseless.app.ui.screens.InternalTransferSheet
 import com.expenseless.app.ui.screens.InvestmentAdvisorSheet
@@ -168,10 +169,10 @@ class MainActivity : ComponentActivity() {
                 val coroutineScope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
 
-                val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+                val pagerState = rememberPagerState(initialPage = 0, pageCount = { 5 })
                 var pageScrollJob by remember { mutableStateOf<Job?>(null) }
                 fun navigateToPage(targetPage: Int) {
-                    val safeTarget = targetPage.coerceIn(0, 3)
+                    val safeTarget = targetPage.coerceIn(0, 4)
                     pageScrollJob?.cancel()
                     pageScrollJob = coroutineScope.launch {
                         if (abs(safeTarget - pagerState.currentPage) > 1) {
@@ -505,6 +506,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSubscriptionHub = { showSubscriptionHubSheet = true },
                                     onOpenLoanHub = { showLoanHubSheet = true },
                                     onOpenTripHub = { showTripHubSheet = true },
+                                    onOpenHubs = { navigateToPage(4) },
                                     onOpenCashFlow = { navigateToPage(2) },
                                     onOpenDailySummary = { showDailySummarySheet = true },
                                     onOpenGeminiAdvisor = {
@@ -676,15 +678,50 @@ class MainActivity : ComponentActivity() {
                                         onDeleteTaxMilestone = viewModel::deleteTaxMilestone
                                     )
                                 }
+
+                                4 -> HubsToolsScreen(
+                                    summary = uiState.dashboardSummary,
+                                    installmentHubSummary = uiState.installmentHubSummary,
+                                    ndfLedgerSummary = uiState.ndfLedgerSummary,
+                                    subscriptionHubSummary = uiState.subscriptionHubSummary,
+                                    loanHubSummary = uiState.loanHubSummary,
+                                    tripHubSummary = uiState.tripHubSummary,
+                                    onOpenInstallmentHub = { showInstallmentHubSheet = true },
+                                    onOpenNdfHub = { showNdfHubSheet = true },
+                                    onOpenSubscriptionHub = { showSubscriptionHubSheet = true },
+                                    onOpenLoanHub = { showLoanHubSheet = true },
+                                    onOpenTripHub = { showTripHubSheet = true },
+                                    onOpenSettings = {
+                                        settingsInitialSection = SetupHubSection.NONE
+                                        showSettingsSheet = true
+                                    },
+                                    onTogglePrivacyBlur = viewModel::togglePrivacyBlur
+                                )
                             }
                         }
 
-                        // Isolated FAB overlay: outer Box never reads pagerState.currentPage in composition
-                        ContextualFabOverlay(
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 94.dp)
+                        )
+
+                        // Lightweight bottom edge fade scrim behind floating dock
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .height(100.dp)
+                                .background(bottomScrimBrush)
+                        )
+
+                        FloatingBottomNavBar(
                             currentPageProvider = { pagerState.currentPage },
-                            isNothingTheme = uiState.isNothingTheme,
-                            fabShape = fabShape,
-                            fabRimBrush = fabRimBrush,
+                            offsetFractionProvider = { pagerState.currentPageOffsetFraction },
+                            onSelectPage = ::navigateToPage,
                             onAddExpense = {
                                 editingTransaction = null
                                 startAddInInstallmentMode = false
@@ -695,34 +732,6 @@ class MainActivity : ComponentActivity() {
                                 viewModel.clearStockSearch()
                                 showAddStockSheet = true
                             },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .navigationBarsPadding()
-                                .padding(end = 16.dp, bottom = 94.dp)
-                        )
-
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 160.dp)
-                        )
-
-                        // Lightweight bottom edge fade scrim behind floating dock
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .height(104.dp)
-                                .background(bottomScrimBrush)
-                        )
-
-                        FloatingBottomNavBar(
-                            currentPageProvider = { pagerState.currentPage },
-                            offsetFractionProvider = { pagerState.currentPageOffsetFraction },
-                            onSelectPage = ::navigateToPage,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }

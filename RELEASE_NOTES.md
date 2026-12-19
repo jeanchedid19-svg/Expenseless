@@ -1,16 +1,21 @@
-# Expenseless v3.4.1 — Android Assistant App Actions & Offline P2P QR Sync
+# Expenseless v3.5.0 — UI Optimization, Hubs & Tools Tab & Inline Action Dock
 
 ## New Features
-- **Android Assistant App Actions (`res/xml/shortcuts.xml`, `AndroidManifest.xml`, `MainActivity.kt`)**:
-  - Added static launcher shortcuts and offline Assistant capabilities (`actions.intent.OPEN_APP_FEATURE`, `actions.intent.CREATE_EXPENSE`) for **Quick Add**, **Daily Summary**, **Scan Receipt**, and **Splits**.
-  - Added `com.expenseless.app://` deep-link routing (`quick-add`, `daily-summary`, `scan-receipt`, `feature`, `splits`) while preserving existing Google Drive OAuth redirects.
-- **Offline P2P QR Sync for Split Ledgers (`SplitLedgerSyncCodec.kt`, `QrCodeGenerator.kt`, `SplitLedgerHubSheet.kt`)**:
-  - Encodes shared group metadata, participants, and entries (including deletion tombstones) into a compact, GZIP-compressed, Base64 URL-safe, CRC32-checksummed `expenseless-split://v1/...` payload.
-  - Deterministic **Last-Write-Wins (LWW)** CRDT merge on `updatedAtEpochMs` (tie-breaking on `originDeviceId`) with no cloud server required.
-  - Renders scannable QR codes offline using `com.google.zxing:core:3.5.3`, with one-tap **Copy**, **Share**, and **Import P2P** merge UI inside `SplitLedgerHubSheet`.
+- **New `Hubs & Tools` Tab (`HubsToolsScreen.kt`)**:
+  - Consolidated all 12+ hubs and utilities into a dedicated 5th pager tab organized into 3 scannable groups: **Commitments & Tracking** (Work Expenses / NDF, Pay in X with due badge, Subscriptions, Loans, Trips & Getaways), **Shared & Work Tools** (Split Ledger, Mileage, FX Rates), and **Planning & Insights** (Envelopes, What-If, Cool-Off, Cycle Wrapped).
+- **Single-Layer Inline Action Dock (`FloatingBottomNavBar.kt`, `MainActivity.kt`)**:
+  - Added the 5th **Hubs** tab to the Liquid Lens glass bottom navigation bar.
+  - Moved the primary action button inline beside the pill bar (contextual `+` / Transfer icon), eliminating the stacked floating FAB layer and reclaiming vertical screen space across all tabs.
 
-## Documentation
-- Updated `README.md` and `ROADMAP.md` to reflect `v3.4.1` and all shipped features from `v3.0.0` through `v3.4.1`.
-
-## Testing
-- Added pure JVM unit test suite `SplitLedgerSyncCodecTest.kt` verifying round-trip encoding/decoding (including special characters and tombstones), CRC32 corruption rejection, and LWW tie-breaking merge semantics.
+## Improvements
+- **Decluttered Overview Tab (`DashboardScreen.kt`)**:
+  - Moved the **Category Breakdown Donut** chart immediately above the fold right beneath the Hero Card and KPI strip.
+  - Replaced 4 stacked tool-button rows and the duplicate `InstallmentsSummaryCard` with a single compact horizontal **Quick Tools** rail linking directly to `All hubs ›`.
+  - Trimmed bottom scroll padding from `164.dp` to `104.dp`.
+- **Streamlined Add Transaction Sheet (`AddTransactionSheet.kt`)**:
+  - Unified **Voice Mic** and **Receipt Camera Scan** directly inside the AI Magic Entry pill bar and removed the redundant header `SCAN` chip.
+  - Wrapped optional metadata (**Comments / Notes**, **Trip / Getaway Tag**, **Rental Property Tag**) into a collapsible **More details** accordion (auto-expanded when editing or populated).
+- **Cleaner Activity Tab (`TransactionListScreen.kt`)**:
+  - Aligned header title to **Activity** (`ACTIVITY` in Nothing theme) to match the bottom navigation label.
+  - Replaced stacked full-width Trip and Category filter banners with a single unified horizontal filter chip bar (`LazyRow`) featuring inline dismissible chips.
+  - Trimmed bottom scroll padding from `164.dp` to `104.dp`.

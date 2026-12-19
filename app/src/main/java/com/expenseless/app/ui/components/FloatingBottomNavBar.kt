@@ -23,12 +23,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,10 +74,11 @@ private data class FloatingNavTabItem(
 )
 
 private val navTabs = listOf(
-    FloatingNavTabItem("Overview", "OVERVIEW", Icons.Default.Dashboard),
-    FloatingNavTabItem("Activity", "ACTIVITY", Icons.AutoMirrored.Filled.ReceiptLong),
-    FloatingNavTabItem("Cash Flow", "CASH FLOW", Icons.Default.AccountBalance),
-    FloatingNavTabItem("Invest", "INVEST", Icons.AutoMirrored.Filled.TrendingUp)
+    FloatingNavTabItem("Overview", "HOME", Icons.Default.Dashboard),
+    FloatingNavTabItem("Activity", "LIST", Icons.AutoMirrored.Filled.ReceiptLong),
+    FloatingNavTabItem("Cash Flow", "FLOW", Icons.Default.AccountBalance),
+    FloatingNavTabItem("Invest", "INV", Icons.AutoMirrored.Filled.TrendingUp),
+    FloatingNavTabItem("Hubs", "HUBS", Icons.Default.GridView)
 )
 
 @Composable
@@ -81,6 +86,9 @@ fun FloatingBottomNavBar(
     currentPageProvider: () -> Int,
     offsetFractionProvider: () -> Float,
     onSelectPage: (Int) -> Unit,
+    onAddExpense: (() -> Unit)? = null,
+    onOpenTransfer: (() -> Unit)? = null,
+    onAddStock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isNothing = LocalIsNothingTheme.current
@@ -226,21 +234,37 @@ fun FloatingBottomNavBar(
         label = "liquidLensScrubStretch"
     )
 
-    Box(
+    val hasInlineFab = onAddExpense != null || onOpenTransfer != null || onAddStock != null
+    val fabRimBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.56f),
+                Color.White.copy(alpha = 0.14f)
+            )
+        )
+    }
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .height(66.dp)
-            .shadow(
-                elevation = if (isNothing) 8.dp else 18.dp,
-                shape = outerShape,
-                clip = false,
-                ambientColor = if (isDark || isNothing) Color.Black else Color.Black.copy(alpha = 0.24f),
-                spotColor = if (isDark || isNothing) Color.Black else Color.Black.copy(alpha = 0.28f)
-            )
-            .clip(outerShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(64.dp)
+                .shadow(
+                    elevation = if (isNothing) 8.dp else 18.dp,
+                    shape = outerShape,
+                    clip = false,
+                    ambientColor = if (isDark || isNothing) Color.Black else Color.Black.copy(alpha = 0.24f),
+                    spotColor = if (isDark || isNothing) Color.Black else Color.Black.copy(alpha = 0.28f)
+                )
+                .clip(outerShape)
+        ) {
         // Translucent frosted glass wash + inner top highlight sheen + 3D specular rim
         Box(
             modifier = Modifier
@@ -377,8 +401,8 @@ fun FloatingBottomNavBar(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (isNothing) item.nothingLabel else item.label,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
                             fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,
@@ -388,6 +412,47 @@ fun FloatingBottomNavBar(
                         )
                     }
                 }
+            }
+        }
+        }
+
+        if (hasInlineFab) {
+            val fabShape = if (isNothing) RoundedCornerShape(18.dp) else CircleShape
+            val fabIcon = if (activeTab == 2) Icons.AutoMirrored.Filled.CompareArrows else Icons.Default.Add
+            val fabDescription = when (activeTab) {
+                2 -> "Internal Transfer"
+                3 -> "Track Stock"
+                else -> "Add Expense"
+            }
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .shadow(
+                        elevation = if (isNothing) 8.dp else 14.dp,
+                        shape = fabShape,
+                        clip = false,
+                        ambientColor = accentColor.copy(alpha = 0.35f),
+                        spotColor = accentColor.copy(alpha = 0.40f)
+                    )
+                    .clip(fabShape)
+                    .background(accentColor)
+                    .border(1.dp, fabRimBrush, fabShape)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        when (activeTab) {
+                            2 -> onOpenTransfer?.invoke()
+                            3 -> onAddStock?.invoke()
+                            else -> onAddExpense?.invoke()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = fabIcon,
+                    contentDescription = fabDescription,
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
     }

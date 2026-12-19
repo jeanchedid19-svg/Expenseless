@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -129,6 +130,7 @@ fun DashboardScreen(
     onOpenSubscriptionHub: () -> Unit,
     onOpenLoanHub: () -> Unit,
     onOpenTripHub: () -> Unit = {},
+    onOpenHubs: () -> Unit = {},
     onOpenCashFlow: () -> Unit = {},
     onOpenDailySummary: () -> Unit = {},
     onOpenGeminiAdvisor: () -> Unit = {},
@@ -173,560 +175,102 @@ fun DashboardScreen(
             CycleHighlightsStrip(summary = summary)
         }
 
-        item(key = "budgeting_intelligence_row") {
-            var showEnvelopes by remember { mutableStateOf(false) }
-            var showWhatIf by remember { mutableStateOf(false) }
-            var showImpulseLocker by remember { mutableStateOf(false) }
+        item(key = "category_donut") {
+            CategoryDonutSection(
+                categoryBreakdowns = summary.categoryBreakdowns,
+                isDark = isDark,
+                onDrillDownToCategory = onDrillDownToCategory
+            )
+        }
 
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            var envelopeStatuses by remember { mutableStateOf<List<com.expenseless.app.domain.EnvelopeStatus>>(emptyList()) }
-            var allCategoryNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-            var impulseSummary by remember {
-                mutableStateOf(
-                    com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
-                        items = emptyList(),
-                        todayEpochDay = java.time.LocalDate.now().toEpochDay()
+        item(key = "quick_tools_rail") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isNothing) "QUICK TOOLS" else "Quick Tools",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                        fontWeight = FontWeight.Bold
                     )
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            showEnvelopes = true
-                            scope.launch {
-                                val today = java.time.LocalDate.now().toEpochDay()
-                                val cats = db.expenseDao().getAllCategoriesOnce()
-                                allCategoryNames = cats.associate { it.id to it.name }
-                                val envs = db.envelopeDao().getAllOnce()
-                                val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
-                                envelopeStatuses = envs.map {
-                                    com.expenseless.app.domain.CategoryEnvelopeCalculator.computeStatus(
-                                        envelope = it,
-                                        spentInCycle = spendByCat[it.categoryId] ?: 0.0,
-                                        todayEpochDay = today
-                                    )
-                                }
-                            }
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "ENVELOPES" else "Envelopes",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Rollover caps",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { showWhatIf = true }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "WHAT-IF" else "What-If",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Simulate buy",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            showImpulseLocker = true
-                            scope.launch {
-                                val items = db.impulseDao().getAllOnce()
-                                impulseSummary = com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
-                                    items = items,
-                                    todayEpochDay = java.time.LocalDate.now().toEpochDay()
-                                )
-                            }
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "LOCKER" else "Cool-Off",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Impulse guard",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            if (showEnvelopes) {
-                com.expenseless.app.ui.sheets.EnvelopeManagerSheet(
-                    statuses = envelopeStatuses,
-                    categoryNames = allCategoryNames.ifEmpty {
-                        summary.categoryBreakdowns.associate { it.categoryId to it.categoryName }
-                    },
-                    onUpsertEnvelope = { env ->
-                        scope.launch {
-                            db.envelopeDao().upsert(env)
-                            val today = java.time.LocalDate.now().toEpochDay()
-                            val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
-                            envelopeStatuses = db.envelopeDao().getAllOnce().map {
-                                com.expenseless.app.domain.CategoryEnvelopeCalculator.computeStatus(
-                                    envelope = it,
-                                    spentInCycle = spendByCat[it.categoryId] ?: 0.0,
-                                    todayEpochDay = today
-                                )
-                            }
-                        }
-                    },
-                    onDeleteEnvelope = { env ->
-                        scope.launch {
-                            db.envelopeDao().delete(env)
-                            val today = java.time.LocalDate.now().toEpochDay()
-                            val spendByCat = summary.categoryBreakdowns.associate { it.categoryId to it.amount }
-                            envelopeStatuses = db.envelopeDao().getAllOnce().map {
-                                com.expenseless.app.domain.CategoryEnvelopeCalculator.computeStatus(
-                                    envelope = it,
-                                    spentInCycle = spendByCat[it.categoryId] ?: 0.0,
-                                    todayEpochDay = today
-                                )
-                            }
-                        }
-                    },
-                    onDismiss = { showEnvelopes = false }
-                )
-            }
-
-            if (showWhatIf) {
-                val baseTrajectory = remember(summary) {
-                    com.expenseless.app.domain.BurnTrajectoryCalculator.computeTrajectory(
-                        cycleStartEpochDay = summary.cycleWindow.startEpochDay,
-                        cycleEndEpochDay = summary.cycleWindow.endEpochDay,
-                        todayEpochDay = java.time.LocalDate.now().toEpochDay(),
-                        monthlyBudget = summary.monthlyBudget,
-                        dailyActualSpend = emptyMap(),
-                        rollingDiscretionaryDailyAvg = summary.netSpend / summary.cycleWindow.daysElapsed.coerceAtLeast(1).toDouble()
+                    Text(
+                        text = if (isNothing) "ALL HUBS ›" else "All hubs ›",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onOpenHubs() }
                     )
                 }
-                com.expenseless.app.ui.sheets.WhatIfSimulatorSheet(
-                    monthlyBudget = summary.monthlyBudget,
-                    currentNetSpend = summary.netSpend,
-                    daysRemaining = summary.cycleWindow.daysRemaining,
-                    baseTrajectory = baseTrajectory,
-                    onBuyAndLog = { showWhatIf = false },
-                    onSendToLocker = { amount ->
-                        val today = java.time.LocalDate.now().toEpochDay()
-                        scope.launch {
-                            db.impulseDao().upsert(
-                                com.expenseless.app.data.ImpulseItemEntity(
-                                    title = "Simulated Purchase",
-                                    estimatedAmount = amount,
-                                    coolingDays = 14,
-                                    addedAtEpochDay = today,
-                                    unlockAtEpochDay = today + 14
-                                )
-                            )
-                        }
-                        showWhatIf = false
-                    },
-                    onDismiss = { showWhatIf = false }
-                )
-            }
 
-            if (showImpulseLocker) {
-                com.expenseless.app.ui.sheets.ImpulseLockerSheet(
-                    summary = impulseSummary,
-                    onResist = { status ->
-                        scope.launch {
-                            db.impulseDao().update(
-                                status.item.copy(
-                                    status = "RESISTED",
-                                    resolvedAtEpochDay = java.time.LocalDate.now().toEpochDay()
-                                )
-                            )
-                            impulseSummary = com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
-                                items = db.impulseDao().getAllOnce(),
-                                todayEpochDay = java.time.LocalDate.now().toEpochDay()
-                            )
-                        }
-                    },
-                    onExtend7Days = { status ->
-                        scope.launch {
-                            db.impulseDao().update(
-                                status.item.copy(unlockAtEpochDay = status.item.unlockAtEpochDay + 7)
-                            )
-                            impulseSummary = com.expenseless.app.domain.ImpulseLockerCalculator.summarize(
-                                items = db.impulseDao().getAllOnce(),
-                                todayEpochDay = java.time.LocalDate.now().toEpochDay()
-                            )
-                        }
-                    },
-                    onDismiss = { showImpulseLocker = false }
-                )
-            }
-        }
-
-        item(key = "ndf_travel_row") {
-            var showMileage by remember { mutableStateOf(false) }
-            var showFxTool by remember { mutableStateOf(false) }
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            var mileageEntries by remember { mutableStateOf<List<com.expenseless.app.data.MileageEntryEntity>>(emptyList()) }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            showMileage = true
-                            scope.launch { mileageEntries = db.mileageDao().getAllOnce() }
-                        }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "MILEAGE" else "Mileage",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Barème FR",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "GEMINI AI" else "Gemini AI",
+                            accent = if (isNothing) NothingRed else WarmViolet,
+                            isNothing = isNothing,
+                            onClick = onOpenGeminiAdvisor
                         )
                     }
-                }
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { showFxTool = true }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "TRAVEL FX" else "Travel FX",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Fee compare",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "SUMMARY" else "Daily Summary",
+                            accent = if (isNothing) Color.White else WarmAmber,
+                            isNothing = isNothing,
+                            onClick = onOpenDailySummary
                         )
                     }
-                }
-            }
-
-            if (showMileage) {
-                com.expenseless.app.ui.sheets.MileageSheet(
-                    entries = mileageEntries,
-                    onAddEntry = { entry ->
-                        scope.launch {
-                            db.mileageDao().upsert(entry)
-                            mileageEntries = db.mileageDao().getAllOnce()
-                        }
-                    },
-                    onDeleteEntry = { entry ->
-                        scope.launch {
-                            db.mileageDao().delete(entry)
-                            mileageEntries = db.mileageDao().getAllOnce()
-                        }
-                    },
-                    onDismiss = { showMileage = false }
-                )
-            }
-
-            if (showFxTool) {
-                com.expenseless.app.ui.sheets.FxRateToolSheet(
-                    onDismiss = { showFxTool = false }
-                )
-            }
-        }
-
-        item(key = "splits_wrapped_row") {
-            var showSplits by remember { mutableStateOf(false) }
-            var showWrapped by remember { mutableStateOf(false) }
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            var groups by remember { mutableStateOf<List<com.expenseless.app.data.SplitGroupEntity>>(emptyList()) }
-            var wrappedCards by remember { mutableStateOf<List<com.expenseless.app.domain.WrappedCard>>(emptyList()) }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            showSplits = true
-                            scope.launch { groups = db.splitLedgerDao().getGroupsOnce() }
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "SPLITS" else "Splits",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Shared groups",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "ENVELOPES" else "Envelopes",
+                            accent = if (isNothing) Color.White else WarmEmerald,
+                            isNothing = isNothing,
+                            onClick = onOpenHubs
                         )
                     }
-                }
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            showWrapped = true
-                            scope.launch {
-                                val top = summary.categoryBreakdowns.maxByOrNull { it.amount }
-                                val resisted = db.impulseDao().getAllOnce()
-                                    .filter { it.status == "RESISTED" }
-                                    .sumOf { it.estimatedAmount }
-                                wrappedCards = com.expenseless.app.domain.CycleWrappedCalculator.buildCards(
-                                    cycleLabel = summary.cycleWindow.label,
-                                    monthlyBudget = summary.monthlyBudget,
-                                    netSpend = summary.netSpend,
-                                    topCategoryName = top?.categoryName,
-                                    topCategoryAmount = top?.amount ?: 0.0,
-                                    noSpendDays = 0,
-                                    bestStreak = 0,
-                                    resistedImpulsesEur = resisted
-                                )
-                            }
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isNothing) "WRAPPED" else "Wrapped",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Cycle story",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "PAY IN X" else "Pay in X",
+                            accent = if (isNothing) NothingRed else WarmCoral,
+                            isNothing = isNothing,
+                            onClick = onOpenInstallmentHub
                         )
                     }
-                }
-            }
-
-            if (showSplits) {
-                com.expenseless.app.ui.sheets.SplitLedgerHubSheet(
-                    groups = groups,
-                    onCreateGroup = { name ->
-                        scope.launch {
-                            db.splitLedgerDao().upsertGroup(
-                                com.expenseless.app.data.SplitGroupEntity(name = name)
-                            )
-                            groups = db.splitLedgerDao().getGroupsOnce()
-                        }
-                    },
-                    onExportGroupPayload = { group ->
-                        val dao = db.splitLedgerDao()
-                        val bundle = com.expenseless.app.domain.SplitLedgerBundle(
-                            group = dao.getGroupByIdIncludingDeleted(group.id) ?: group,
-                            participants = dao.getParticipantsForGroupIncludingDeleted(group.id),
-                            entries = dao.getEntriesForGroupIncludingDeleted(group.id)
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "SUBS" else "Subscriptions",
+                            accent = if (isNothing) Color.White else WarmViolet,
+                            isNothing = isNothing,
+                            onClick = onOpenSubscriptionHub
                         )
-                        com.expenseless.app.domain.SplitLedgerSyncCodec.encode(bundle)
-                    },
-                    onImportPayload = { raw ->
-                        val decoded = com.expenseless.app.domain.SplitLedgerSyncCodec.decode(raw)
-                        decoded.map { remote ->
-                            val dao = db.splitLedgerDao()
-                            val localGroup = dao.getGroupByIdIncludingDeleted(remote.group.id)
-                            val local = localGroup?.let {
-                                com.expenseless.app.domain.SplitLedgerBundle(
-                                    group = it,
-                                    participants = dao.getParticipantsForGroupIncludingDeleted(it.id),
-                                    entries = dao.getEntriesForGroupIncludingDeleted(it.id)
-                                )
-                            }
-                            val merged = com.expenseless.app.domain.SplitLedgerSyncCodec.merge(local, remote)
-                            dao.upsertGroup(merged.group)
-                            merged.participants.forEach { dao.upsertParticipant(it) }
-                            merged.entries.forEach { dao.upsertEntry(it) }
-                            groups = dao.getGroupsOnce()
-                            "Merged \"${merged.group.name}\" (+${merged.addedEntries} entries, +${merged.addedParticipants} members)"
-                        }
-                    },
-                    onDismiss = { showSplits = false }
-                )
-            }
-
-            if (showWrapped) {
-                com.expenseless.app.ui.sheets.CycleWrappedSheet(
-                    cards = wrappedCards,
-                    onDismiss = { showWrapped = false }
-                )
-            }
-        }
-
-        item(key = "ai_daily_row") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 16.dp),
-                    color = if (isNothing) MaterialTheme.colorScheme.surface else WarmViolet.copy(alpha = 0.12f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isNothing) NothingRed.copy(alpha = 0.7f) else WarmViolet.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .clickable { onOpenGeminiAdvisor() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Ask Gemini",
-                            tint = if (isNothing) NothingRed else WarmViolet,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column {
-                            Text(
-                                text = if (isNothing) "ASK GEMINI" else "✨ Ask Gemini",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isNothing) MaterialTheme.colorScheme.onSurface else WarmViolet
-                            )
-                            Text(
-                                text = if (isNothing) "3.8 FLASH COACH" else "Budget & upcoming bills",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(if (isNothing) 10.dp else 16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .clickable { onOpenDailySummary() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = "Daily Summary",
-                            tint = if (isNothing) NothingRed else WarmCoral,
-                            modifier = Modifier.size(18.dp)
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "TRIPS" else "Trips",
+                            accent = if (isNothing) Color.White else WarmAmber,
+                            isNothing = isNothing,
+                            onClick = onOpenTripHub
                         )
-                        Column {
-                            Text(
-                                text = if (isNothing) "DAILY BRIEF" else "Daily Summary",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isNothing) {
-                                    "${formatMaskedAmount(summary.recommendedDailyAllowance)}/DAY PACE"
-                                } else {
-                                    "${formatMaskedAmount(summary.recommendedDailyAllowance)}/day pace"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    }
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "NDF" else "Work Expenses",
+                            accent = if (isNothing) Color.White else WarmTeal,
+                            isNothing = isNothing,
+                            onClick = onOpenNdfHub
+                        )
+                    }
+                    item {
+                        QuickToolChip(
+                            label = if (isNothing) "LOANS" else "Loans",
+                            accent = if (isNothing) Color.White else WarmIndigo,
+                            isNothing = isNothing,
+                            onClick = onOpenLoanHub
+                        )
                     }
                 }
             }
@@ -807,14 +351,6 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "category_donut") {
-            CategoryDonutSection(
-                categoryBreakdowns = summary.categoryBreakdowns,
-                isDark = isDark,
-                onDrillDownToCategory = onDrillDownToCategory
-            )
-        }
-
         if (cardRewardsSummary.rewardCards.isNotEmpty() || cardRewardsSummary.optimizationCandidates.isNotEmpty()) {
             item(key = "card_rewards") {
                 CardRewardsDashboardCard(
@@ -828,21 +364,6 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "quick_hub_row") {
-            Phase3QuickHubRow(
-                installmentHubSummary = installmentHubSummary,
-                ndfLedgerSummary = ndfLedgerSummary,
-                subscriptionHubSummary = subscriptionHubSummary,
-                loanHubSummary = loanHubSummary,
-                tripHubSummary = tripHubSummary,
-                onOpenInstallmentHub = onOpenInstallmentHub,
-                onOpenNdfHub = onOpenNdfHub,
-                onOpenSubscriptionHub = onOpenSubscriptionHub,
-                onOpenLoanHub = onOpenLoanHub,
-                onOpenTripHub = onOpenTripHub
-            )
-        }
-
         item(key = "card_spend") {
             CardSpendSection(
                 cardBreakdowns = summary.cardBreakdowns,
@@ -850,15 +371,42 @@ fun DashboardScreen(
             )
         }
 
-        item(key = "installments_summary") {
-            InstallmentsSummaryCard(
-                hubSummary = installmentHubSummary,
-                onClick = onOpenInstallmentHub
-            )
-        }
-
         item(key = "bottom_spacer") {
-            Spacer(modifier = Modifier.navigationBarsPadding().height(164.dp))
+            Spacer(modifier = Modifier.navigationBarsPadding().height(104.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickToolChip(
+    label: String,
+    accent: Color,
+    isNothing: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(if (isNothing) 8.dp else 50.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(accent, CircleShape)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
 }

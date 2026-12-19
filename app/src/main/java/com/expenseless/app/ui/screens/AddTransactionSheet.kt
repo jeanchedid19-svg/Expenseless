@@ -1,5 +1,6 @@
 package com.expenseless.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AssistChip
@@ -247,18 +250,6 @@ fun AddTransactionSheet(
                     },
                     style = MaterialTheme.typography.titleLarge
                 )
-                if (!isEditMode) {
-                    AssistChip(
-                        onClick = { showReceiptScanner = true },
-                        label = { Text("SCAN", style = MaterialTheme.typography.labelSmall) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CameraAlt,
-                                contentDescription = "Scan receipt"
-                            )
-                        }
-                    )
-                }
             }
 
             if (!isEditMode) {
@@ -275,9 +266,10 @@ fun AddTransactionSheet(
                     onValueChange = { quickEntryText = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("e.g. 32€ Carrefour, 19€ Edenred rest AMEX") },
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("Type, speak, or scan: e.g. 32€ Carrefour") },
                     trailingIcon = {
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
                                     val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -292,6 +284,9 @@ fun AddTransactionSheet(
                                 }
                             ) {
                                 Icon(Icons.Default.Mic, contentDescription = "Voice input")
+                            }
+                            IconButton(onClick = { showReceiptScanner = true }) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = "Scan receipt")
                             }
                         }
                     }
@@ -697,103 +692,155 @@ fun AddTransactionSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = comments,
-                onValueChange = { comments = it },
-                label = { Text("COMMENTS / NOTES (OPTIONAL)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp)
-            )
-
             val isNothingTheme = LocalIsNothingTheme.current
             val normalizedPreview = TripClusterCalculator.normalizeTripTag(tripTagInput)
-            OutlinedTextField(
-                value = tripTagInput,
-                onValueChange = { tripTagInput = it },
-                label = {
-                    Text(
-                        if (isNothingTheme) "TRIP / GETAWAY TAG (OPTIONAL)"
-                        else "Trip / Getaway Tag (optional)"
-                    )
-                },
-                placeholder = { Text("#WeekendTrip, #Lisbon, #Tokyo27") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Flight,
-                        contentDescription = null,
-                        tint = if (normalizedPreview != null) {
-                            if (isNothingTheme) NothingRed else WarmAmber
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                },
-                trailingIcon = {
-                    if (tripTagInput.isNotBlank()) {
-                        TextButton(onClick = { tripTagInput = "" }) {
-                            Text("CLEAR", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                },
-                supportingText = if (normalizedPreview != null) {
-                    {
-                        Text(
-                            text = "Clustered under $normalizedPreview",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isNothingTheme) NothingRed else WarmAmber
-                        )
-                    }
-                } else null,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp)
-            )
+            var showMoreDetails by remember(editingTransaction) {
+                mutableStateOf(
+                    isEditMode ||
+                        comments.isNotBlank() ||
+                        tripTagInput.isNotBlank() ||
+                        selectedPropertyId != null
+                )
+            }
 
-            if (existingTripTags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            Surface(
+                shape = RoundedCornerShape(if (isNothingTheme) 8.dp else 14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showMoreDetails = !showMoreDetails }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    existingTripTags.forEach { tag ->
-                        val selected = normalizedPreview?.equals(tag, ignoreCase = true) == true
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                tripTagInput = if (selected) "" else tag
-                            },
-                            label = {
-                                Text(
-                                    text = tag,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = if (isNothingTheme) NothingRed else WarmAmber,
-                                selectedLabelColor = Color.White
-                            )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isNothingTheme) "MORE DETAILS" else "More details",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = buildList {
+                                add("Notes")
+                                add(normalizedPreview ?: "Trip tag")
+                                if (rentalProperties.isNotEmpty()) add("Property")
+                            }.joinToString(" • "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Icon(
+                        imageVector = if (showMoreDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (showMoreDetails) "Collapse details" else "Expand details",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
-            if (rentalProperties.isNotEmpty()) {
-                Text(
-                    text = if (isNothingTheme) "RENTAL PROPERTY REPAIR (OPTIONAL)" else "Rental Property Tag (optional)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    rentalProperties.forEach { prop ->
-                        val isSelected = selectedPropertyId == prop.id
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { selectedPropertyId = if (isSelected) null else prop.id },
-                            label = { Text(prop.name, style = MaterialTheme.typography.labelSmall) }
+            AnimatedVisibility(visible = showMoreDetails) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = comments,
+                        onValueChange = { comments = it },
+                        label = { Text("COMMENTS / NOTES (OPTIONAL)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = tripTagInput,
+                        onValueChange = { tripTagInput = it },
+                        label = {
+                            Text(
+                                if (isNothingTheme) "TRIP / GETAWAY TAG (OPTIONAL)"
+                                else "Trip / Getaway Tag (optional)"
+                            )
+                        },
+                        placeholder = { Text("#WeekendTrip, #Lisbon, #Tokyo27") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Flight,
+                                contentDescription = null,
+                                tint = if (normalizedPreview != null) {
+                                    if (isNothingTheme) NothingRed else WarmAmber
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        },
+                        trailingIcon = {
+                            if (tripTagInput.isNotBlank()) {
+                                TextButton(onClick = { tripTagInput = "" }) {
+                                    Text("CLEAR", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        },
+                        supportingText = if (normalizedPreview != null) {
+                            {
+                                Text(
+                                    text = "Clustered under $normalizedPreview",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isNothingTheme) NothingRed else WarmAmber
+                                )
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    if (existingTripTags.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            existingTripTags.forEach { tag ->
+                                val selected = normalizedPreview?.equals(tag, ignoreCase = true) == true
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        tripTagInput = if (selected) "" else tag
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tag,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = if (isNothingTheme) NothingRed else WarmAmber,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (rentalProperties.isNotEmpty()) {
+                        Text(
+                            text = if (isNothingTheme) "RENTAL PROPERTY REPAIR (OPTIONAL)" else "Rental Property Tag (optional)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            rentalProperties.forEach { prop ->
+                                val isSelected = selectedPropertyId == prop.id
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { selectedPropertyId = if (isSelected) null else prop.id },
+                                    label = { Text(prop.name, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
                     }
                 }
             }

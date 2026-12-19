@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,7 +113,7 @@ fun TransactionListScreen(
         ) {
             Column {
                 Text(
-                    text = if (isNothing) "TRANSACTIONS" else "Transactions",
+                    text = if (isNothing) "ACTIVITY" else "Activity",
                     style = MaterialTheme.typography.titleLarge
                 )
                 val subtitleText = if (selectedTripFilterTag != null) {
@@ -174,100 +175,55 @@ fun TransactionListScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (selectedTripFilterTag != null) {
-            val tripAccent = if (isNothing) NothingRed else WarmAmber
-            Surface(
-                shape = RoundedCornerShape(if (isNothing) 8.dp else 14.dp),
-                color = tripAccent.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, tripAccent.copy(alpha = 0.7f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isNothing) {
-                            "FILTERED BY TRIP: ${selectedTripFilterTag.uppercase(Locale.ROOT)}"
-                        } else {
-                            "Filtered by trip: $selectedTripFilterTag (all cycles)"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = tripAccent
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(if (isNothing) 4.dp else 50.dp),
-                        color = tripAccent,
-                        modifier = Modifier.clickable { onToggleTripFilter(null) }
-                    ) {
-                        Text(
-                            text = if (isNothing) "CLEAR" else "Clear ✕",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        if (selectedCategoryFilterId != null) {
-            val activeCatName = categories.find { it.id == selectedCategoryFilterId }?.name
-                ?: if (selectedCategoryFilterId == "uncategorized") "Other" else selectedCategoryFilterId
-            Surface(
-                shape = RoundedCornerShape(if (isNothing) 8.dp else 14.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isNothing) {
-                            "FILTERED CATEGORY: ${activeCatName.uppercase(Locale.ROOT)}"
-                        } else {
-                            "Filtered by category: $activeCatName"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(if (isNothing) 4.dp else 50.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { onToggleCategoryFilter(selectedCategoryFilterId) }
-                    ) {
-                        Text(
-                            text = if (isNothing) "CLEAR" else "Clear ✕",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        FlowRow(
+        LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            cards.forEachIndexed { idx, card ->
+            if (selectedTripFilterTag != null) {
+                item(key = "active_trip_chip") {
+                    val tripAccent = if (isNothing) NothingRed else WarmAmber
+                    FilterChip(
+                        selected = true,
+                        onClick = { onToggleTripFilter(null) },
+                        label = {
+                            Text(
+                                text = "$selectedTripFilterTag ✕",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = tripAccent,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+
+            if (selectedCategoryFilterId != null) {
+                item(key = "active_category_chip") {
+                    val activeCatName = categories.find { it.id == selectedCategoryFilterId }?.name
+                        ?: if (selectedCategoryFilterId == "uncategorized") "Other" else selectedCategoryFilterId
+                    FilterChip(
+                        selected = true,
+                        onClick = { onToggleCategoryFilter(selectedCategoryFilterId) },
+                        label = {
+                            Text(
+                                text = "$activeCatName ✕",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+
+            items(cards.size, key = { idx -> "card_filter_${cards[idx].id}" }) { idx ->
+                val card = cards[idx]
                 val isSelected = selectedCardFilterId == card.id
                 val brandCol = cardBrandColor(card.name, idx, isNothing, isDark)
                 FilterChip(
@@ -287,21 +243,23 @@ fun TransactionListScreen(
             }
 
             categories.filter { it.name.equals("NDF", ignoreCase = true) }.forEach { ndfCat ->
-                val isSelected = selectedCategoryFilterId == ndfCat.id
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onToggleCategoryFilter(ndfCat.id) },
-                    label = {
-                        Text(
-                            text = if (isNothing) "NDF" else "Work (NDF)",
-                            style = MaterialTheme.typography.labelSmall
+                item(key = "ndf_filter_${ndfCat.id}") {
+                    val isSelected = selectedCategoryFilterId == ndfCat.id
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onToggleCategoryFilter(ndfCat.id) },
+                        label = {
+                            Text(
+                                text = if (isNothing) "NDF" else "Work (NDF)",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = if (isNothing) NothingRed else WarmTeal,
+                            selectedLabelColor = Color.White
                         )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = if (isNothing) NothingRed else WarmTeal,
-                        selectedLabelColor = Color.White
                     )
-                )
+                }
             }
         }
 
@@ -365,7 +323,7 @@ fun TransactionListScreen(
                 }
 
                 item(key = "bottom_spacer") {
-                    Spacer(modifier = Modifier.navigationBarsPadding().height(164.dp))
+                    Spacer(modifier = Modifier.navigationBarsPadding().height(104.dp))
                 }
             }
         }
