@@ -1448,15 +1448,41 @@ class MainActivity : ComponentActivity() {
             externalQuickAddTrigger = true
         } else if (intent.action == DailySummaryScheduler.ACTION_OPEN_DAILY_SUMMARY) {
             externalDailySummaryTrigger = true
+        } else if (intent.action == ACTION_SCAN_RECEIPT) {
+            externalQuickAddTrigger = true
         } else if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "com.expenseless.app") {
-            intent.data?.let { redirectUri ->
-                viewModel.handleDriveOAuthRedirect(redirectUri)
+            intent.data?.let { uri ->
+                when (uri.host?.lowercase()) {
+                    "quick-add" -> {
+                        val amountParam = uri.getQueryParameter("amount")?.replace(',', '.')?.toDoubleOrNull()
+                        prefillAmount = if (amountParam != null && amountParam > 0.0) amountParam else null
+                        prefillPlace = uri.getQueryParameter("place").orEmpty()
+                        externalQuickAddTrigger = true
+                    }
+                    "daily-summary" -> externalDailySummaryTrigger = true
+                    "scan-receipt" -> externalQuickAddTrigger = true
+                    "feature" -> {
+                        val feature = uri.getQueryParameter("feature").orEmpty().lowercase()
+                        when {
+                            feature.contains("summary") || feature.contains("budget") || feature.contains("spend") ->
+                                externalDailySummaryTrigger = true
+                            feature.contains("add") || feature.contains("expense") || feature.contains("receipt") ->
+                                externalQuickAddTrigger = true
+                            else -> externalQuickAddTrigger = true
+                        }
+                    }
+                    "splits" -> {
+                        // Deep-link lands on Overview where Splits hub is immediately accessible
+                    }
+                    else -> viewModel.handleDriveOAuthRedirect(uri)
+                }
             }
         }
     }
 
     companion object {
         private const val STATE_SESSION_UNLOCKED = "state_session_unlocked"
+        const val ACTION_SCAN_RECEIPT = "com.expenseless.app.ACTION_SCAN_RECEIPT"
         const val EXTRA_PREFILL_AMOUNT = "extra_prefill_amount"
         const val EXTRA_PREFILL_PLACE = "extra_prefill_place"
         const val EXTRA_PREFILL_CARD_ID = "extra_prefill_card_id"

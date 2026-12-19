@@ -604,6 +604,35 @@ fun DashboardScreen(
                             groups = db.splitLedgerDao().getGroupsOnce()
                         }
                     },
+                    onExportGroupPayload = { group ->
+                        val dao = db.splitLedgerDao()
+                        val bundle = com.expenseless.app.domain.SplitLedgerBundle(
+                            group = dao.getGroupByIdIncludingDeleted(group.id) ?: group,
+                            participants = dao.getParticipantsForGroupIncludingDeleted(group.id),
+                            entries = dao.getEntriesForGroupIncludingDeleted(group.id)
+                        )
+                        com.expenseless.app.domain.SplitLedgerSyncCodec.encode(bundle)
+                    },
+                    onImportPayload = { raw ->
+                        val decoded = com.expenseless.app.domain.SplitLedgerSyncCodec.decode(raw)
+                        decoded.map { remote ->
+                            val dao = db.splitLedgerDao()
+                            val localGroup = dao.getGroupByIdIncludingDeleted(remote.group.id)
+                            val local = localGroup?.let {
+                                com.expenseless.app.domain.SplitLedgerBundle(
+                                    group = it,
+                                    participants = dao.getParticipantsForGroupIncludingDeleted(it.id),
+                                    entries = dao.getEntriesForGroupIncludingDeleted(it.id)
+                                )
+                            }
+                            val merged = com.expenseless.app.domain.SplitLedgerSyncCodec.merge(local, remote)
+                            dao.upsertGroup(merged.group)
+                            merged.participants.forEach { dao.upsertParticipant(it) }
+                            merged.entries.forEach { dao.upsertEntry(it) }
+                            groups = dao.getGroupsOnce()
+                            "Merged \"${merged.group.name}\" (+${merged.addedEntries} entries, +${merged.addedParticipants} members)"
+                        }
+                    },
                     onDismiss = { showSplits = false }
                 )
             }

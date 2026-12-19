@@ -13,8 +13,8 @@ android {
         applicationId = "com.expenseless.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "3.4.0"
+        versionCode = 38
+        versionName = "3.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Expenseless</string>
+    <string name="shortcut_quick_add_short">Quick Add</string>
+    <string name="shortcut_quick_add_long">Log a new expense</string>
+    <string name="shortcut_daily_summary_short">Daily Summary</string>
+    <string name="shortcut_daily_summary_long">Open today\'s spending summary</string>
+    <string name="shortcut_scan_receipt_short">Scan Receipt</string>
+    <string name="shortcut_scan_receipt_long">Scan a receipt with OCR</string>
+    <string name="shortcut_splits_short">Splits</string>
+    <string name="shortcut_splits_long">Open group split balances</string>
 </resources>

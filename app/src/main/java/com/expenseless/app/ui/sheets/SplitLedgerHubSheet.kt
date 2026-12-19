@@ -1,53 +1,179 @@
 package com.expenseless.app.ui.sheets
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.expenseless.app.data.SplitGroupEntity
+import com.expenseless.app.ui.components.QrCodeGenerator
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SplitLedgerHubSheet(
     groups: List<SplitGroupEntity>,
     onCreateGroup: (String) -> Unit,
+    onExportGroupPayload: suspend (SplitGroupEntity) -> String = { "" },
+    onImportPayload: suspend (String) -> Result<String> = { Result.failure(IllegalStateException("Import unavailable")) },
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var newGroupName by remember { mutableStateOf("") }
+    var importCode by remember { mutableStateOf("") }
+    var showImportBox by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isErrorStatus by remember { mutableStateOf(false) }
+    var activeQrGroup by remember { mutableStateOf<Pair<SplitGroupEntity, String>?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Couple & Group Splits",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Couple & Group Splits",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedButton(
+                    onClick = {
+                        showImportBox = !showImportBox
+                        statusMessage = null
+                    }
+                ) {
+                    Text(if (showImportBox) "Close" else "Import P2P")
+                }
+            }
+
+            if (showImportBox) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Offline P2P QR Sync Import",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        OutlinedTextField(
+                            value = importCode,
+                            onValueChange = { importCode = it },
+                            label = { Text("Paste expenseless-split://v1/... code") },
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(
+                                onClick = {
+                                    val raw = importCode.trim()
+                                    if (raw.isEmpty()) return@Button
+                                    scope.launch {
+                                        val res = onImportPayload(raw)
+                                        res.onSuccess { msg ->
+                                            statusMessage = msg
+                                            isErrorStatus = false
+                                            importCode = ""
+                                            showImportBox = false
+                                        }.onFailure { err ->
+                                            statusMessage = err.message ?: "Invalid sync code"
+                                            isErrorStatus = true
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Merge Ledger")
+                            }
+                        }
+                    }
+                }
+            }
+
+            statusMessage?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isErrorStatus) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isErrorStatus) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        },
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -73,7 +199,7 @@ fun SplitLedgerHubSheet(
             }
             if (groups.isEmpty()) {
                 Text(
-                    text = "No shared groups yet. Create one to track shared expenses and minimal-transfer settlements.",
+                    text = "No shared groups yet. Create one or import an offline P2P QR sync code to merge a shared ledger.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -84,18 +210,116 @@ fun SplitLedgerHubSheet(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(group.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "${group.currency} • Default ratio: ${group.defaultRatioMePercent.toInt()}% / ${(100 - group.defaultRatioMePercent).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(group.name, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "${group.currency} • Default ratio: ${group.defaultRatioMePercent.toInt()}% / ${(100 - group.defaultRatioMePercent).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val payload = onExportGroupPayload(group)
+                                        if (payload.isNotBlank()) {
+                                            activeQrGroup = group to payload
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCode2,
+                                    contentDescription = "Share QR",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("QR Sync")
+                            }
                         }
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    activeQrGroup?.let { (group, payload) ->
+        val qrBitmap = remember(payload) { QrCodeGenerator.generate(payload, 512) }
+        AlertDialog(
+            onDismissRequest = { activeQrGroup = null },
+            title = { Text("Sync \"${group.name}\"") },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (qrBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .background(Color.White, RoundedCornerShape(12.dp))
+                                .padding(12.dp)
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "Split ledger sync QR code",
+                                modifier = Modifier.size(210.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Scan or share this offline LWW sync code. Merging combines changes without a cloud server.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Expenseless Split Sync", payload))
+                                statusMessage = "Copied sync code for \"${group.name}\""
+                                isErrorStatus = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copy")
+                        }
+                        Button(
+                            onClick = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Expenseless Split Sync: ${group.name}")
+                                    putExtra(Intent.EXTRA_TEXT, payload)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share Split Sync Code"))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Share")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activeQrGroup = null }) {
+                    Text("Done")
+                }
+            }
+        )
     }
 }

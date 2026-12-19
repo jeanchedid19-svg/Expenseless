@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Static Launcher Shortcuts (also indexed for offline Assistant discovery) -->
+    <shortcut
+        android:shortcutId="quick_add"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_quick_add_short"
+        android:shortcutLongLabel="@string/shortcut_quick_add_long">
+        <intent
+            android:action="com.expenseless.app.ACTION_QUICK_ADD"
+            android:targetPackage="com.expenseless.app"
+            android:targetClass="com.expenseless.app.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="quick add" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="daily_summary"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_daily_summary_short"
+        android:shortcutLongLabel="@string/shortcut_daily_summary_long">
+        <intent
+            android:action="com.expenseless.app.ACTION_OPEN_DAILY_SUMMARY"
+            android:targetPackage="com.expenseless.app"
+            android:targetClass="com.expenseless.app.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="daily summary" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="scan_receipt"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_scan_receipt_short"
+        android:shortcutLongLabel="@string/shortcut_scan_receipt_long">
+        <intent
+            android:action="com.expenseless.app.ACTION_SCAN_RECEIPT"
+            android:targetPackage="com.expenseless.app"
+            android:targetClass="com.expenseless.app.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="scan receipt" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="split_ledger"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_splits_short"
+        android:shortcutLongLabel="@string/shortcut_splits_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.expenseless.app://splits"
+            android:targetPackage="com.expenseless.app"
+            android:targetClass="com.expenseless.app.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="splits" />
+        </capability-binding>
+    </shortcut>
+
+    <!-- Android Assistant App Actions Capabilities (no cloud sync required) -->
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.expenseless.app"
+            android:targetClass="com.expenseless.app.MainActivity">
+            <parameter
+                android:name="feature"
+                android:key="feature" />
+            <url-template android:value="com.expenseless.app://feature{?feature}" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.CREATE_EXPENSE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.expenseless.app"
+            android:targetClass="com.expenseless.app.MainActivity">
+            <parameter
+                android:name="expense.amount"
+                android:key="amount" />
+            <parameter
+                android:name="expense.name"
+                android:key="place" />
+            <url-template android:value="com.expenseless.app://quick-add{?amount,place}" />
+        </intent>
+    </capability>
+
+</shortcuts>
