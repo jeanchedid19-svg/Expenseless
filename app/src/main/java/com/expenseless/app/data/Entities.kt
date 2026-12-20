@@ -130,7 +130,11 @@ data class TransactionEntity(
     val originalCurrency: String? = null,
     val fxRateToBase: Double? = null,
     val fxFeeEur: Double = 0.0,
-    val fxRateSource: String? = null
+    val fxRateSource: String? = null,
+    val importBatchId: String? = null,
+    val externalFitId: String? = null,
+    val reconciliationId: String? = null,
+    val isReconciled: Boolean = false
 ) {
     val localDate: LocalDate
         get() = LocalDate.ofEpochDay(dateEpochDay)

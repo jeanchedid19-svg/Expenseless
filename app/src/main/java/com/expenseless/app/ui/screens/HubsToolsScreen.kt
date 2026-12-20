@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.AppDatabase
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
@@ -63,6 +66,7 @@ import com.expenseless.app.data.ImpulseItemEntity
 import com.expenseless.app.data.MerchantRuleEntity
 import com.expenseless.app.data.MileageEntryEntity
 import com.expenseless.app.data.SplitGroupEntity
+import com.expenseless.app.data.StatementImportBatchEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.domain.MerchantRuleEngine
 import com.expenseless.app.domain.BurnTrajectoryCalculator
@@ -82,6 +86,9 @@ import com.expenseless.app.domain.WrappedCard
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.ui.components.PrivacyEyeToggleButton
 import com.expenseless.app.ui.components.formatMaskedAmount
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.expenseless.app.ui.sheets.AccountReconciliationSheet
 import com.expenseless.app.ui.sheets.CycleWrappedSheet
 import com.expenseless.app.ui.sheets.EnvelopeManagerSheet
 import com.expenseless.app.ui.sheets.FxRateToolSheet
@@ -137,6 +144,10 @@ fun HubsToolsScreen(
     var showSplits by remember { mutableStateOf(false) }
     var showWrapped by remember { mutableStateOf(false) }
     var showMerchantRules by remember { mutableStateOf(false) }
+    var showImportHistory by remember { mutableStateOf(false) }
+    var importBatches by remember { mutableStateOf<List<StatementImportBatchEntity>>(emptyList()) }
+    var reconcileAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var allAccounts by remember { mutableStateOf<List<AccountEntity>>(emptyList()) }
     var merchantRules by remember { mutableStateOf<List<MerchantRuleEntity>>(emptyList()) }
     var ruleCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     var ruleCards by remember { mutableStateOf<List<CardEntity>>(emptyList()) }
@@ -399,6 +410,42 @@ fun HubsToolsScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CompactToolTile(
+                        label = if (isNothing) "RECONCILE" else "Reconcile",
+                        icon = Icons.Default.Balance,
+                        accentColor = if (isNothing) Color.White else WarmTeal,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = {
+                            scope.launch {
+                                val loaded = db.expenseDao().getAllAccountsOnce()
+                                allAccounts = loaded
+                                reconcileAccount = loaded.firstOrNull()
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactToolTile(
+                        label = if (isNothing) "IMPORTS" else "Import Undo",
+                        icon = Icons.Default.History,
+                        accentColor = if (isNothing) Color.White else WarmIndigo,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = {
+                            showImportHistory = true
+                            scope.launch {
+                                importBatches = db.statementImportDao().getBatchesOnce()
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -719,6 +766,58 @@ fun HubsToolsScreen(
                 }
             },
             onDismiss = { showMerchantRules = false }
+        )
+    }
+
+    reconcileAccount?.let { account ->
+        AccountReconciliationSheet(
+            account = account,
+            onReconciled = { },
+            onDismiss = { reconcileAccount = null }
+        )
+    }
+
+    if (showImportHistory) {
+        AlertDialog(
+            onDismissRequest = { showImportHistory = false },
+            title = { Text("Statement Import History") },
+            text = {
+                if (importBatches.isEmpty()) {
+                    Text("No statement imports yet.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        importBatches.take(6).forEach { batch ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(batch.fileName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${batch.sourceFormat} · +${batch.importedCount} new, ${batch.mergedCount} merged",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        db.statementImportDao().deleteTransactionsByBatchId(batch.id)
+                                        db.statementImportDao().deleteBatchById(batch.id)
+                                        importBatches = db.statementImportDao().getBatchesOnce()
+                                    }
+                                }) {
+                                    Text("Undo")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showImportHistory = false }) {
+                    Text("Close")
+                }
+            }
         )
     }
 }

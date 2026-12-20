@@ -65,6 +65,7 @@ import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
 import com.expenseless.app.domain.ActivityFilterEngine
 import com.expenseless.app.ui.sheets.ActivityFilterSheet
+import com.expenseless.app.ui.sheets.StatementImportSheet
 import kotlinx.coroutines.launch
 import java.util.UUID
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
@@ -115,6 +116,7 @@ fun TransactionListScreen(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
 
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showStatementImportSheet by remember { mutableStateOf(false) }
     var advancedCriteria by remember { mutableStateOf(ActivityFilterEngine.FilterCriteria()) }
     var savedPresets by remember { mutableStateOf<List<SavedSearchFilterEntity>>(emptyList()) }
 
@@ -174,6 +176,12 @@ fun TransactionListScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showStatementImportSheet = true }) {
+                    Icon(
+                        Icons.Default.FileUpload,
+                        contentDescription = "Import bank statement (OFX/QIF)"
+                    )
+                }
                 OutlinedButton(
                     onClick = onImportCsvClick,
                     shape = RoundedCornerShape(if (isNothing) 8.dp else 14.dp)
@@ -438,6 +446,14 @@ fun TransactionListScreen(
             },
             onClear = { advancedCriteria = ActivityFilterEngine.FilterCriteria() },
             onDismiss = { showFilterSheet = false }
+        )
+    }
+
+    if (showStatementImportSheet) {
+        StatementImportSheet(
+            cards = cards,
+            onImportComplete = { },
+            onDismiss = { showStatementImportSheet = false }
         )
     }
 }
