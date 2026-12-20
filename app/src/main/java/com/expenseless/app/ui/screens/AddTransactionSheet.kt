@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
@@ -214,6 +215,32 @@ fun AddTransactionSheet(
             var quickEntryText by remember { mutableStateOf("") }
             var showReceiptScanner by remember { mutableStateOf(false) }
 
+            val voiceContext = androidx.compose.ui.platform.LocalContext.current
+            val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
+            val geminiPrefs = remember(voiceContext) {
+                voiceContext.getSharedPreferences("expenseless_prefs", android.content.Context.MODE_PRIVATE)
+            }
+            val voiceRecorder = remember(voiceContext) { com.expenseless.app.data.VoiceAudioRecorder(voiceContext) }
+            var isRecordingGeminiVoice by remember { mutableStateOf(false) }
+            var isParsingGeminiVoice by remember { mutableStateOf(false) }
+            var voiceStatusHint by remember { mutableStateOf<String?>(null) }
+
+            val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    runCatching {
+                        voiceRecorder.startRecording()
+                        isRecordingGeminiVoice = true
+                        voiceStatusHint = "Listening… tap mic again to parse"
+                    }.onFailure {
+                        voiceStatusHint = "Could not start microphone"
+                    }
+                } else {
+                    voiceStatusHint = "Microphone permission required for Gemini Voice"
+                }
+            }
+
             val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
             ) { result ->
@@ -272,18 +299,93 @@ fun AddTransactionSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
-                                    val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                        putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak expense (e.g. 15€ Lunch Edenred)")
+                                    val apiKey = geminiPrefs.getString(
+                                        com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_API_KEY,
+                                        ""
+                                    ).orEmpty().trim()
+                                    if (apiKey.isNotBlank()) {
+                                        if (isRecordingGeminiVoice) {
+                                            isRecordingGeminiVoice = false
+                                            val audioFile = voiceRecorder.stopRecording()
+                                            if (audioFile != null) {
+                                                isParsingGeminiVoice = true
+                                                voiceStatusHint = "Gemini parsing audio…"
+                                                voiceScope.launch {
+                                                    try {
+                                                        val modelId = geminiPrefs.getString(
+                                                            "pref_gemini_model_id",
+                                                            com.expenseless.app.data.GeminiAdvisorService.DEFAULT_MODEL_ID
+                                                        ) ?: com.expenseless.app.data.GeminiAdvisorService.DEFAULT_MODEL_ID
+                                                        val result = com.expenseless.app.data.GeminiAdvisorService.extractExpenseFromAudio(
+                                                            apiKey = apiKey,
+                                                            audioFile = audioFile,
+                                                            cardOptions = cards.map { it.id to it.name },
+                                                            categoryOptions = categories.map { it.id to it.name },
+                                                            modelId = modelId
+                                                        )
+                                                        result.onSuccess { items ->
+                                                            val first = items.firstOrNull()
+                                                            if (first != null) {
+                                                                amountText = String.format(java.util.Locale.US, "%.2f", first.amount)
+                                                                place = first.place
+                                                                first.categoryId?.let { selectedCategoryId = it }
+                                                                first.cardId?.let { selectedCardId = it }
+                                                                if (first.comments.isNotBlank()) comments = first.comments
+                                                                voiceStatusHint = if (items.size > 1) {
+                                                                    "Gemini filled #1 of ${items.size} expenses"
+                                                                } else {
+                                                                    "Gemini Voice filled expense"
+                                                                }
+                                                            } else {
+                                                                voiceStatusHint = "No expense detected in audio"
+                                                            }
+                                                        }.onFailure { err ->
+                                                            voiceStatusHint = err.message ?: "Gemini Voice failed"
+                                                        }
+                                                    } finally {
+                                                        voiceRecorder.deleteTempFile(audioFile)
+                                                        isParsingGeminiVoice = false
+                                                    }
+                                                }
+                                            } else {
+                                                voiceStatusHint = "Recording was empty"
+                                            }
+                                        } else {
+                                            val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
+                                                voiceContext,
+                                                android.Manifest.permission.RECORD_AUDIO
+                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                            if (hasMic) {
+                                                runCatching {
+                                                    voiceRecorder.startRecording()
+                                                    isRecordingGeminiVoice = true
+                                                    voiceStatusHint = "Listening… tap mic again to parse"
+                                                }.onFailure {
+                                                    voiceStatusHint = "Could not start microphone"
+                                                }
+                                            } else {
+                                                audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                            }
+                                        }
+                                    } else {
+                                        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak expense (e.g. 15€ Lunch Edenred)")
+                                        }
+                                        try {
+                                            voiceLauncher.launch(intent)
+                                        } catch (_: Exception) {
+                                            // Speech recognizer unavailable on device
+                                        }
                                     }
-                                    try {
-                                        voiceLauncher.launch(intent)
-                                    } catch (_: Exception) {
-                                        // Speech recognizer unavailable on device
-                                    }
-                                }
+                                },
+                                enabled = !isParsingGeminiVoice
                             ) {
-                                Icon(Icons.Default.Mic, contentDescription = "Voice input")
+                                Icon(
+                                    Icons.Default.Mic,
+                                    contentDescription = if (isRecordingGeminiVoice) "Stop recording" else "Voice input",
+                                    tint = if (isRecordingGeminiVoice) Color(0xFFE11D48) else androidx.compose.material3.LocalContentColor.current
+                                )
                             }
                             IconButton(onClick = { showReceiptScanner = true }) {
                                 Icon(Icons.Default.CameraAlt, contentDescription = "Scan receipt")

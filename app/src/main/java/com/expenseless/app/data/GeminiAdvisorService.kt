@@ -475,4 +475,108 @@ object GeminiAdvisorService {
     }
 
     private fun String.suffix(): String = if (isNotBlank()) " ($this)" else ""
+
+    /**
+     * Sends a short AAC/M4A audio clip inline to Gemini for one-shot Audio -> Structured Expense JSON.
+     * Validates card/category IDs through `GeminiVoiceExpenseMapper`.
+     */
+    suspend fun extractExpenseFromAudio(
+        apiKey: String,
+        audioFile: java.io.File,
+        cardOptions: List<Pair<String, String>>,
+        categoryOptions: List<Pair<String, String>>,
+        modelId: String = DEFAULT_MODEL_ID
+    ): Result<List<com.expenseless.app.domain.GeminiVoiceExpenseMapper.ValidatedVoiceExpense>> =
+        withContext(Dispatchers.IO) {
+            try {
+                if (apiKey.isBlank()) {
+                    return@withContext Result.failure(IllegalStateException("Gemini API key is not configured."))
+                }
+                if (!audioFile.exists() || audioFile.length() == 0L) {
+                    return@withContext Result.failure(IllegalArgumentException("Audio recording is empty."))
+                }
+                val base64Audio = android.util.Base64.encodeToString(
+                    audioFile.readBytes(),
+                    android.util.Base64.NO_WRAP
+                )
+                val cardsDesc = cardOptions.joinToString(", ") { "${it.first}:${it.second}" }
+                val catsDesc = categoryOptions.joinToString(", ") { "${it.first}:${it.second}" }
+                val prompt = """
+                    Extract expense(s) from this voice recording (French or English, handle self-corrections).
+                    Return a JSON array where each element has:
+                    {"place": string, "amount": number, "cardId": string|null, "categoryId": string|null, "tripTag": string|null, "isNdf": boolean, "comments": string}
+                    Available cards (id:name): [$cardsDesc]
+                    Available categories (id:name): [$catsDesc]
+                    Only use IDs from the lists above or null.
+                """.trimIndent()
+
+                val bodyJson = JSONObject().apply {
+                    put("contents", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("parts", JSONArray().apply {
+                                put(JSONObject().put("text", prompt))
+                                put(JSONObject().put("inlineData", JSONObject().apply {
+                                    put("mimeType", "audio/mp4")
+                                    put("data", base64Audio)
+                                }))
+                            })
+                        })
+                    })
+                    put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+                }
+
+                val attemptChain = buildModelAttemptChain(resolveSavedModelId(modelId))
+                var lastError = "Gemini audio parsing failed"
+                for (attemptModel in attemptChain) {
+                    val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$attemptModel:generateContent?key=${apiKey.trim()}"
+                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    }
+                    try {
+                        conn.outputStream.use { it.write(bodyJson.toString().toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        if (code in 200..299) {
+                            val reply = extractCandidateReply(raw).trim()
+                            val cleanJson = reply.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                            val array = if (cleanJson.startsWith("[")) JSONArray(cleanJson) else JSONArray().put(JSONObject(cleanJson))
+                            val rawList = mutableListOf<com.expenseless.app.domain.GeminiVoiceExpenseMapper.RawVoiceExpense>()
+                            for (i in 0 until array.length()) {
+                                val obj = array.optJSONObject(i) ?: continue
+                                rawList.add(
+                                    com.expenseless.app.domain.GeminiVoiceExpenseMapper.RawVoiceExpense(
+                                        place = obj.optString("place", ""),
+                                        amount = obj.optDouble("amount", 0.0),
+                                        cardId = obj.optString("cardId").takeIf { it.isNotBlank() && it != "null" },
+                                        categoryId = obj.optString("categoryId").takeIf { it.isNotBlank() && it != "null" },
+                                        tripTag = obj.optString("tripTag").takeIf { it.isNotBlank() && it != "null" },
+                                        isNdf = obj.optBoolean("isNdf", false),
+                                        comments = obj.optString("comments", "")
+                                    )
+                                )
+                            }
+                            val validated = com.expenseless.app.domain.GeminiVoiceExpenseMapper.validate(
+                                items = rawList,
+                                validCardIds = cardOptions.map { it.first }.toSet(),
+                                validCategoryIds = categoryOptions.map { it.first }.toSet()
+                            )
+                            return@withContext Result.success(validated)
+                        } else {
+                            lastError = "HTTP $code${parseApiErrorMessage(raw).suffix()} ($attemptModel)"
+                            if (!isTransientOverloadStatus(code)) break
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+                Result.failure(IllegalStateException(lastError))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 }
