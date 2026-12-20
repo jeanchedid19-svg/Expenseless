@@ -10,50 +10,77 @@ import org.junit.Test
 class GeminiAdvisorConfigTest {
 
     @Test
-    fun `default model id is gemini-3_8-flash`() {
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.DEFAULT_MODEL_ID)
+    fun `default model id is gemini-helium`() {
+        assertEquals("gemini-helium", GeminiAdvisorService.DEFAULT_MODEL_ID)
+        assertEquals("gemini-helium", GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID)
     }
 
     @Test
-    fun `resolveSavedModelId migrates blank and legacy model ids to gemini-3_8-flash`() {
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId(null))
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId(""))
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId("   "))
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId("gemini-4-hydrogen"))
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId("GEMINI-4-HYDROGEN"))
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId("  gemini-2.5-flash  "))
-        assertEquals("gemini-3.8-flash", GeminiAdvisorService.resolveSavedModelId("GEMINI-2.5-FLASH"))
-        assertEquals("gemini-3.8-pro", GeminiAdvisorService.resolveSavedModelId("gemini-3.8-pro"))
+    fun `resolveSavedModelId migrates blank and legacy model ids and preserves gemini-4-hydrogen`() {
+        assertEquals("gemini-helium", GeminiAdvisorService.resolveSavedModelId(null))
+        assertEquals("gemini-helium", GeminiAdvisorService.resolveSavedModelId(""))
+        assertEquals("gemini-helium", GeminiAdvisorService.resolveSavedModelId("   "))
+        assertEquals("gemini-helium", GeminiAdvisorService.resolveSavedModelId("  gemini-2.5-flash  "))
+        assertEquals("gemini-helium", GeminiAdvisorService.resolveSavedModelId("GEMINI-2.0-FLASH"))
+        assertEquals("gemini-helium", GeminiAdvisorService.resolveSavedModelId("gemini-1.5-flash"))
+        // Fixed silent downgrade bug: gemini-4-hydrogen is preserved!
+        assertEquals("gemini-4-hydrogen", GeminiAdvisorService.resolveSavedModelId("gemini-4-hydrogen"))
         assertEquals("gemini-3.8-pro", GeminiAdvisorService.resolveSavedModelId("  gemini-3.8-pro  "))
     }
 
     @Test
-    fun `resolveThinkingConfigEntry uses thinkingLevel for 3_x and 4_x, thinkingBudget for 2_5, and omits others`() {
-        assertEquals("thinkingLevel" to "LOW", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-3.8-flash", "low"))
-        assertEquals("thinkingLevel" to "MEDIUM", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-3.8-flash", "medium"))
-        assertEquals("thinkingLevel" to "HIGH", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-3.8-flash", "high"))
-        assertEquals("thinkingLevel" to "MEDIUM", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-3.8-flash", "invalid"))
+    fun `isModernThinkingModel matches gemini-helium, 3_x, and 4_x`() {
+        assertTrue(GeminiAdvisorService.isModernThinkingModel("gemini-helium"))
+        assertTrue(GeminiAdvisorService.isModernThinkingModel("GEMINI-HELIUM"))
+        assertTrue(GeminiAdvisorService.isModernThinkingModel("gemini-4-hydrogen"))
+        assertTrue(GeminiAdvisorService.isModernThinkingModel("gemini-4-neon"))
+        assertTrue(GeminiAdvisorService.isModernThinkingModel("gemini-3.8-flash"))
+        assertFalse(GeminiAdvisorService.isModernThinkingModel("gemini-2.5-flash"))
+        assertFalse(GeminiAdvisorService.isModernThinkingModel("gemini-2.0-flash"))
+    }
 
-        assertEquals("thinkingLevel" to "MEDIUM", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-4-hydrogen", "medium"))
+    @Test
+    fun `resolveThinkingConfigEntry supports minimal through xhigh for gemini-helium`() {
+        assertEquals("thinkingLevel" to "MINIMAL", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-helium", "minimal"))
+        assertEquals("thinkingLevel" to "LOW", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-helium", "low"))
+        assertEquals("thinkingLevel" to "MEDIUM", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-helium", "medium"))
+        assertEquals("thinkingLevel" to "HIGH", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-helium", "high"))
+        assertEquals("thinkingLevel" to "XHIGH", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-helium", "xhigh"))
+        assertEquals("thinkingLevel" to "MEDIUM", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-helium", "invalid"))
+
+        // Clamping for models with narrower thinking ranges
+        assertEquals("thinkingLevel" to "LOW", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-4-hydrogen", "minimal"))
+        assertEquals("thinkingLevel" to "XHIGH", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-4-hydrogen", "xhigh"))
+        assertEquals("thinkingLevel" to "MINIMAL", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-3.5-flash-lite", "minimal"))
+        assertEquals("thinkingLevel" to "HIGH", GeminiAdvisorService.resolveThinkingConfigEntry("gemini-3.5-flash-lite", "xhigh"))
         assertEquals("thinkingBudget" to 4096, GeminiAdvisorService.resolveThinkingConfigEntry("gemini-2.5-flash", "medium"))
-
         assertNull(GeminiAdvisorService.resolveThinkingConfigEntry("gemini-2.0-flash", "medium"))
     }
 
     @Test
     fun `buildModelAttemptChain prioritizes primary model and deduplicates fallback models`() {
         assertEquals(
-            listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"),
-            GeminiAdvisorService.buildModelAttemptChain("gemini-3.8-flash")
+            listOf("gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            GeminiAdvisorService.buildModelAttemptChain("gemini-helium")
         )
         assertEquals(
-            listOf("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
-            GeminiAdvisorService.buildModelAttemptChain("gemini-3.6-flash")
+            listOf("gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            GeminiAdvisorService.buildModelAttemptChain("gemini-4-hydrogen")
         )
         assertEquals(
-            listOf("gemini-3.8-pro", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"),
-            GeminiAdvisorService.buildModelAttemptChain("gemini-3.8-pro")
+            listOf("gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+            GeminiAdvisorService.buildModelAttemptChain("gemini-4-neon")
         )
+    }
+
+    @Test
+    fun `shouldSendTemperature omits temperature for gemini-helium, 3_x and 4_x models`() {
+        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-helium"))
+        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-4-hydrogen"))
+        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-3.8-flash"))
+        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-3.5-flash-lite"))
+        assertTrue(GeminiAdvisorService.shouldSendTemperature("gemini-2.5-flash"))
+        assertTrue(GeminiAdvisorService.shouldSendTemperature("gemini-2.0-flash"))
     }
 
     @Test
@@ -79,15 +106,6 @@ class GeminiAdvisorConfigTest {
     }
 
     @Test
-    fun `shouldSendTemperature omits temperature for Gemini 3 and 4 models`() {
-        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-3.8-flash"))
-        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-3.6-flash"))
-        assertFalse(GeminiAdvisorService.shouldSendTemperature("gemini-3.5-flash-lite"))
-        assertTrue(GeminiAdvisorService.shouldSendTemperature("gemini-2.5-flash"))
-        assertTrue(GeminiAdvisorService.shouldSendTemperature("gemini-2.0-flash"))
-    }
-
-    @Test
     fun `shouldRetryWithoutGroundingTools retries HTTP 400, 429, and 403 when grounding is enabled`() {
         assertTrue(GeminiAdvisorService.shouldRetryWithoutGroundingTools(400, groundingEnabled = true))
         assertTrue(GeminiAdvisorService.shouldRetryWithoutGroundingTools(429, groundingEnabled = true))
@@ -97,5 +115,13 @@ class GeminiAdvisorConfigTest {
         assertFalse(GeminiAdvisorService.shouldRetryWithoutGroundingTools(503, groundingEnabled = true))
         assertFalse(GeminiAdvisorService.shouldRetryWithoutGroundingTools(404, groundingEnabled = true))
         assertFalse(GeminiAdvisorService.shouldRetryWithoutGroundingTools(401, groundingEnabled = true))
+    }
+
+    @Test
+    fun `resolveFastExtractionThinkingLevel uses minimal for helium and flash-lite`() {
+        assertEquals("minimal", GeminiAdvisorService.resolveFastExtractionThinkingLevel("gemini-helium"))
+        assertEquals("minimal", GeminiAdvisorService.resolveFastExtractionThinkingLevel("gemini-3.5-flash-lite"))
+        assertEquals("low", GeminiAdvisorService.resolveFastExtractionThinkingLevel("gemini-4-hydrogen"))
+        assertEquals("low", GeminiAdvisorService.resolveFastExtractionThinkingLevel("gemini-3.8-flash"))
     }
 }

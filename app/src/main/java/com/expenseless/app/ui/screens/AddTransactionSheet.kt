@@ -313,9 +313,9 @@ fun AddTransactionSheet(
                                                 voiceScope.launch {
                                                     try {
                                                         val modelId = geminiPrefs.getString(
-                                                            "pref_gemini_model_id",
-                                                            com.expenseless.app.data.GeminiAdvisorService.DEFAULT_MODEL_ID
-                                                        ) ?: com.expenseless.app.data.GeminiAdvisorService.DEFAULT_MODEL_ID
+                                                            com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_MODEL_ID,
+                                                            com.expenseless.app.data.GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID
+                                                        ) ?: com.expenseless.app.data.GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID
                                                         val result = com.expenseless.app.data.GeminiAdvisorService.extractExpenseFromAudio(
                                                             apiKey = apiKey,
                                                             audioFile = audioFile,
@@ -330,16 +330,26 @@ fun AddTransactionSheet(
                                                                 place = first.place
                                                                 first.categoryId?.let { selectedCategoryId = it }
                                                                 first.cardId?.let { selectedCardId = it }
+                                                                first.tripTag?.let { tripTagInput = it }
+                                                                if (first.isNdf && !comments.contains("#ndf", ignoreCase = true)) {
+                                                                    comments = listOf(comments, "#ndf").filter { it.isNotBlank() }.joinToString(" ")
+                                                                }
+                                                                first.dateIso?.let { iso ->
+                                                                    try {
+                                                                        selectedDate = java.time.LocalDate.parse(iso)
+                                                                    } catch (_: Exception) {}
+                                                                }
                                                                 if (first.comments.isNotBlank()) comments = first.comments
                                                                 voiceStatusHint = if (items.size > 1) {
                                                                     "Gemini filled #1 of ${items.size} expenses"
                                                                 } else {
-                                                                    "Gemini Voice filled expense"
+                                                                    "Gemini Helium filled expense"
                                                                 }
                                                             } else {
                                                                 voiceStatusHint = "No expense detected in audio"
                                                             }
                                                         }.onFailure { err ->
+                                                            android.util.Log.e("ExpenselessVoice", "Gemini Voice failed", err)
                                                             voiceStatusHint = err.message ?: "Gemini Voice failed"
                                                         }
                                                     } finally {
@@ -393,6 +403,14 @@ fun AddTransactionSheet(
                         }
                     }
                 )
+                voiceStatusHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isRecordingGeminiVoice) Color(0xFFE11D48) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                    )
+                }
                 if (liveParsed != null && (liveParsed.totalAmount != null || liveParsed.place.isNotBlank())) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

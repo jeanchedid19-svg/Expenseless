@@ -1061,8 +1061,10 @@ fun SettingsSheet(
                 }
             )
 
-            // 6. Gemini 3.8 Flash Advisor (Opt-In BYOK)
+            // 6. Gemini AI Advisor (Opt-In BYOK — Gemini Helium)
             val geminiAccent = if (isNothing) NothingRed else WarmViolet
+            var isTestingGemini by remember { mutableStateOf(false) }
+            var geminiTestResult by remember { mutableStateOf<com.expenseless.app.data.ConnectionTestResult?>(null) }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1074,7 +1076,7 @@ fun SettingsSheet(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = if (isNothing) "06 / GEMINI 3.8 FLASH ADVISOR" else "Gemini 3.8 Flash Advisor (Optional BYOK)",
+                    text = if (isNothing) "06 / GEMINI AI ADVISOR" else "Gemini AI Advisor (Helium · Optional BYOK)",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1095,14 +1097,17 @@ fun SettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Enter your Google AI Studio API key to enable interactive Ask Gemini coaching on budgets and foreseen scheduled bills.",
+                        text = "Enter your Google AI Studio API key to enable Ask Gemini coaching, streaming replies, Year-in-Review briefs, and fast voice/receipt extraction.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     OutlinedTextField(
                         value = geminiKeyDraft,
-                        onValueChange = { geminiKeyDraft = it },
+                        onValueChange = {
+                            geminiKeyDraft = it
+                            geminiTestResult = null
+                        },
                         label = { Text(if (isNothing) "GEMINI API KEY" else "Gemini API key") },
                         placeholder = { Text("AIza...") },
                         singleLine = true,
@@ -1125,7 +1130,10 @@ fun SettingsSheet(
 
                     OutlinedTextField(
                         value = geminiModelDraft,
-                        onValueChange = { geminiModelDraft = it },
+                        onValueChange = {
+                            geminiModelDraft = it
+                            geminiTestResult = null
+                        },
                         label = { Text(if (isNothing) "MODEL ID" else "Model ID") },
                         placeholder = { Text(GeminiAdvisorService.DEFAULT_MODEL_ID) },
                         singleLine = true,
@@ -1133,18 +1141,31 @@ fun SettingsSheet(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    Text(
+                        text = if (isNothing) "FREE + PAID TIER" else "Free + Paid tier",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         GeminiAdvisorService.FALLBACK_MODEL_IDS.forEach { preset ->
                             val isSelected = geminiModelDraft.trim().equals(preset, ignoreCase = true)
+                            val labelText = when (preset) {
+                                "gemini-helium" -> "$preset · Default"
+                                "gemini-3.5-flash-lite" -> "$preset · Fast"
+                                else -> preset
+                            }
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { geminiModelDraft = preset },
+                                onClick = {
+                                    geminiModelDraft = preset
+                                    geminiTestResult = null
+                                },
                                 label = {
                                     Text(
-                                        text = preset,
+                                        text = labelText,
                                         fontFamily = buttonFont,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -1158,7 +1179,84 @@ fun SettingsSheet(
                     }
 
                     Text(
-                        text = "Auto-fallback tries backup Flash models if the primary model hits HTTP 503 high demand.",
+                        text = if (isNothing) "PAID TIER PRESETS" else "Paid tier presets",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        GeminiAdvisorService.PAID_TIER_PRESET_MODEL_IDS.forEach { preset ->
+                            val isSelected = geminiModelDraft.trim().equals(preset, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    geminiModelDraft = preset
+                                    geminiTestResult = null
+                                },
+                                label = {
+                                    Text(
+                                        text = "$preset · PAID",
+                                        fontFamily = buttonFont,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = geminiAccent,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    // 1-Tap API Key & Tier Tester
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                isTestingGemini = true
+                                geminiTestResult = null
+                                coroutineScope.launch {
+                                    geminiTestResult = GeminiAdvisorService.testConnection(
+                                        apiKey = geminiKeyDraft,
+                                        modelId = geminiModelDraft.ifBlank { GeminiAdvisorService.DEFAULT_MODEL_ID }
+                                    )
+                                    isTestingGemini = false
+                                }
+                            },
+                            enabled = !isTestingGemini && geminiKeyDraft.isNotBlank(),
+                            shape = RoundedCornerShape(buttonCorner)
+                        ) {
+                            Text(
+                                text = if (isTestingGemini) "Testing…" else "Test Key & Tier",
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        geminiTestResult?.let { res ->
+                            Text(
+                                text = if (res.ok) {
+                                    "✓ ${res.modelId} · ${res.latencyMs} ms"
+                                } else {
+                                    res.errorMessage ?: "Test failed"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (res.ok) {
+                                    if (isNothing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Task-aware routing: uses gemini-helium with minimal thinking for fast voice & receipt extraction (fallback: gemini-4-hydrogen → gemini-3.8-flash → gemini-3.5-flash-lite).",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1173,7 +1271,7 @@ fun SettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("low", "medium", "high").forEach { level ->
+                        listOf("minimal", "low", "medium", "high", "xhigh").forEach { level ->
                             val isSelected = geminiThinkingDraft.equals(level, ignoreCase = true)
                             FilterChip(
                                 selected = isSelected,
