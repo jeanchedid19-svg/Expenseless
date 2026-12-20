@@ -76,6 +76,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- Quick-Log Launcher Home Screen Widget -->
+        <receiver
+            android:name=".widget.QuickLogWidgetProvider"
+            android:exported="true"
+            android:label="Expenseless Quick-Log">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_log_info" />
+        </receiver>
+
         <!-- 1-Tap Quick Log Receiver for Notification Actions -->
         <receiver
             android:name=".receiver.QuickLogReceiver"

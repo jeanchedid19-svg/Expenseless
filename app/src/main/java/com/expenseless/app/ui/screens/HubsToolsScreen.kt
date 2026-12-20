@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Work
@@ -76,6 +77,8 @@ import com.expenseless.app.domain.CycleWrappedCalculator
 import com.expenseless.app.domain.DashboardSummary
 import com.expenseless.app.domain.EnvelopeStatus
 import com.expenseless.app.domain.ImpulseLockerCalculator
+import com.expenseless.app.domain.IntentRouter
+import com.expenseless.app.widget.QuickLogWidgetProvider
 import com.expenseless.app.domain.InstallmentHubSummary
 import com.expenseless.app.domain.LoanHubSummary
 import com.expenseless.app.domain.NdfLedgerSummary
@@ -148,6 +151,7 @@ fun HubsToolsScreen(
     var showWrapped by remember { mutableStateOf(false) }
     var showBillCalendar by remember { mutableStateOf(false) }
     var showSavingsGoals by remember { mutableStateOf(false) }
+    var showAutomationDialog by remember { mutableStateOf(false) }
     var showMerchantRules by remember { mutableStateOf(false) }
     var showImportHistory by remember { mutableStateOf(false) }
     var importBatches by remember { mutableStateOf<List<StatementImportBatchEntity>>(emptyList()) }
@@ -476,6 +480,17 @@ fun HubsToolsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                HorizontalToolCard(
+                    title = if (isNothing) "WIDGETS & AUTOMATION" else "Widgets & Automation",
+                    subtitle = "Pin Quick-Log widget & Tasker deep links",
+                    icon = Icons.Default.Widgets,
+                    accentColor = if (isNothing) Color.White else WarmViolet,
+                    cardCorner = cardCorner,
+                    isNothing = isNothing,
+                    isDark = isDark,
+                    onClick = { showAutomationDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -768,6 +783,44 @@ fun HubsToolsScreen(
 
     if (showSavingsGoals) {
         SavingsGoalsSheet(onDismiss = { showSavingsGoals = false })
+    }
+
+    if (showAutomationDialog) {
+        AlertDialog(
+            onDismissRequest = { showAutomationDialog = false },
+            title = { Text("Widgets & Automation") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Supported Tasker / Samsung Routines deep links:",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    IntentRouter.SUPPORTED_URIS.forEach { (label, uri) ->
+                        Column {
+                            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text(uri, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val manager = android.appwidget.AppWidgetManager.getInstance(context)
+                    val provider = android.content.ComponentName(context, QuickLogWidgetProvider::class.java)
+                    if (manager.isRequestPinAppWidgetSupported) {
+                        manager.requestPinAppWidget(provider, null, null)
+                    }
+                    showAutomationDialog = false
+                }) {
+                    Text("Pin Quick-Log")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAutomationDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 
     if (showMerchantRules) {

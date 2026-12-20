@@ -1,18 +1,17 @@
-# Release Notes — Expenseless v4.3.0
+# Release Notes — Expenseless v4.4.0
 
 **Release Date:** December 20, 2026  
-**Version Code:** `45` · **Room Schema:** `AppDatabase v17` (`MIGRATION_16_17`) · **Backup Schema:** `v15`
+**Version Code:** `46` · **Room Schema:** `AppDatabase v17` (unchanged) · **Backup Schema:** `v15` (unchanged)
 
-## Highlights — Visual Cash-Flow Calendar & Savings Goals
+## Highlights — Home Screen Widgets Suite & Automation
 
 ### New Features
-- **Visual Monthly Bill Calendar (`BillCalendarSheet.kt`)**: 7-column interactive month grid plotting daily spend, active subscriptions, and expected incomes with color-coded event dots and an inline Day Agenda card.
-- **Savings Goals & Buckets (`SavingsGoalsSheet.kt`)**: Track long-term targets with progress bars, projected ETA months, **+ Add Funds** quick contribution logging, and account over-allocation detection (`SavingsGoalCalculator.kt`).
+- **Quick-Log Launcher Widget (`QuickLogWidgetProvider.kt`)**: 4×1 home screen widget with one-tap **`+5€`**, **`+15€`**, **`+30€`**, and **`Scan`** actions via deep links.
+- **Widget Coordinator (`WidgetCoordinator.kt`)**: Centralized refresh helper updating all Expenseless home screen widget providers together.
+- **Automation Deep Link Router (`IntentRouter.kt`)**: Pure-JVM URI parser for `com.expenseless.app://` / `expenseless://` triggers compatible with Tasker and Samsung Modes & Routines (`quick-log`, `scan-receipt`, `voice-entry`, `bill-calendar`, `savings-goals`, `merchant-rules`, `travel-fx`).
 
 ### Live UI Entry Points
-- **Hubs (`HubsToolsScreen.kt`)**: Added **Calendar** and **Goals** tiles under `SHARED & WORK TOOLS`.
+- **Hubs (`HubsToolsScreen.kt`)**: Added **Widgets & Automation** card under `SHARED & WORK TOOLS` displaying supported deep links and a one-tap **Pin Quick-Log** action.
 
-### Schema & Verification
-- Added `savings_goals` and `savings_goal_contributions` (`index_savings_goal_contributions_goalId` declared in both `@Entity` and `MIGRATION_16_17`).
-- Bumped `AppBackupManager.CURRENT_SCHEMA_VERSION` to `15`.
-- Added unit tests: `SavingsGoalAndCalendarTest.kt`.
+### Verification
+- Pure-JVM unit tests added: `IntentRouterTest.kt`.
