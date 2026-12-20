@@ -1,17 +1,16 @@
-# Release Notes — Expenseless v4.5.0
+# Release Notes — Expenseless v4.5.1
 
 **Release Date:** December 20, 2026  
-**Version Code:** `47` · **Room Schema:** `AppDatabase v17` (unchanged) · **Backup Schema:** `v15` (unchanged)
+**Version Code:** `48` · **Room Schema:** `AppDatabase v17` (unchanged) · **Backup Schema:** `v15` (unchanged)
 
-## Highlights — Annual Tax & Year-End Financial Pack
+## Highlights — Complete v4.5.0 Scope & Roadmap Sync
 
 ### New Features
-- **Annual Tax Pack Builder (`AnnualTaxPackBuilder.kt`)**: Consolidates calendar-year income, spend, net savings, savings rate, NDF totals, mileage allowance, and top spending categories.
-- **1-Click Annual PDF Exporter (`AnnualTaxPdfExporter.kt`)**: Generates an accountant-ready A4 PDF via native `android.graphics.pdf.PdfDocument`, shareable through `FileProvider`.
-- **Year-over-Year Comparison (`YearOverYearCalculator.kt`)**: Compares current vs previous year spend, income, savings deltas, and percent change.
+- **Shared Native PDF Engine (`PdfDocumentEngine.kt`)**: Centralized A4 layout primitives, headers/footers, pagination, and print-safe typography. Refactored `AnnualTaxPdfExporter.kt` to use it.
+- **Year-in-Review AI Brief (`YearInReviewContextBuilder.kt` & `AnnualReportSheet.kt`)**: Added the **`AI Review`** 3rd tab inside `AnnualReportSheet.kt` with a privacy-safe anonymized summary and 1-tap **Copy Brief for Gemini**.
+- **Gemini Native Audio Recorder (`VoiceAudioRecorder.kt`)**: Native `MediaRecorder` wrapper (16 kHz mono AAC/M4A, 30-second cap, guaranteed temp file cleanup in `finally`).
+- **Voice Expense Validation Mapper (`GeminiVoiceExpenseMapper.kt`)**: Pure-JVM validator guarding against hallucinated card/category IDs and invalid amounts.
 
-### Live UI Entry Points
-- **Hubs (`HubsToolsScreen.kt`)**: Added **Annual Tax Pack** card under `SHARED & WORK TOOLS` opening `AnnualReportSheet.kt` (`Tax Pack` & `YoY Compare` tabs).
-
-### Verification
-- Pure-JVM unit tests added: `AnnualTaxAndYoYTest.kt`.
+### Documentation & Tests
+- Updated `roadmap.md` checkmarks (`[x]`) for all implemented features across `v4.1.0` – `v4.5.1`.
+- Added `YearInReviewAndVoiceMapperTest.kt`.

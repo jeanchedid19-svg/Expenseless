@@ -40,6 +40,7 @@ import androidx.core.content.FileProvider
 import com.expenseless.app.data.AnnualTaxPdfExporter
 import com.expenseless.app.data.AppDatabase
 import com.expenseless.app.domain.AnnualTaxPackBuilder
+import com.expenseless.app.domain.YearInReviewContextBuilder
 import com.expenseless.app.domain.YearOverYearCalculator
 import com.expenseless.app.ui.components.formatMaskedAmount
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +108,7 @@ fun AnnualReportSheet(
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Tax Pack") })
                 Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("YoY Compare") })
+                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("AI Review") })
             }
 
             val cur = currentSummary
@@ -179,6 +181,38 @@ fun AnnualReportSheet(
                             Text(String.format(Locale.US, "Spend change: %+.1f%%", it), style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                }
+            } else if (cur != null && selectedTab == 2) {
+                val brief = remember(cur, prev) {
+                    YearInReviewContextBuilder.buildAnonymizedMarkdown(cur, prev)
+                }
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Privacy-safe anonymized brief (no IBANs or receipt images):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(text = brief, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Button(
+                    onClick = {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Year-in-Review Brief", brief))
+                        exportStatus = "Copied anonymized brief to clipboard"
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Copy Brief for Gemini")
                 }
             }
         }
