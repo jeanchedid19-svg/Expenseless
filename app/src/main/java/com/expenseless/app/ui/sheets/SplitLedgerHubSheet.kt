@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -71,6 +72,7 @@ fun SplitLedgerHubSheet(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isErrorStatus by remember { mutableStateOf(false) }
     var activeQrGroup by remember { mutableStateOf<Pair<SplitGroupEntity, String>?>(null) }
+    var showQrScanner by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -90,13 +92,24 @@ fun SplitLedgerHubSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
-                OutlinedButton(
-                    onClick = {
-                        showImportBox = !showImportBox
-                        statusMessage = null
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { showQrScanner = true }) {
+                        Icon(
+                            Icons.Default.QrCodeScanner,
+                            contentDescription = "Scan QR",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Scan QR")
                     }
-                ) {
-                    Text(if (showImportBox) "Close" else "Import P2P")
+                    OutlinedButton(
+                        onClick = {
+                            showImportBox = !showImportBox
+                            statusMessage = null
+                        }
+                    ) {
+                        Text(if (showImportBox) "Close" else "Import P2P")
+                    }
                 }
             }
 
@@ -320,6 +333,25 @@ fun SplitLedgerHubSheet(
                     Text("Done")
                 }
             }
+        )
+    }
+
+    if (showQrScanner) {
+        SplitQrScannerSheet(
+            onPayloadScanned = { payload ->
+                showQrScanner = false
+                scope.launch {
+                    val result = onImportPayload(payload)
+                    result.onSuccess { msg ->
+                        isErrorStatus = false
+                        statusMessage = msg
+                    }.onFailure { err ->
+                        isErrorStatus = true
+                        statusMessage = err.message ?: "Failed to import scanned QR"
+                    }
+                }
+            },
+            onDismiss = { showQrScanner = false }
         )
     }
 }

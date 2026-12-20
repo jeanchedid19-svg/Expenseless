@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CurrencyExchange
@@ -56,9 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.expenseless.app.data.AppDatabase
+import com.expenseless.app.data.CardEntity
+import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.ImpulseItemEntity
+import com.expenseless.app.data.MerchantRuleEntity
 import com.expenseless.app.data.MileageEntryEntity
 import com.expenseless.app.data.SplitGroupEntity
+import com.expenseless.app.data.TransactionEntity
+import com.expenseless.app.domain.MerchantRuleEngine
 import com.expenseless.app.domain.BurnTrajectoryCalculator
 import com.expenseless.app.domain.CategoryEnvelopeCalculator
 import com.expenseless.app.domain.CycleWrappedCalculator
@@ -80,6 +86,7 @@ import com.expenseless.app.ui.sheets.CycleWrappedSheet
 import com.expenseless.app.ui.sheets.EnvelopeManagerSheet
 import com.expenseless.app.ui.sheets.FxRateToolSheet
 import com.expenseless.app.ui.sheets.ImpulseLockerSheet
+import com.expenseless.app.ui.sheets.MerchantRulesSheet
 import com.expenseless.app.ui.sheets.MileageSheet
 import com.expenseless.app.ui.sheets.SplitLedgerHubSheet
 import com.expenseless.app.ui.sheets.WhatIfSimulatorSheet
@@ -129,6 +136,11 @@ fun HubsToolsScreen(
     var showFxTool by remember { mutableStateOf(false) }
     var showSplits by remember { mutableStateOf(false) }
     var showWrapped by remember { mutableStateOf(false) }
+    var showMerchantRules by remember { mutableStateOf(false) }
+    var merchantRules by remember { mutableStateOf<List<MerchantRuleEntity>>(emptyList()) }
+    var ruleCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var ruleCards by remember { mutableStateOf<List<CardEntity>>(emptyList()) }
+    var ruleTransactions by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
 
     var envelopeStatuses by remember { mutableStateOf<List<EnvelopeStatus>>(emptyList()) }
     var allCategoryNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -368,6 +380,25 @@ fun HubsToolsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                HorizontalToolCard(
+                    title = if (isNothing) "MERCHANT RULES" else "Merchant Rules",
+                    subtitle = "Auto-tag category, card, #Trip & NDF",
+                    icon = Icons.Default.AutoFixHigh,
+                    accentColor = if (isNothing) NothingRed else WarmAmber,
+                    cardCorner = cardCorner,
+                    isNothing = isNothing,
+                    isDark = isDark,
+                    onClick = {
+                        showMerchantRules = true
+                        scope.launch {
+                            merchantRules = db.merchantRuleDao().getAll()
+                            ruleCategories = db.expenseDao().getAllCategoriesOnce()
+                            ruleCards = db.expenseDao().getAllCardsOnce()
+                            ruleTransactions = db.expenseDao().getAllTransactionEntitiesOnce()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -651,6 +682,43 @@ fun HubsToolsScreen(
         CycleWrappedSheet(
             cards = wrappedCards,
             onDismiss = { showWrapped = false }
+        )
+    }
+
+    if (showMerchantRules) {
+        MerchantRulesSheet(
+            rules = merchantRules,
+            categories = ruleCategories,
+            cards = ruleCards,
+            transactions = ruleTransactions,
+            onUpsertRule = { rule ->
+                scope.launch {
+                    db.merchantRuleDao().upsert(rule)
+                    merchantRules = db.merchantRuleDao().getAll()
+                }
+            },
+            onDeleteRule = { rule ->
+                scope.launch {
+                    db.merchantRuleDao().delete(rule)
+                    merchantRules = db.merchantRuleDao().getAll()
+                }
+            },
+            onBulkApplyRule = { rule ->
+                scope.launch {
+                    val allTxs = db.expenseDao().getAllTransactionEntitiesOnce()
+                    val matched = allTxs.filter { MerchantRuleEngine.matches(rule, it.place, it.comments) }
+                    matched.forEach { tx ->
+                        val updated = MerchantRuleEngine.applyRule(rule, tx)
+                        db.expenseDao().updateTransaction(updated)
+                    }
+                    if (matched.isNotEmpty()) {
+                        db.merchantRuleDao().incrementMatchCount(rule.id, matched.size)
+                    }
+                    ruleTransactions = db.expenseDao().getAllTransactionEntitiesOnce()
+                    merchantRules = db.merchantRuleDao().getAll()
+                }
+            },
+            onDismiss = { showMerchantRules = false }
         )
     }
 }

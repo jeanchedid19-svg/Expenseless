@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -42,7 +43,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,10 +57,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.expenseless.app.data.AppDatabase
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
+import com.expenseless.app.data.SavedSearchFilterEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.data.TransactionWithDetails
+import com.expenseless.app.domain.ActivityFilterEngine
+import com.expenseless.app.ui.sheets.ActivityFilterSheet
+import kotlinx.coroutines.launch
+import java.util.UUID
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.ui.components.PrivacyEyeToggleButton
 import com.expenseless.app.ui.components.formatMaskedAmount
@@ -96,8 +109,36 @@ fun TransactionListScreen(
 ) {
     val isNothing = LocalIsNothingTheme.current
     val isDark = LocalIsDarkTheme.current
+    val context = LocalContext.current
+    val db = remember(context) { AppDatabase.getInstance(context) }
+    val scope = rememberCoroutineScope()
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
-    val groupedByDate = remember(transactions) { transactions.groupBy { it.transaction.localDate } }
+
+    var showFilterSheet by remember { mutableStateOf(false) }
+    var advancedCriteria by remember { mutableStateOf(ActivityFilterEngine.FilterCriteria()) }
+    var savedPresets by remember { mutableStateOf<List<SavedSearchFilterEntity>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        savedPresets = db.savedFilterDao().getAll()
+    }
+
+    val cardNamesById = remember(cards) { cards.associate { it.id to it.name } }
+    val categoryNamesById = remember(categories) { categories.associate { it.id to it.name } }
+    val displayTransactions = remember(transactions, advancedCriteria, cardNamesById, categoryNamesById) {
+        if (!advancedCriteria.isActive) {
+            transactions
+        } else {
+            transactions.filter { details ->
+                ActivityFilterEngine.matches(
+                    tx = details.transaction,
+                    criteria = advancedCriteria,
+                    cardName = cardNamesById[details.transaction.cardId].orEmpty(),
+                    categoryName = categoryNamesById[details.transaction.categoryId].orEmpty()
+                )
+            }
+        }
+    }
+    val groupedByDate = remember(displayTransactions) { displayTransactions.groupBy { it.transaction.localDate } }
 
     Column(
         modifier = Modifier
@@ -163,9 +204,22 @@ fun TransactionListScreen(
             placeholder = { Text("Search merchant, notes, card, category...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                        }
+                    }
+                    IconButton(onClick = { showFilterSheet = true }) {
+                        Icon(
+                            Icons.Default.Tune,
+                            contentDescription = "Advanced filters",
+                            tint = if (advancedCriteria.isActive) {
+                                if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
                     }
                 }
             },
@@ -179,6 +233,42 @@ fun TransactionListScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (savedPresets.isNotEmpty()) {
+                items(savedPresets, key = { "preset_${it.id}" }) { preset ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val loaded = ActivityFilterEngine.fromSavedPreset(preset)
+                            advancedCriteria = loaded
+                            if (loaded.queryText.isNotBlank()) {
+                                onSearchQueryChange(loaded.queryText)
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = preset.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    )
+                }
+            }
+            if (advancedCriteria.isActive) {
+                item(key = "active_advanced_filter_chip") {
+                    FilterChip(
+                        selected = true,
+                        onClick = { advancedCriteria = ActivityFilterEngine.FilterCriteria() },
+                        label = {
+                            Text(
+                                text = "Filters (${advancedCriteria.activeBadgeCount}) ✕",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    )
+                }
+            }
             if (selectedTripFilterTag != null) {
                 item(key = "active_trip_chip") {
                     val tripAccent = if (isNothing) NothingRed else WarmAmber
@@ -327,6 +417,28 @@ fun TransactionListScreen(
                 }
             }
         }
+    }
+
+    if (showFilterSheet) {
+        ActivityFilterSheet(
+            currentCriteria = advancedCriteria,
+            cards = cards,
+            categories = categories,
+            onApply = { updated -> advancedCriteria = updated },
+            onSavePreset = { name, criteria ->
+                scope.launch {
+                    val entity = ActivityFilterEngine.toSavedPreset(
+                        id = "preset_${UUID.randomUUID()}",
+                        name = name,
+                        criteria = criteria
+                    )
+                    db.savedFilterDao().upsert(entity)
+                    savedPresets = db.savedFilterDao().getAll()
+                }
+            },
+            onClear = { advancedCriteria = ActivityFilterEngine.FilterCriteria() },
+            onDismiss = { showFilterSheet = false }
+        )
     }
 }
 
