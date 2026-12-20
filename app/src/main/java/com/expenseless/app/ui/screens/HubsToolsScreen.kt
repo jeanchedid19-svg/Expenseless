@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Group
@@ -93,6 +94,7 @@ import com.expenseless.app.ui.components.formatMaskedAmount
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.expenseless.app.ui.sheets.AccountReconciliationSheet
+import com.expenseless.app.ui.sheets.AnnualReportSheet
 import com.expenseless.app.ui.sheets.BillCalendarSheet
 import com.expenseless.app.ui.sheets.CycleWrappedSheet
 import com.expenseless.app.ui.sheets.SavingsGoalsSheet
@@ -152,6 +154,7 @@ fun HubsToolsScreen(
     var showBillCalendar by remember { mutableStateOf(false) }
     var showSavingsGoals by remember { mutableStateOf(false) }
     var showAutomationDialog by remember { mutableStateOf(false) }
+    var showAnnualReport by remember { mutableStateOf(false) }
     var showMerchantRules by remember { mutableStateOf(false) }
     var showImportHistory by remember { mutableStateOf(false) }
     var importBatches by remember { mutableStateOf<List<StatementImportBatchEntity>>(emptyList()) }
@@ -491,6 +494,17 @@ fun HubsToolsScreen(
                     onClick = { showAutomationDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 )
+                HorizontalToolCard(
+                    title = if (isNothing) "ANNUAL TAX PACK" else "Annual Tax Pack",
+                    subtitle = "Year-end PDF summary & YoY comparison",
+                    icon = Icons.Default.Description,
+                    accentColor = if (isNothing) NothingRed else WarmEmerald,
+                    cardCorner = cardCorner,
+                    isNothing = isNothing,
+                    isDark = isDark,
+                    onClick = { showAnnualReport = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -783,6 +797,10 @@ fun HubsToolsScreen(
 
     if (showSavingsGoals) {
         SavingsGoalsSheet(onDismiss = { showSavingsGoals = false })
+    }
+
+    if (showAnnualReport) {
+        AnnualReportSheet(onDismiss = { showAnnualReport = false })
     }
 
     if (showAutomationDialog) {

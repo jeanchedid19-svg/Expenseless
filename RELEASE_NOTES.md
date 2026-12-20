@@ -1,17 +1,17 @@
-# Release Notes — Expenseless v4.4.0
+# Release Notes — Expenseless v4.5.0
 
 **Release Date:** December 20, 2026  
-**Version Code:** `46` · **Room Schema:** `AppDatabase v17` (unchanged) · **Backup Schema:** `v15` (unchanged)
+**Version Code:** `47` · **Room Schema:** `AppDatabase v17` (unchanged) · **Backup Schema:** `v15` (unchanged)
 
-## Highlights — Home Screen Widgets Suite & Automation
+## Highlights — Annual Tax & Year-End Financial Pack
 
 ### New Features
-- **Quick-Log Launcher Widget (`QuickLogWidgetProvider.kt`)**: 4×1 home screen widget with one-tap **`+5€`**, **`+15€`**, **`+30€`**, and **`Scan`** actions via deep links.
-- **Widget Coordinator (`WidgetCoordinator.kt`)**: Centralized refresh helper updating all Expenseless home screen widget providers together.
-- **Automation Deep Link Router (`IntentRouter.kt`)**: Pure-JVM URI parser for `com.expenseless.app://` / `expenseless://` triggers compatible with Tasker and Samsung Modes & Routines (`quick-log`, `scan-receipt`, `voice-entry`, `bill-calendar`, `savings-goals`, `merchant-rules`, `travel-fx`).
+- **Annual Tax Pack Builder (`AnnualTaxPackBuilder.kt`)**: Consolidates calendar-year income, spend, net savings, savings rate, NDF totals, mileage allowance, and top spending categories.
+- **1-Click Annual PDF Exporter (`AnnualTaxPdfExporter.kt`)**: Generates an accountant-ready A4 PDF via native `android.graphics.pdf.PdfDocument`, shareable through `FileProvider`.
+- **Year-over-Year Comparison (`YearOverYearCalculator.kt`)**: Compares current vs previous year spend, income, savings deltas, and percent change.
 
 ### Live UI Entry Points
-- **Hubs (`HubsToolsScreen.kt`)**: Added **Widgets & Automation** card under `SHARED & WORK TOOLS` displaying supported deep links and a one-tap **Pin Quick-Log** action.
+- **Hubs (`HubsToolsScreen.kt`)**: Added **Annual Tax Pack** card under `SHARED & WORK TOOLS` opening `AnnualReportSheet.kt` (`Tax Pack` & `YoY Compare` tabs).
 
 ### Verification
-- Pure-JVM unit tests added: `IntentRouterTest.kt`.
+- Pure-JVM unit tests added: `AnnualTaxAndYoYTest.kt`.
