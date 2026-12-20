@@ -13,8 +13,8 @@ android {
         applicationId = "com.expenseless.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "4.5.2"
+        versionCode = 50
+        versionName = "4.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

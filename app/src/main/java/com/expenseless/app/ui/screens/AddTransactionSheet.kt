@@ -218,7 +218,7 @@ fun AddTransactionSheet(
             val voiceContext = androidx.compose.ui.platform.LocalContext.current
             val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
             val geminiPrefs = remember(voiceContext) {
-                voiceContext.getSharedPreferences("expenseless_prefs", android.content.Context.MODE_PRIVATE)
+                voiceContext.getSharedPreferences("expenseless_preferences", android.content.Context.MODE_PRIVATE)
             }
             val voiceRecorder = remember(voiceContext) { com.expenseless.app.data.VoiceAudioRecorder(voiceContext) }
             var isRecordingGeminiVoice by remember { mutableStateOf(false) }
