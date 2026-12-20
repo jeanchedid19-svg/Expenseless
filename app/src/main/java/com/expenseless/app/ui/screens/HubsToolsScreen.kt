@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
@@ -89,7 +90,9 @@ import com.expenseless.app.ui.components.formatMaskedAmount
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.expenseless.app.ui.sheets.AccountReconciliationSheet
+import com.expenseless.app.ui.sheets.BillCalendarSheet
 import com.expenseless.app.ui.sheets.CycleWrappedSheet
+import com.expenseless.app.ui.sheets.SavingsGoalsSheet
 import com.expenseless.app.ui.sheets.EnvelopeManagerSheet
 import com.expenseless.app.ui.sheets.FxRateToolSheet
 import com.expenseless.app.ui.sheets.ImpulseLockerSheet
@@ -143,6 +146,8 @@ fun HubsToolsScreen(
     var showFxTool by remember { mutableStateOf(false) }
     var showSplits by remember { mutableStateOf(false) }
     var showWrapped by remember { mutableStateOf(false) }
+    var showBillCalendar by remember { mutableStateOf(false) }
+    var showSavingsGoals by remember { mutableStateOf(false) }
     var showMerchantRules by remember { mutableStateOf(false) }
     var showImportHistory by remember { mutableStateOf(false) }
     var importBatches by remember { mutableStateOf<List<StatementImportBatchEntity>>(emptyList()) }
@@ -446,6 +451,31 @@ fun HubsToolsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CompactToolTile(
+                        label = if (isNothing) "CALENDAR" else "Calendar",
+                        icon = Icons.Default.CalendarMonth,
+                        accentColor = if (isNothing) NothingRed else WarmSky,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = { showBillCalendar = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactToolTile(
+                        label = if (isNothing) "GOALS" else "Goals",
+                        icon = Icons.Default.Savings,
+                        accentColor = if (isNothing) Color.White else WarmEmerald,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = { showSavingsGoals = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -730,6 +760,14 @@ fun HubsToolsScreen(
             cards = wrappedCards,
             onDismiss = { showWrapped = false }
         )
+    }
+
+    if (showBillCalendar) {
+        BillCalendarSheet(onDismiss = { showBillCalendar = false })
+    }
+
+    if (showSavingsGoals) {
+        SavingsGoalsSheet(onDismiss = { showSavingsGoals = false })
     }
 
     if (showMerchantRules) {

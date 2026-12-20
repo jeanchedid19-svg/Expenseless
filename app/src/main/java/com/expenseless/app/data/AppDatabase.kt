@@ -41,9 +41,11 @@ import kotlinx.coroutines.launch
         MerchantRuleEntity::class,
         SavedSearchFilterEntity::class,
         StatementImportBatchEntity::class,
-        AccountReconciliationEntity::class
+        AccountReconciliationEntity::class,
+        SavingsGoalEntity::class,
+        SavingsGoalContributionEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -59,6 +61,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun merchantRuleDao(): MerchantRuleDao
     abstract fun savedFilterDao(): SavedFilterDao
     abstract fun statementImportDao(): StatementImportDao
+    abstract fun savingsGoalDao(): SavingsGoalDao
 
     companion object {
         @Volatile
@@ -799,6 +802,45 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `savings_goals` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `iconName` TEXT NOT NULL DEFAULT 'savings',
+                        `colorHex` TEXT NOT NULL DEFAULT '#10B981',
+                        `targetAmount` REAL NOT NULL,
+                        `currentAmount` REAL NOT NULL DEFAULT 0.0,
+                        `monthlyContributionTarget` REAL,
+                        `targetDateEpochDay` INTEGER,
+                        `linkedAccountId` TEXT,
+                        `assumedAnnualYieldPercent` REAL NOT NULL DEFAULT 0.0,
+                        `isArchived` INTEGER NOT NULL DEFAULT 0,
+                        `sortOrder` INTEGER NOT NULL DEFAULT 0,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `savings_goal_contributions` (
+                        `id` TEXT NOT NULL,
+                        `goalId` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `linkedTransferId` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_savings_goal_contributions_goalId` ON `savings_goal_contributions` (`goalId`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -810,7 +852,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                         MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                         MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                        MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
+                        MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
