@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "c6f53878de5ef7fee28c0d3ecf4df6d8",
+    "identityHash": "a6d189a1b1ed37f005b6d1b4851d7052",
     "entities": [
       {
         "tableName": "cards",
@@ -379,6 +379,24 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_place` ON `${TABLE_NAME}` (`place`)"
+          },
+          {
+            "name": "index_transactions_importBatchId",
+            "unique": false,
+            "columnNames": [
+              "importBatchId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_importBatchId` ON `${TABLE_NAME}` (`importBatchId`)"
+          },
+          {
+            "name": "index_transactions_externalFitId",
+            "unique": false,
+            "columnNames": [
+              "externalFitId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_externalFitId` ON `${TABLE_NAME}` (`externalFitId`)"
           }
         ],
         "foreignKeys": [
@@ -2682,7 +2700,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c6f53878de5ef7fee28c0d3ecf4df6d8')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a6d189a1b1ed37f005b6d1b4851d7052')"
     ]
   }
 }

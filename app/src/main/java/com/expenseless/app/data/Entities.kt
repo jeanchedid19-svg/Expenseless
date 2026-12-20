@@ -100,7 +100,9 @@ data class InstallmentSliceEntity(
         Index(value = ["dateEpochDay"]),
         Index(value = ["cardId"]),
         Index(value = ["categoryId"]),
-        Index(value = ["place"])
+        Index(value = ["place"]),
+        Index(value = ["importBatchId"]),
+        Index(value = ["externalFitId"])
     ]
 )
 data class TransactionEntity(
