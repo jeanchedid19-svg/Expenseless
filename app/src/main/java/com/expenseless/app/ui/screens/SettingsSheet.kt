@@ -753,7 +753,7 @@ fun SettingsSheet(
             // GROUP 2: AUTOMATION & SECURITY
             SetupHubGroupBanner(
                 stepLabel = if (isNothing) "GROUP 02 // AUTOMATION & SECURITY" else "Group 2 • Automation & Security",
-                subtitle = "Quick-add widget, bank notifications, daily digest & biometric lock",
+                subtitle = "Quick-add widget, Google Wallet alerts, daily digest & biometric lock",
                 accent = WarmIndigo,
                 isNothing = isNothing,
                 modifier = Modifier.onGloballyPositioned { coords ->
@@ -813,12 +813,12 @@ fun SettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Auto-Detect Bank Payments",
+                                text = "Auto-Detect Google Wallet Payments",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Suggests 1-tap logging when bank, card, or wallet payment alerts arrive",
+                                text = "Only reads notifications from Google Wallet (com.google.android.apps.walletnfcrel). All other apps' notifications are ignored before reading content.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

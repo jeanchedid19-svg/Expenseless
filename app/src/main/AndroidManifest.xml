@@ -152,11 +152,11 @@
             </intent-filter>
         </service>
 
-        <!-- Smart Bank Payment Notification Listener -->
+        <!-- Google Wallet Payment Notification Listener -->
         <service
             android:name=".service.ExpenseNotificationListenerService"
             android:exported="true"
-            android:label="Expenseless Bank Listener"
+            android:label="Expenseless Google Wallet Listener"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
