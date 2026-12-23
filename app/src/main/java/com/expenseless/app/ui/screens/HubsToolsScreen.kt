@@ -743,6 +743,10 @@ fun HubsToolsScreen(
     }
 
     if (showSplits) {
+        var e2eeSpaces by remember { mutableStateOf<Map<String, com.expenseless.app.data.E2eeSyncSpaceEntity>>(emptyMap()) }
+        androidx.compose.runtime.LaunchedEffect(showSplits) {
+            e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
+        }
         SplitLedgerHubSheet(
             groups = groups,
             onCreateGroup = { name ->
@@ -779,6 +783,49 @@ fun HubsToolsScreen(
                     groups = dao.getGroupsOnce()
                     "Merged \"${merged.group.name}\" (+${merged.addedEntries} entries, +${merged.addedParticipants} members)"
                 }
+            },
+            e2eeSpaces = e2eeSpaces,
+            onSaveE2eeSpace = { space ->
+                scope.launch {
+                    db.e2eeSyncDao().upsertSpace(space)
+                    e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
+                }
+            },
+            onRevokeE2eeSpace = { groupId ->
+                scope.launch {
+                    db.e2eeSyncDao().deleteSpace(groupId)
+                    e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
+                }
+            },
+            onSyncE2eeSpace = { group, space ->
+                val dao = db.splitLedgerDao()
+                val bundle = SplitLedgerBundle(
+                    group = dao.getGroupByIdIncludingDeleted(group.id) ?: group,
+                    participants = dao.getParticipantsForGroupIncludingDeleted(group.id),
+                    entries = dao.getEntriesForGroupIncludingDeleted(group.id)
+                )
+                val token = com.expenseless.app.data.GoogleDriveSyncManager(context).getValidAccessToken()
+                val outcome = com.expenseless.app.data.E2eeDriveSyncManager.syncSpace(
+                    context = context,
+                    space = space,
+                    localBundle = bundle,
+                    accessToken = token,
+                    onMergedBundle = { mergedBundle ->
+                        dao.upsertGroup(mergedBundle.group)
+                        mergedBundle.participants.forEach { dao.upsertParticipant(it) }
+                        mergedBundle.entries.forEach { dao.upsertEntry(it) }
+                        groups = dao.getGroupsOnce()
+                    }
+                )
+                db.e2eeSyncDao().upsertSpace(
+                    space.copy(
+                        syncStatus = outcome.status,
+                        lastEtag = outcome.newEtag ?: space.lastEtag,
+                        lastSyncedAtEpochMs = if (outcome.status == "SYNCED") System.currentTimeMillis() else space.lastSyncedAtEpochMs
+                    )
+                )
+                e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
+                outcome.message
             },
             onDismiss = { showSplits = false }
         )

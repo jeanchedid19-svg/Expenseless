@@ -35,9 +35,9 @@ class ExpenselessWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TOGGLE_WIDGET_PRIVACY) {
-            val prefs = context.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
-            val next = !prefs.getBoolean("pref_privacy_blur_enabled", false)
-            prefs.edit().putBoolean("pref_privacy_blur_enabled", next).apply()
+            val prefs = context.getSharedPreferences(com.expenseless.app.data.PreferencesKeys.PREFS_NAME, Context.MODE_PRIVATE)
+            val next = !prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.WIDGET_PRIVACY_BLUR_ENABLED, false)
+            prefs.edit().putBoolean(com.expenseless.app.data.PreferencesKeys.WIDGET_PRIVACY_BLUR_ENABLED, next).apply()
             WidgetCoordinator.updateAllWidgets(context)
             return
         }
@@ -91,10 +91,10 @@ class ExpenselessWidgetProvider : AppWidgetProvider() {
                         cycleTransactions = transactions
                     )
 
-                    val prefs = context.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
-                    val themeStyle = AppThemeStyle.fromPref(prefs.getString("pref_app_theme_style", AppThemeStyle.WARM_LIGHT.name))
-                    val currencySymbol = prefs.getString("pref_currency_symbol", "€") ?: "€"
-                    val isPrivacyBlur = prefs.getBoolean("pref_privacy_blur_enabled", false)
+                    val prefs = context.getSharedPreferences(com.expenseless.app.data.PreferencesKeys.PREFS_NAME, Context.MODE_PRIVATE)
+                    val themeStyle = AppThemeStyle.fromPref(prefs.getString(com.expenseless.app.data.PreferencesKeys.APP_THEME_STYLE, AppThemeStyle.WARM_LIGHT.name))
+                    val currencySymbol = prefs.getString(com.expenseless.app.data.PreferencesKeys.CURRENCY_SYMBOL, "€") ?: "€"
+                    val isPrivacyBlur = prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.WIDGET_PRIVACY_BLUR_ENABLED, false)
                     val isNothing = themeStyle == AppThemeStyle.NOTHING
 
                     val cycleLabel = "${cycleWindow.startDate.format(dateFormatter)} – ${cycleWindow.endDate.format(dateFormatter)}"

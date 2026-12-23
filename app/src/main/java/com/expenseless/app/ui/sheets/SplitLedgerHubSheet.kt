@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.expenseless.app.data.E2eeSyncSpaceEntity
 import com.expenseless.app.data.SplitGroupEntity
 import com.expenseless.app.ui.components.QrCodeGenerator
 import kotlinx.coroutines.launch
@@ -60,6 +63,10 @@ fun SplitLedgerHubSheet(
     onCreateGroup: (String) -> Unit,
     onExportGroupPayload: suspend (SplitGroupEntity) -> String = { "" },
     onImportPayload: suspend (String) -> Result<String> = { Result.failure(IllegalStateException("Import unavailable")) },
+    e2eeSpaces: Map<String, E2eeSyncSpaceEntity> = emptyMap(),
+    onSaveE2eeSpace: (E2eeSyncSpaceEntity) -> Unit = {},
+    onRevokeE2eeSpace: (String) -> Unit = {},
+    onSyncE2eeSpace: (suspend (SplitGroupEntity, E2eeSyncSpaceEntity) -> String)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -72,6 +79,7 @@ fun SplitLedgerHubSheet(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isErrorStatus by remember { mutableStateOf(false) }
     var activeQrGroup by remember { mutableStateOf<Pair<SplitGroupEntity, String>?>(null) }
+    var activeE2eeGroup by remember { mutableStateOf<SplitGroupEntity?>(null) }
     var showQrScanner by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -218,43 +226,115 @@ fun SplitLedgerHubSheet(
                 )
             } else {
                 groups.forEach { group ->
+                    val space = e2eeSpaces[group.id]
+                    val syncPillLabel = when {
+                        space == null -> "Local Only"
+                        space.syncStatus == "SYNCED" -> "E2EE Synced"
+                        space.syncStatus == "SYNCING" -> "Syncing…"
+                        space.syncStatus == "CONFLICT" -> "Conflict"
+                        space.syncStatus == "ERROR" -> "Sync Error"
+                        !space.driveFileId.isNullOrBlank() -> "E2EE Ready"
+                        else -> "E2EE Paired"
+                    }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(group.name, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = "${group.currency} • Default ratio: ${group.defaultRatioMePercent.toInt()}% / ${(100 - group.defaultRatioMePercent).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(group.name, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "${group.currency} • Default ratio: ${group.defaultRatioMePercent.toInt()}% / ${(100 - group.defaultRatioMePercent).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (space != null) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
+                                ) {
+                                    Text(
+                                        text = syncPillLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (space != null) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        val payload = onExportGroupPayload(group)
-                                        if (payload.isNotBlank()) {
-                                            activeQrGroup = group to payload
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { activeE2eeGroup = group },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "E2EE Sync",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (space != null) "E2EE" else "Enable E2EE")
+                                }
+                                if (space != null && !space.driveFileId.isNullOrBlank() && onSyncE2eeSpace != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val msg = onSyncE2eeSpace(group, space)
+                                                statusMessage = msg
+                                                isErrorStatus = msg.startsWith("Failed", ignoreCase = true) ||
+                                                    msg.startsWith("Drive upload failed", ignoreCase = true) ||
+                                                    msg.contains("unavailable", ignoreCase = true)
+                                            }
                                         }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Sync,
+                                            contentDescription = "Sync Now",
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Sync")
                                     }
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.QrCode2,
-                                    contentDescription = "Share QR",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("QR Sync")
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            val payload = onExportGroupPayload(group)
+                                            if (payload.isNotBlank()) {
+                                                activeQrGroup = group to payload
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.QrCode2,
+                                        contentDescription = "Share QR",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("QR")
+                                }
                             }
                         }
                     }
@@ -352,6 +432,17 @@ fun SplitLedgerHubSheet(
                 }
             },
             onDismiss = { showQrScanner = false }
+        )
+    }
+
+    activeE2eeGroup?.let { targetGroup ->
+        E2eePairingSheet(
+            groupId = targetGroup.id,
+            groupName = targetGroup.name,
+            existingSpace = e2eeSpaces[targetGroup.id],
+            onSaveSpace = { space -> onSaveE2eeSpace(space) },
+            onRevokeSpace = { groupId -> onRevokeE2eeSpace(groupId) },
+            onDismiss = { activeE2eeGroup = null }
         )
     }
 }

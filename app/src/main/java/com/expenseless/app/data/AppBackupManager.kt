@@ -39,12 +39,13 @@ data class AppBackupSnapshot(
     val statementImportBatches: List<StatementImportBatchEntity> = emptyList(),
     val accountReconciliations: List<AccountReconciliationEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
-    val savingsGoalContributions: List<SavingsGoalContributionEntity> = emptyList()
+    val savingsGoalContributions: List<SavingsGoalContributionEntity> = emptyList(),
+    val e2eeSyncSpaces: List<E2eeSyncSpaceEntity> = emptyList()
 )
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 16
+    const val CURRENT_SCHEMA_VERSION = 17
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -575,6 +576,20 @@ object AppBackupManager {
                 "dateEpochDay" to c.dateEpochDay.toString(),
                 "note" to jsonString(c.note),
                 "linkedTransferId" to jsonNullableString(c.linkedTransferId)
+            )
+        }
+        // Backup v17: E2EE sync space METADATA ONLY (never export Keystore-wrapped key material)
+        sb.append(",\n")
+        appendObjectArray(sb, "e2ee_sync_spaces", snapshot.e2eeSyncSpaces) { s ->
+            listOf(
+                "groupId" to jsonString(s.groupId),
+                "driveFileId" to jsonNullableString(s.driveFileId),
+                "lastEtag" to jsonNullableString(s.lastEtag),
+                "wrappedKeyAlias" to jsonString(s.wrappedKeyAlias),
+                "keyFingerprintHex" to jsonString(s.keyFingerprintHex),
+                "syncStatus" to jsonString(s.syncStatus),
+                "lastSyncedAtEpochMs" to (s.lastSyncedAtEpochMs?.toString() ?: "null"),
+                "autoSyncEnabled" to s.autoSyncEnabled.toString()
             )
         }
         sb.append("\n}")
@@ -1185,6 +1200,21 @@ object AppBackupManager {
                 linkedTransferId = obj.stringOrNull("linkedTransferId")
             )
         }
+        val e2eeSyncSpaces = root.arrayOfObjects("e2ee_sync_spaces").mapNotNull { obj ->
+            val groupId = obj.stringOrNull("groupId")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val alias = obj.stringOrNull("wrappedKeyAlias")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val fingerprint = obj.stringOr("keyFingerprintHex", "")
+            E2eeSyncSpaceEntity(
+                groupId = groupId,
+                driveFileId = obj.stringOrNull("driveFileId"),
+                lastEtag = obj.stringOrNull("lastEtag"),
+                wrappedKeyAlias = alias,
+                keyFingerprintHex = fingerprint,
+                syncStatus = obj.stringOr("syncStatus", "LOCAL_ONLY"),
+                lastSyncedAtEpochMs = obj.longOrNull("lastSyncedAtEpochMs"),
+                autoSyncEnabled = obj.booleanOr("autoSyncEnabled", false)
+            )
+        }
 
         return AppBackupSnapshot(
             schemaVersion = schemaVersion,
@@ -1221,7 +1251,8 @@ object AppBackupManager {
             statementImportBatches = statementImportBatches,
             accountReconciliations = accountReconciliations,
             savingsGoals = savingsGoals,
-            savingsGoalContributions = savingsGoalContributions
+            savingsGoalContributions = savingsGoalContributions,
+            e2eeSyncSpaces = e2eeSyncSpaces
         )
     }
 

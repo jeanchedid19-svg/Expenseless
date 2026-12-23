@@ -13,8 +13,8 @@ android {
         applicationId = "com.expenseless.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "4.7.0"
+        versionCode = 55
+        versionName = "5.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -24,7 +24,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

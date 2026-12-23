@@ -2839,13 +2839,33 @@ private fun SettingsV461ExtrasCard(
             }
         }
         Text(
-            text = "Receipts folder: ${receiptStats.first} files · ${receiptStats.second} · Backup schema v${com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION} (32 tables)",
+            text = "Receipts folder: ${receiptStats.first} files · ${receiptStats.second} · Backup schema v${com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION} (33 tables)",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         statusText?.let {
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
+
+        // v5.0.0 Connected Devices & E2EE Sync Status Card
+        val e2eeSpacesState = remember { mutableStateOf(emptyList<com.expenseless.app.data.E2eeSyncSpaceEntity>()) }
+        val driveLinkedState = remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            e2eeSpacesState.value = com.expenseless.app.data.AppDatabase.getInstance(context).e2eeSyncDao().getAllSpacesOnce()
+            driveLinkedState.value = com.expenseless.app.data.GoogleDriveSyncManager(context).getValidAccessToken() != null
+        }
+        com.expenseless.app.ui.screens.settings.SettingsConnectedDevicesCard(
+            e2eeSpaceCount = e2eeSpacesState.value.size,
+            e2eeSyncedCount = e2eeSpacesState.value.count { it.syncStatus == "SYNCED" },
+            driveLinked = driveLinkedState.value,
+            onOpenSplits = {
+                statusText = "Open Hubs → Couple & Group Splits to manage E2EE partner spaces."
+            }
+        )
+        com.expenseless.app.ui.screens.settings.SettingsSecuritySummaryCard(
+            backupSchemaVersion = com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION,
+            dbVersion = 18
+        )
 
         // Merchant Rules Shortcut
         OutlinedButton(
@@ -3011,6 +3031,8 @@ private suspend fun restoreFullSnapshotToDb(
         db.savingsGoalDao().clearAllGoals()
         if (snapshot.savingsGoals.isNotEmpty()) db.savingsGoalDao().insertAllGoals(snapshot.savingsGoals)
         if (snapshot.savingsGoalContributions.isNotEmpty()) db.savingsGoalDao().insertAllContributions(snapshot.savingsGoalContributions)
+        db.e2eeSyncDao().clearAllSpaces()
+        if (snapshot.e2eeSyncSpaces.isNotEmpty()) db.e2eeSyncDao().insertAllSpaces(snapshot.e2eeSyncSpaces)
     }
     com.expenseless.app.widget.WidgetCoordinator.updateAllWidgets(context)
 }

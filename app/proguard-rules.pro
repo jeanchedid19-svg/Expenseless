@@ -37,3 +37,16 @@
 -keepclassmembers class * {
     @androidx.compose.runtime.Composable <methods>;
 }
+
+# v5.0.0 R8 Release Hardening: ML Kit (OCR & Barcode), CameraX & ZXing Core
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.android.gms.**
+-keep class androidx.camera.** { *; }
+-dontwarn androidx.camera.**
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+
+# E2EE Sync & Typed Sheet Navigation
+-keep class com.expenseless.app.ui.navigation.** { *; }

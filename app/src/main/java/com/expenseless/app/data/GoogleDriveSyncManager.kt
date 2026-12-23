@@ -327,6 +327,8 @@ class GoogleDriveSyncManager(context: Context) {
         return Result.success(loadState())
     }
 
+    fun getValidAccessToken(): String? = ensureValidAccessToken()
+
     private fun ensureValidAccessToken(): String? {
         val currentToken = prefs.getString(PREF_DRIVE_ACCESS_TOKEN, null)?.takeIf { it.isNotBlank() }
         val expiresAt = prefs.getLong(PREF_DRIVE_TOKEN_EXPIRES_MS, 0L)

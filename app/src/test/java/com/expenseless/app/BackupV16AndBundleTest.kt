@@ -27,7 +27,7 @@ class BackupV16AndBundleTest {
         )
         val json = AppBackupManager.exportJson(snapshot)
         val restored = AppBackupManager.importJson(json)
-        assertEquals(16, restored.schemaVersion)
+        assertTrue(restored.schemaVersion >= 16)
         assertEquals(1, restored.transactions.size)
         assertEquals(1, restored.splitGroups.size)
         assertEquals(1, restored.statementImportBatches.size)

@@ -9,11 +9,11 @@ import java.time.ZonedDateTime
 
 object DailySummaryScheduler {
 
-    const val PREFS_NAME = "expenseless_preferences"
-    const val PREF_DAILY_SUMMARY_ENABLED = "pref_daily_summary_enabled"
-    const val PREF_DAILY_SUMMARY_HOUR = "pref_daily_summary_hour"
-    const val PREF_DAILY_SUMMARY_MINUTE = "pref_daily_summary_minute"
-    const val PREF_DAILY_SUMMARY_EXCLUDE_FIXED = "pref_daily_summary_exclude_fixed"
+    const val PREFS_NAME = com.expenseless.app.data.PreferencesKeys.PREFS_NAME
+    const val PREF_DAILY_SUMMARY_ENABLED = com.expenseless.app.data.PreferencesKeys.DAILY_SUMMARY_ENABLED
+    const val PREF_DAILY_SUMMARY_HOUR = com.expenseless.app.data.PreferencesKeys.DAILY_SUMMARY_HOUR
+    const val PREF_DAILY_SUMMARY_MINUTE = com.expenseless.app.data.PreferencesKeys.DAILY_SUMMARY_MINUTE
+    const val PREF_DAILY_SUMMARY_EXCLUDE_FIXED = com.expenseless.app.data.PreferencesKeys.DAILY_SUMMARY_EXCLUDE_FIXED
 
     const val ACTION_DAILY_SUMMARY_ALARM = "com.expenseless.app.ACTION_DAILY_SUMMARY_ALARM"
     const val ACTION_OPEN_DAILY_SUMMARY = "com.expenseless.app.ACTION_OPEN_DAILY_SUMMARY"
