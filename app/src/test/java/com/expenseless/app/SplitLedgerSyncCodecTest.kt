@@ -54,12 +54,21 @@ class SplitLedgerSyncCodecTest {
     @Test
     fun decodeRejectsCorruptedChecksum() {
         val bundle = SplitLedgerBundle(
-            group = SplitGroupEntity(id = "g-1", name = "Trip"),
+            group = SplitGroupEntity(
+                id = "g-1",
+                name = "Trip",
+                createdAtEpochMs = 1000L,
+                updatedAtEpochMs = 2000L,
+                originDeviceId = "dev-a"
+            ),
             participants = emptyList(),
             entries = emptyList()
         )
         val encoded = SplitLedgerSyncCodec.encode(bundle)
-        val tampered = encoded.dropLast(1) + if (encoded.last() == 'A') 'B' else 'A'
+        val prefixLen = SplitLedgerSyncCodec.PREFIX.length
+        val origHexChar = encoded[prefixLen]
+        val tamperedHexChar = if (origHexChar == '0') '1' else '0'
+        val tampered = encoded.substring(0, prefixLen) + tamperedHexChar + encoded.substring(prefixLen + 1)
         assertTrue(SplitLedgerSyncCodec.decode(tampered).isFailure)
     }
 
