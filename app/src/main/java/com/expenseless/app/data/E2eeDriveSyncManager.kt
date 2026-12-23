@@ -1,6 +1,8 @@
 package com.expenseless.app.data
 
 import android.content.Context
+import com.expenseless.app.domain.HouseholdSyncBundle
+import com.expenseless.app.domain.HouseholdSyncCodec
 import com.expenseless.app.domain.SplitLedgerBundle
 import com.expenseless.app.domain.SplitLedgerSyncCodec
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,100 @@ object E2eeDriveSyncManager {
     fun fileNameForGroup(groupId: String): String {
         val shortId = groupId.filter { it.isLetterOrDigit() }.take(10).ifEmpty { "space" }
         return "expenseless_space_${shortId}.enc"
+    }
+
+    fun householdFileNameForSpace(spaceId: String): String {
+        val shortId = spaceId.filter { it.isLetterOrDigit() }.take(10).ifEmpty { "space" }
+        return "expenseless_household_${shortId}.enc"
+    }
+
+    /**
+     * Encrypts and pushes shared household envelopes & savings goals to Drive
+     * using the same Keystore-wrapped space key and ETag LWW CRDT merge.
+     */
+    suspend fun syncHouseholdBundle(
+        context: Context,
+        space: E2eeSyncSpaceEntity,
+        localBundle: HouseholdSyncBundle,
+        accessToken: String?,
+        householdDriveFileId: String? = space.driveFileId,
+        onMergedBundle: suspend (HouseholdSyncBundle) -> Unit
+    ): E2eeSyncOutcome = withContext(Dispatchers.IO) {
+        val fileId = householdDriveFileId?.takeIf { it.isNotBlank() }
+            ?: return@withContext E2eeSyncOutcome(
+                status = "LOCAL_ONLY",
+                message = "No Google Drive file linked for household sync yet."
+            )
+        if (accessToken.isNullOrBlank()) {
+            return@withContext E2eeSyncOutcome(
+                status = "ERROR",
+                message = "Google Drive OAuth token unavailable. Reconnect Drive in Settings."
+            )
+        }
+        val keyBytes = E2eeCryptoEngine.loadWrappedSpaceKey(context, space.wrappedKeyAlias)
+            ?: return@withContext E2eeSyncOutcome(
+                status = "ERROR",
+                message = "Local E2EE space key missing. Re-pair with your partner."
+            )
+
+        val encodedPlain = HouseholdSyncCodec.encode(localBundle).toByteArray(StandardCharsets.UTF_8)
+        val ciphertext = E2eeCryptoEngine.encryptBytes(encodedPlain, keyBytes)
+
+        val uploadResult = uploadCiphertext(fileId, ciphertext, accessToken, space.lastEtag)
+        if (uploadResult.code in 200..299) {
+            return@withContext E2eeSyncOutcome(
+                status = "SYNCED",
+                newEtag = uploadResult.etag,
+                message = "Encrypted household envelopes & goals synced."
+            )
+        }
+
+        if (uploadResult.code == 412 || uploadResult.code == 409) {
+            val remote = downloadCiphertext(fileId, accessToken)
+                ?: return@withContext E2eeSyncOutcome(
+                    status = "CONFLICT",
+                    message = "Remote household blob changed, download failed. Retry."
+                )
+            val decrypted = E2eeCryptoEngine.decryptBytes(remote.bytes, keyBytes).getOrElse {
+                return@withContext E2eeSyncOutcome(
+                    status = "ERROR",
+                    message = "Failed to decrypt household blob (${it.message})."
+                )
+            }
+            val remoteBundle = HouseholdSyncCodec.decode(decrypted.toString(StandardCharsets.UTF_8)).getOrElse {
+                return@withContext E2eeSyncOutcome(
+                    status = "ERROR",
+                    message = "Remote household payload invalid (${it.message})."
+                )
+            }
+            val merged = HouseholdSyncCodec.merge(localBundle, remoteBundle)
+            onMergedBundle(merged.mergedBundle)
+
+            val reEncrypted = E2eeCryptoEngine.encryptBytes(
+                HouseholdSyncCodec.encode(merged.mergedBundle).toByteArray(StandardCharsets.UTF_8),
+                keyBytes
+            )
+            val retry = uploadCiphertext(fileId, reEncrypted, accessToken, remote.etag)
+            return@withContext if (retry.code in 200..299) {
+                E2eeSyncOutcome(
+                    status = "SYNCED",
+                    newEtag = retry.etag,
+                    message = "Merged ${merged.totalChanges} household change(s) and re-synced.",
+                    mergedChanges = merged.totalChanges
+                )
+            } else {
+                E2eeSyncOutcome(
+                    status = "CONFLICT",
+                    newEtag = remote.etag,
+                    message = "Merged locally, retry upload returned HTTP ${retry.code}."
+                )
+            }
+        }
+
+        E2eeSyncOutcome(
+            status = "ERROR",
+            message = "Household upload failed (HTTP ${uploadResult.code})."
+        )
     }
 
     /**

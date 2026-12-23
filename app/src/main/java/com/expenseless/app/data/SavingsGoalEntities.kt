@@ -18,7 +18,11 @@ data class SavingsGoalEntity(
     val assumedAnnualYieldPercent: Double = 0.0,
     val isArchived: Boolean = false,
     val sortOrder: Int = 0,
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val syncSpaceId: String? = null,
+    val updatedAtEpochMs: Long = 0L,
+    val originDeviceId: String = "local",
+    val isDeleted: Boolean = false
 )
 
 @Entity(

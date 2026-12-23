@@ -67,7 +67,7 @@ class BackupV20RoundTripTest {
         val json = sw.toString()
 
         val imported = AppBackupManager.importJsonFromReader(StringReader(json))
-        assertEquals(20, imported.schemaVersion)
+        assertEquals(AppBackupManager.CURRENT_SCHEMA_VERSION, imported.schemaVersion)
         assertEquals(1, imported.dividendEntries.size)
         assertEquals("TTE.PA", imported.dividendEntries.first().symbol)
         assertEquals("PEA", imported.dividendEntries.first().wrapperType)

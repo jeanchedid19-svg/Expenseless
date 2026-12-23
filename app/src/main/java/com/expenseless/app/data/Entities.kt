@@ -214,7 +214,11 @@ data class CategoryEnvelopeEntity(
     val sinkingLinkedAccountId: String? = null,
     val currentBalanceCarryover: Double = 0.0,
     val isActive: Boolean = true,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val syncSpaceId: String? = null,
+    val updatedAtEpochMs: Long = 0L,
+    val originDeviceId: String = "local",
+    val isDeleted: Boolean = false
 )
 
 @Entity(

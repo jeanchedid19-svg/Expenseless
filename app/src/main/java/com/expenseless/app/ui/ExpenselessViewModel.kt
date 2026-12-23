@@ -229,7 +229,9 @@ data class ExpenselessUiState(
     val dividendCalendarSummary: DividendCalendarSummary = DividendCalendarSummary(year = LocalDate.now().year),
     val wealthAssetBreakdown: WealthAssetBreakdown = WealthAssetBreakdown(),
     val debtInputs: List<DebtAccountInput> = emptyList(),
-    val includeHomeEquityInNetWorth: Boolean = true
+    val includeHomeEquityInNetWorth: Boolean = true,
+    // v5.4.0 Proactive Anomaly Alerts
+    val anomalyAlerts: List<com.expenseless.app.domain.LedgerAnomalyAlert> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -385,7 +387,15 @@ class ExpenselessViewModel(
     )
 
     private val geminiApiKeyFlow = MutableStateFlow(
-        prefs.getString(GeminiAdvisorService.PREF_GEMINI_API_KEY, "").orEmpty()
+        com.expenseless.app.data.SecurePrefsHelper.getGeminiApiKey(application.applicationContext)
+    )
+    private val dismissedAnomalyIdsFlow = MutableStateFlow(
+        prefs.getString(PreferencesKeys.DISMISSED_ANOMALY_IDS_CSV, "")
+            .orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
     )
     private val geminiModelIdFlow = MutableStateFlow(
         run {
@@ -630,18 +640,21 @@ class ExpenselessViewModel(
     private data class WealthV53Bundle(
         val dividends: List<DividendEntryEntity>,
         val fxRates: Map<String, Double>,
-        val includeHomeEquity: Boolean
+        val includeHomeEquity: Boolean,
+        val dismissedAnomalyIds: Set<String>
     )
 
     private val wealthV53Flow = combine(
         dividendEntriesFlow,
         fxRatesFlow,
-        includeHomeEquityNetWorthFlow
-    ) { dividends, fxRows, includeHome ->
+        includeHomeEquityNetWorthFlow,
+        dismissedAnomalyIdsFlow
+    ) { dividends, fxRows, includeHome, dismissedAnomalies ->
         WealthV53Bundle(
             dividends = dividends,
             fxRates = fxRows.associate { it.pairKey to it.rate },
-            includeHomeEquity = includeHome
+            includeHomeEquity = includeHome,
+            dismissedAnomalyIds = dismissedAnomalies
         )
     }
 
@@ -653,7 +666,8 @@ class ExpenselessViewModel(
         val rentalProperties: List<RentalPropertyEntity>,
         val dividends: List<DividendEntryEntity>,
         val fxRates: Map<String, Double>,
-        val includeHomeEquity: Boolean
+        val includeHomeEquity: Boolean,
+        val dismissedAnomalyIds: Set<String>
     )
 
     private val wealthPrefsFlow = combine(
@@ -670,7 +684,8 @@ class ExpenselessViewModel(
             rentalProperties = phase3Triple.third,
             dividends = v53.dividends,
             fxRates = v53.fxRates,
-            includeHomeEquity = v53.includeHomeEquity
+            includeHomeEquity = v53.includeHomeEquity,
+            dismissedAnomalyIds = v53.dismissedAnomalyIds
         )
     }
 
@@ -685,7 +700,8 @@ class ExpenselessViewModel(
         val rentalProperties: List<RentalPropertyEntity>,
         val dividends: List<DividendEntryEntity>,
         val fxRates: Map<String, Double>,
-        val includeHomeEquity: Boolean
+        val includeHomeEquity: Boolean,
+        val dismissedAnomalyIds: Set<String>
     )
 
     private val wealthDataFlow = combine(
@@ -705,7 +721,8 @@ class ExpenselessViewModel(
             rentalProperties = prefsBundle.rentalProperties,
             dividends = prefsBundle.dividends,
             fxRates = prefsBundle.fxRates,
-            includeHomeEquity = prefsBundle.includeHomeEquity
+            includeHomeEquity = prefsBundle.includeHomeEquity,
+            dismissedAnomalyIds = prefsBundle.dismissedAnomalyIds
         )
     }
 
@@ -1016,6 +1033,21 @@ class ExpenselessViewModel(
             installmentPlans = installmentHubSummary.activePlans
         )
 
+        val anomalyAlerts = com.expenseless.app.domain.SpendingAnomalyDetector.detect(
+            transactions = phase3.allTransactions.map { it.transaction },
+            categories = core.categories,
+            forecastSummary = cashFlowForecastSummary,
+            cycleStartEpochDay = currentTodayCycleWindow.startEpochDay,
+            cycleEndEpochDay = currentTodayCycleWindow.endEpochDay,
+            todayEpochDay = today.toEpochDay(),
+            lowBalanceWarningEur = prefs.getFloat(
+                PreferencesKeys.LOW_BALANCE_WARNING_EUR,
+                PreferencesKeys.DEFAULT_LOW_BALANCE_WARNING_EUR.toFloat()
+            ).toDouble(),
+            dismissedIds = wealth.dismissedAnomalyIds,
+            currencySymbol = currencySymbol
+        )
+
         val netWorthSummary = PortfolioAnalyticsCalculator.computeNetWorth(
             forecastSummary = cashFlowForecastSummary,
             portfolioSummary = portfolioSummary,
@@ -1255,7 +1287,8 @@ class ExpenselessViewModel(
             dividendCalendarSummary = dividendCalendarSummary,
             wealthAssetBreakdown = wealthAssetBreakdown,
             debtInputs = debtInputs,
-            includeHomeEquityInNetWorth = wealth.includeHomeEquity
+            includeHomeEquityInNetWorth = wealth.includeHomeEquity,
+            anomalyAlerts = anomalyAlerts
         )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -1405,8 +1438,8 @@ class ExpenselessViewModel(
             "low", "medium", "high" -> thinkingLevel.lowercase(Locale.ROOT)
             else -> GeminiAdvisorService.DEFAULT_THINKING_LEVEL
         }
+        com.expenseless.app.data.SecurePrefsHelper.setGeminiApiKey(getApplication(), cleanKey)
         prefs.edit()
-            .putString(GeminiAdvisorService.PREF_GEMINI_API_KEY, cleanKey)
             .putString(GeminiAdvisorService.PREF_GEMINI_MODEL_ID, cleanModel)
             .putString(GeminiAdvisorService.PREF_GEMINI_THINKING_LEVEL, cleanThinking)
             .apply()
@@ -3376,6 +3409,69 @@ class ExpenselessViewModel(
         }
     }
 
+    fun dismissAnomaly(anomalyId: String) {
+        val cleanId = anomalyId.trim()
+        if (cleanId.isEmpty()) return
+        val updated = (dismissedAnomalyIdsFlow.value + cleanId).toList().takeLast(100).toSet()
+        dismissedAnomalyIdsFlow.value = updated
+        prefs.edit().putString(PreferencesKeys.DISMISSED_ANOMALY_IDS_CSV, updated.joinToString(",")).apply()
+    }
+
+    fun runLocalLedgerTool(label: String): com.expenseless.app.domain.LedgerToolResult {
+        val state = uiState.value
+        val win = state.dashboardSummary.cycleWindow
+        val txs = state.cycleTransactions.map { it.transaction }
+        val len = (win.endEpochDay - win.startEpochDay + 1).coerceAtLeast(1L)
+        val tool = when (label.lowercase(Locale.ROOT)) {
+            "top merchants" -> com.expenseless.app.domain.LedgerTool.TopMerchants(win.startEpochDay, win.endEpochDay, 5)
+            "compare category" -> com.expenseless.app.domain.LedgerTool.CompareCategory(
+                "", win.startEpochDay, win.endEpochDay, win.startEpochDay - len, win.startEpochDay - 1
+            )
+            "largest spends" -> com.expenseless.app.domain.LedgerTool.LargestTransactions(win.startEpochDay, win.endEpochDay, 5)
+            else -> com.expenseless.app.domain.LedgerTool.SpendingVelocity(
+                win.startEpochDay, win.endEpochDay, state.dashboardSummary.monthlyBudget, LocalDate.now().toEpochDay()
+            )
+        }
+        return com.expenseless.app.domain.LedgerQueryEngine.executeTool(
+            tool = tool,
+            transactions = txs,
+            categories = state.categories,
+            currencySymbol = state.currencySymbol
+        )
+    }
+
+    fun buildCompanionSnapshot(): com.expenseless.app.domain.CompanionDashboardSnapshot {
+        val state = uiState.value
+        val summary = state.dashboardSummary
+        val cats = summary.categoryBreakdowns.map {
+            com.expenseless.app.domain.CompanionCategoryRow(
+                name = it.categoryName,
+                amount = it.amount,
+                sharePercent = if (summary.netSpend > 0.0) (it.amount / summary.netSpend) * 100.0 else 0.0
+            )
+        }
+        val txs = state.cycleTransactions.take(50).map { d ->
+            com.expenseless.app.domain.CompanionTxRow(
+                dateIso = d.transaction.localDate.toString(),
+                place = d.transaction.place,
+                categoryName = d.category?.name ?: "Other",
+                cardName = d.card?.name ?: "Card",
+                amount = d.transaction.amount
+            )
+        }
+        return com.expenseless.app.domain.CompanionDashboardSnapshot(
+            cycleLabel = summary.cycleWindow.label,
+            currencySymbol = state.currencySymbol,
+            spentInCycle = summary.netSpend,
+            monthlyBudget = summary.monthlyBudget,
+            safeDailyAllowance = summary.recommendedDailyAllowance,
+            daysRemaining = summary.cycleWindow.daysRemaining,
+            netWorth = state.netWorthSummary.netWorth,
+            categories = cats,
+            recentTransactions = txs
+        )
+    }
+
     fun toggleIncludeHomeEquityInNetWorth(include: Boolean) {
         includeHomeEquityNetWorthFlow.value = include
         prefs.edit().putBoolean(PreferencesKeys.INCLUDE_HOME_EQUITY_IN_NET_WORTH, include).apply()
@@ -3581,7 +3677,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "5.3.0")
+        return syncRepository.exportFullBackupJson(appVersion = "5.4.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {

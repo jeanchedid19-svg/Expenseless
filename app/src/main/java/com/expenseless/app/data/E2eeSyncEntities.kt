@@ -17,5 +17,8 @@ data class E2eeSyncSpaceEntity(
     val keyFingerprintHex: String,
     val syncStatus: String = "LOCAL_ONLY", // 'LOCAL_ONLY', 'SYNCED', 'SYNCING', 'CONFLICT', 'ERROR'
     val lastSyncedAtEpochMs: Long? = null,
-    val autoSyncEnabled: Boolean = false
+    val autoSyncEnabled: Boolean = false,
+    val syncScopesCsv: String = "SPLITS", // comma-separated: 'SPLITS', 'ENVELOPES', 'GOALS'
+    val envelopesLastSyncedAtEpochMs: Long? = null,
+    val goalsLastSyncedAtEpochMs: Long? = null
 )

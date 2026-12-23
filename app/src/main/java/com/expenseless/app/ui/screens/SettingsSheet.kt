@@ -2916,7 +2916,7 @@ private fun SettingsV461ExtrasCard(
             }
         }
         Text(
-            text = "Receipts folder: ${receiptStats.first} files · ${receiptStats.second} · Backup schema v${com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION} (33 tables)",
+            text = "Receipts folder: ${receiptStats.first} files · ${receiptStats.second} · Backup schema v${com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION} (${com.expenseless.app.data.AppDatabase.TABLE_COUNT} tables)",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -2941,7 +2941,7 @@ private fun SettingsV461ExtrasCard(
         )
         com.expenseless.app.ui.screens.settings.SettingsSecuritySummaryCard(
             backupSchemaVersion = com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION,
-            dbVersion = 18
+            dbVersion = com.expenseless.app.data.AppDatabase.DB_VERSION
         )
 
         // Merchant Rules Shortcut
@@ -2959,6 +2959,43 @@ private fun SettingsV461ExtrasCard(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold
         )
+        var showWifiCompanionInSettings by remember { mutableStateOf(false) }
+        var showNfcQuickLogInSettings by remember { mutableStateOf(false) }
+        if (showWifiCompanionInSettings) {
+            com.expenseless.app.ui.sheets.WifiCompanionSheet(
+                snapshotProvider = {
+                    com.expenseless.app.domain.CompanionDashboardSnapshot(
+                        cycleLabel = "Local Snapshot",
+                        currencySymbol = "€"
+                    )
+                },
+                onDismiss = { showWifiCompanionInSettings = false }
+            )
+        }
+        if (showNfcQuickLogInSettings) {
+            com.expenseless.app.ui.sheets.NfcQuickLogSheet(
+                onDismiss = { showNfcQuickLogInSettings = false }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { showWifiCompanionInSettings = true },
+                shape = RoundedCornerShape(buttonCorner),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (isNothing) "WI-FI WEB" else "Wi-Fi Companion", fontFamily = buttonFont, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { showNfcQuickLogInSettings = true },
+                shape = RoundedCornerShape(buttonCorner),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (isNothing) "NFC TAGS" else "NFC Quick-Log", fontFamily = buttonFont, maxLines = 1)
+            }
+        }
         val pinWidget: (Class<*>) -> Unit = { cls ->
             val mgr = android.appwidget.AppWidgetManager.getInstance(context)
             if (mgr.isRequestPinAppWidgetSupported) {

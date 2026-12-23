@@ -141,7 +141,10 @@ fun DashboardScreen(
     setupChecklistSummary: SetupChecklistSummary = SetupChecklistSummary(),
     isSetupChecklistDismissed: Boolean = true,
     onDismissSetupChecklist: () -> Unit = {},
-    onSetupChecklistItemClick: (SetupChecklistItemKey) -> Unit = {}
+    onSetupChecklistItemClick: (SetupChecklistItemKey) -> Unit = {},
+    anomalyAlerts: List<com.expenseless.app.domain.LedgerAnomalyAlert> = emptyList(),
+    onDismissAnomaly: (String) -> Unit = {},
+    onAnomalyAction: (com.expenseless.app.domain.LedgerAnomalyAlert) -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val isNothing = LocalIsNothingTheme.current
@@ -316,6 +319,69 @@ fun DashboardScreen(
                     }
                 }
                 com.expenseless.app.domain.DashboardSectionId.SETUP_CHECKLIST -> {
+                    if (anomalyAlerts.isNotEmpty()) {
+                        item(key = "proactive_anomaly_banner") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                anomalyAlerts.take(3).forEach { alert ->
+                                    androidx.compose.runtime.key(alert.id) {
+                                    val alertAccent = if (alert.severity == com.expenseless.app.domain.AnomalySeverity.HIGH) {
+                                        if (isNothing) NothingRed else WarmCoral
+                                    } else {
+                                        WarmAmber
+                                    }
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(if (isNothing) 10.dp else 14.dp),
+                                        color = alertAccent.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, alertAccent.copy(alpha = 0.45f))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = alert.title,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = alertAccent,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                androidx.compose.material3.TextButton(onClick = { onDismissAnomaly(alert.id) }) {
+                                                    Text("Dismiss", style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                            Text(
+                                                text = alert.message,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            androidx.compose.material3.AssistChip(
+                                                onClick = { onAnomalyAction(alert) },
+                                                label = {
+                                                    Text(
+                                                        text = when (alert.targetAction) {
+                                                            "CASH_FLOW" -> "View Cash Flow"
+                                                            "ASK_AI" -> "Ask AI"
+                                                            else -> "View Activity"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (!isSetupChecklistDismissed && setupChecklistSummary.items.isNotEmpty()) {
                         item(key = "setup_checklist_card") {
                             SetupChecklistCard(

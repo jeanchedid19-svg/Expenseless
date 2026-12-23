@@ -68,6 +68,11 @@ fun SavingsGoalsSheet(
     var goalName by remember { mutableStateOf("") }
     var targetAmountText by remember { mutableStateOf("") }
     var monthlyText by remember { mutableStateOf("") }
+    var selectedSyncSpaceId by remember { mutableStateOf<String?>(null) }
+    var availableSpaces by remember { mutableStateOf<List<com.expenseless.app.data.E2eeSyncSpaceEntity>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        availableSpaces = withContext(Dispatchers.IO) { db.e2eeSyncDao().getAllSpacesOnce() }
+    }
     var fundTargetGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var fundAmountText by remember { mutableStateOf("") }
 
@@ -145,6 +150,22 @@ fun SavingsGoalsSheet(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        if (availableSpaces.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = selectedSyncSpaceId == null,
+                                    onClick = { selectedSyncSpaceId = null },
+                                    label = { Text("Personal", style = MaterialTheme.typography.labelSmall) }
+                                )
+                                availableSpaces.forEach { sp ->
+                                    androidx.compose.material3.FilterChip(
+                                        selected = selectedSyncSpaceId == sp.groupId,
+                                        onClick = { selectedSyncSpaceId = sp.groupId },
+                                        label = { Text(sp.groupId.take(10), style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
+                        }
                         Button(
                             onClick = {
                                 val target = targetAmountText.replace(",", ".").toDoubleOrNull() ?: return@Button
@@ -157,7 +178,9 @@ fun SavingsGoalsSheet(
                                                 id = "goal_${UUID.randomUUID()}",
                                                 name = goalName.trim(),
                                                 targetAmount = target,
-                                                monthlyContributionTarget = monthly
+                                                monthlyContributionTarget = monthly,
+                                                syncSpaceId = selectedSyncSpaceId,
+                                                updatedAtEpochMs = System.currentTimeMillis()
                                             )
                                         )
                                     }
@@ -231,7 +254,18 @@ fun SavingsGoalsSheet(
                                         }
                                         IconButton(onClick = {
                                             scope.launch {
-                                                withContext(Dispatchers.IO) { db.savingsGoalDao().deleteGoal(goal) }
+                                                withContext(Dispatchers.IO) {
+                                                    if (!goal.syncSpaceId.isNullOrBlank()) {
+                                                        db.savingsGoalDao().upsertGoal(
+                                                            goal.copy(
+                                                                isDeleted = true,
+                                                                updatedAtEpochMs = System.currentTimeMillis()
+                                                            )
+                                                        )
+                                                    } else {
+                                                        db.savingsGoalDao().deleteGoal(goal)
+                                                    }
+                                                }
                                                 reload()
                                             }
                                         }) {

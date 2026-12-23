@@ -459,6 +459,31 @@
       title: "SQL-Paged Activity Search & Streaming Backup v20",
       desc: "180 ms debounced SQL-paginated search with Load more in Activity, plus streaming SHA-256-verified JSON/.exbak Backup v20 with 100 MB, depth-32, and NaN/future-schema hardening.",
     },
+    {
+      cat: "AI & Sync",
+      title: "E2EE Shared Household Envelopes & Goals",
+      desc: "Optionally sync shared category envelopes and savings goals alongside Split Ledgers using zero-knowledge AES-256-GCM Drive sync, sync scopes, and LWW CRDT conflict resolution.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "Opt-In Local Wi-Fi Web Companion",
+      desc: "Open a temporary, QR-authenticated, read-only LAN dashboard directly from your phone — private-IP locked, CSP-hardened, maskable amounts, and auto-stopped on dismiss.",
+    },
+    {
+      cat: "Smart Capture",
+      title: "NFC Tag Quick-Log Triggers",
+      desc: "Write NDEF URI tags for 1-tap Coffee, Lunch, Scan Receipt, Voice Entry, Travel FX, or custom amount/place/trip deep links with graceful non-NFC fallback.",
+    },
+    {
+      cat: "AI & Sync",
+      title: "Ask My Ledger Tools & Proactive Anomaly Alerts",
+      desc: "Instant offline read-only ledger tools (Top Merchants, Compare Category, Largest Spends, Anomalies, Velocity) inside Gemini Advisor plus dismissible Overview cash-crunch and duplicate-charge banners.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "Keystore API Key Encryption & Migration Suite",
+      desc: "Gemini API keys are encrypted at rest via Android Keystore AES-256-GCM with automatic legacy migration, backed by Room v22 / Backup v21 and automated migration-chain unit tests.",
+    },
   ];
 
   const categories = ["All", ...new Set(features.map((f) => f.cat))];

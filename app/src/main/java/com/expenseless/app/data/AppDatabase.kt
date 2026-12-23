@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
         SalaryProfileEntity::class,
         DividendEntryEntity::class
     ],
-    version = 21,
+    version = AppDatabase.DB_VERSION,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -69,6 +69,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dividendDao(): DividendDao
 
     companion object {
+        const val DB_VERSION = 22
+        const val TABLE_COUNT = 35
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -92,6 +95,7 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_18_19 = DatabaseMigrations.MIGRATION_18_19
         val MIGRATION_19_20 = DatabaseMigrations.MIGRATION_19_20
         val MIGRATION_20_21 = DatabaseMigrations.MIGRATION_20_21
+        val MIGRATION_21_22 = DatabaseMigrations.MIGRATION_21_22
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {

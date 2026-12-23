@@ -10,11 +10,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface EnvelopeDao {
-    @Query("SELECT * FROM category_envelopes ORDER BY sortOrder ASC, id ASC")
+    @Query("SELECT * FROM category_envelopes WHERE isDeleted = 0 ORDER BY sortOrder ASC, id ASC")
     fun observeAll(): Flow<List<CategoryEnvelopeEntity>>
 
-    @Query("SELECT * FROM category_envelopes ORDER BY sortOrder ASC, id ASC")
+    @Query("SELECT * FROM category_envelopes WHERE isDeleted = 0 ORDER BY sortOrder ASC, id ASC")
     suspend fun getAllOnce(): List<CategoryEnvelopeEntity>
+
+    @Query("SELECT * FROM category_envelopes WHERE syncSpaceId = :spaceId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getEnvelopesForSpaceOnce(spaceId: String): List<CategoryEnvelopeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEnvelopes(envelopes: List<CategoryEnvelopeEntity>)
 
     @Query("SELECT * FROM category_envelopes WHERE categoryId = :categoryId LIMIT 1")
     suspend fun getByCategoryId(categoryId: String): CategoryEnvelopeEntity?

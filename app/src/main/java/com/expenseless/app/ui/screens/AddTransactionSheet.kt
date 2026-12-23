@@ -296,10 +296,7 @@ fun AddTransactionSheet(
             }
 
             val startVoiceFlow: () -> Unit = {
-                val apiKey = geminiPrefs.getString(
-                    com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_API_KEY,
-                    ""
-                ).orEmpty().trim()
+                val apiKey = com.expenseless.app.data.SecurePrefsHelper.getGeminiApiKey(voiceContext).trim()
                 val geminiVoiceEnabled = geminiPrefs.getBoolean(
                     com.expenseless.app.data.PreferencesKeys.GEMINI_VOICE_ENABLED,
                     true

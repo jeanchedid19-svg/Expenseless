@@ -69,6 +69,7 @@ fun SplitLedgerHubSheet(
     onSaveE2eeSpace: (E2eeSyncSpaceEntity) -> Unit = {},
     onRevokeE2eeSpace: (String) -> Unit = {},
     onSyncE2eeSpace: (suspend (SplitGroupEntity, E2eeSyncSpaceEntity) -> String)? = null,
+    onSyncHouseholdSpace: (suspend (E2eeSyncSpaceEntity) -> String)? = null,
     onDeleteGroup: (SplitGroupEntity) -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -293,6 +294,52 @@ fun SplitLedgerHubSheet(
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp)
                                     )
+                                }
+                            }
+                            if (space != null) {
+                                val scopes = com.expenseless.app.domain.HouseholdSyncCodec.parseScopes(space.syncScopesCsv)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(
+                                        com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_SPLITS to "Splits",
+                                        com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_ENVELOPES to "Envelopes",
+                                        com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_GOALS to "Goals"
+                                    ).forEach { (scopeKey, label) ->
+                                        val enabled = scopeKey in scopes
+                                        androidx.compose.material3.FilterChip(
+                                            selected = enabled,
+                                            onClick = {
+                                                val updated = if (enabled) scopes - scopeKey else scopes + scopeKey
+                                                onSaveE2eeSpace(
+                                                    space.copy(
+                                                        syncScopesCsv = com.expenseless.app.domain.HouseholdSyncCodec.formatScopes(updated)
+                                                    )
+                                                )
+                                            },
+                                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                                if (onSyncHouseholdSpace != null &&
+                                    (com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_ENVELOPES in scopes ||
+                                        com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_GOALS in scopes)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val msg = onSyncHouseholdSpace(space)
+                                                statusMessage = msg
+                                                isErrorStatus = msg.startsWith("Failed", ignoreCase = true) ||
+                                                    msg.contains("error", ignoreCase = true)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Sync Household (Envelopes & Goals)")
+                                    }
                                 }
                             }
                             Row(

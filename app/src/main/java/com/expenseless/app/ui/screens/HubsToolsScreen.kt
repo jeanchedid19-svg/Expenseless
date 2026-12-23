@@ -138,6 +138,8 @@ fun HubsToolsScreen(
     onOpenReceiptVault: () -> Unit = {},
     onOpenDividendCalendar: () -> Unit = {},
     onOpenDebtPayoffSimulator: () -> Unit = {},
+    onOpenWifiCompanion: () -> Unit = {},
+    onOpenNfcQuickLog: () -> Unit = {},
     onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
@@ -533,6 +535,33 @@ fun HubsToolsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     HorizontalToolCard(
+                        title = if (isNothing) "WI-FI WEB" else "Wi-Fi Companion",
+                        subtitle = "QR LAN dashboard",
+                        icon = Icons.Default.Tune,
+                        accentColor = if (isNothing) NothingRed else WarmSky,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = onOpenWifiCompanion,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HorizontalToolCard(
+                        title = if (isNothing) "NFC TAGS" else "NFC Quick-Log",
+                        subtitle = "Tap-to-log stickers",
+                        icon = Icons.Default.Inventory2,
+                        accentColor = if (isNothing) Color.White else WarmIndigo,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = onOpenNfcQuickLog,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalToolCard(
                         title = if (isNothing) "DIVIDENDS" else "Dividend Calendar",
                         subtitle = "PEA 17.2% vs CTO",
                         icon = Icons.Default.Inventory2,
@@ -892,6 +921,47 @@ fun HubsToolsScreen(
                         syncStatus = outcome.status,
                         lastEtag = outcome.newEtag ?: space.lastEtag,
                         lastSyncedAtEpochMs = if (outcome.status == "SYNCED") System.currentTimeMillis() else space.lastSyncedAtEpochMs
+                    )
+                )
+                e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
+                outcome.message
+            },
+            onSyncHouseholdSpace = { space ->
+                val scopes = com.expenseless.app.domain.HouseholdSyncCodec.parseScopes(space.syncScopesCsv)
+                val envList = if (com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_ENVELOPES in scopes) {
+                    db.envelopeDao().getEnvelopesForSpaceOnce(space.groupId)
+                        .map { com.expenseless.app.domain.SharedEnvelopePayload.fromEntity(it) }
+                } else emptyList()
+                val goalList = if (com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_GOALS in scopes) {
+                    db.savingsGoalDao().getGoalsForSpaceOnce(space.groupId)
+                        .map { com.expenseless.app.domain.SharedGoalPayload.fromEntity(it) }
+                } else emptyList()
+                val localBundle = com.expenseless.app.domain.HouseholdSyncBundle(
+                    spaceId = space.groupId,
+                    envelopes = envList,
+                    goals = goalList
+                )
+                val token = com.expenseless.app.data.GoogleDriveSyncManager(context).getValidAccessToken()
+                val outcome = com.expenseless.app.data.E2eeDriveSyncManager.syncHouseholdBundle(
+                    context = context,
+                    space = space,
+                    localBundle = localBundle,
+                    accessToken = token,
+                    onMergedBundle = { merged ->
+                        if (merged.envelopes.isNotEmpty()) {
+                            db.envelopeDao().upsertEnvelopes(merged.envelopes.map { it.toEntity(space.groupId) })
+                        }
+                        if (merged.goals.isNotEmpty()) {
+                            db.savingsGoalDao().upsertGoals(merged.goals.map { it.toEntity(space.groupId) })
+                        }
+                    }
+                )
+                val now = System.currentTimeMillis()
+                db.e2eeSyncDao().upsertSpace(
+                    space.copy(
+                        syncStatus = outcome.status,
+                        envelopesLastSyncedAtEpochMs = if (outcome.status == "SYNCED" && com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_ENVELOPES in scopes) now else space.envelopesLastSyncedAtEpochMs,
+                        goalsLastSyncedAtEpochMs = if (outcome.status == "SYNCED" && com.expenseless.app.domain.HouseholdSyncCodec.SCOPE_GOALS in scopes) now else space.goalsLastSyncedAtEpochMs
                     )
                 )
                 e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }

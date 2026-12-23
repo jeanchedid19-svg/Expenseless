@@ -51,6 +51,10 @@ object PreferencesKeys {
     const val LAST_QUINZAINE_NUDGE_EPOCH_DAY = "pref_last_quinzaine_nudge_epoch_day"
     const val INCLUDE_HOME_EQUITY_IN_NET_WORTH = "pref_include_home_equity_in_net_worth"
 
+    // Shared Household E2EE, Wi-Fi Companion & Anomaly Alerts (v5.4.0)
+    const val DISMISSED_ANOMALY_IDS_CSV = "pref_dismissed_anomaly_ids_csv"
+    const val WIFI_COMPANION_MASK_AMOUNTS = "pref_wifi_companion_mask_amounts"
+
     // Defaults
     const val DEFAULT_MICRO_1 = 5.0
     const val DEFAULT_MICRO_2 = 15.0

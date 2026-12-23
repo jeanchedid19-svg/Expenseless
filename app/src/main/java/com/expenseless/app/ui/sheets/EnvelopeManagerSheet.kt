@@ -67,6 +67,14 @@ fun EnvelopeManagerSheet(
     var editingEnvelope by remember { mutableStateOf<CategoryEnvelopeEntity?>(null) }
 
     var selectedCategoryId by remember { mutableStateOf(categoryNames.keys.firstOrNull().orEmpty()) }
+    var selectedSyncSpaceId by remember { mutableStateOf<String?>(null) }
+    val envContext = androidx.compose.ui.platform.LocalContext.current
+    var availableSpaces by remember { mutableStateOf<List<com.expenseless.app.data.E2eeSyncSpaceEntity>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        availableSpaces = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.expenseless.app.data.AppDatabase.getInstance(envContext).e2eeSyncDao().getAllSpacesOnce()
+        }
+    }
     var monthlyCapText by remember { mutableStateOf("") }
     var rolloverMode by remember { mutableStateOf("RESET_MONTHLY") }
     var rolloverCapText by remember { mutableStateOf("") }
@@ -74,6 +82,7 @@ fun EnvelopeManagerSheet(
 
     fun openCreateForm() {
         editingEnvelope = null
+        selectedSyncSpaceId = null
         val usedIds = statuses.map { it.envelope.categoryId }.toSet()
         selectedCategoryId = categoryNames.keys.firstOrNull { it !in usedIds }
             ?: categoryNames.keys.firstOrNull().orEmpty()
@@ -195,6 +204,24 @@ fun EnvelopeManagerSheet(
                             )
                         }
 
+                        if (availableSpaces.isNotEmpty()) {
+                            Text("Share with Household Space", style = MaterialTheme.typography.labelMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = selectedSyncSpaceId == null,
+                                    onClick = { selectedSyncSpaceId = null },
+                                    label = { Text("Personal only", style = MaterialTheme.typography.labelSmall) }
+                                )
+                                availableSpaces.forEach { sp ->
+                                    FilterChip(
+                                        selected = selectedSyncSpaceId == sp.groupId,
+                                        onClick = { selectedSyncSpaceId = sp.groupId },
+                                        label = { Text(sp.groupId.take(12), style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -220,7 +247,9 @@ fun EnvelopeManagerSheet(
                                         monthlyCap = cap,
                                         rolloverMode = rolloverMode,
                                         rolloverCap = rCap,
-                                        sinkingTargetAmount = sTarget
+                                        sinkingTargetAmount = sTarget,
+                                        syncSpaceId = selectedSyncSpaceId,
+                                        updatedAtEpochMs = System.currentTimeMillis()
                                     )
                                     onUpsertEnvelope(entity)
                                     showForm = false

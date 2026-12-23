@@ -541,6 +541,18 @@ class MainActivity : ComponentActivity() {
                                             SetupChecklistItemKey.SAVINGS_OR_SECURITY -> SetupHubSection.AUTOMATION_SECURITY
                                         }
                                         showSettingsSheet = true
+                                    },
+                                    anomalyAlerts = uiState.anomalyAlerts,
+                                    onDismissAnomaly = viewModel::dismissAnomaly,
+                                    onAnomalyAction = { alert ->
+                                        when (alert.targetAction) {
+                                            "CASH_FLOW" -> navigateToPage(2)
+                                            "ASK_AI" -> {
+                                                geminiDraftPrompt = alert.suggestedPrompt
+                                                showGeminiAdvisorSheet = true
+                                            }
+                                            else -> navigateToPage(1)
+                                        }
                                     }
                                 )
 
@@ -718,6 +730,8 @@ class MainActivity : ComponentActivity() {
                                     onOpenReceiptVault = { sheetCoordinator.open(SheetRoute.ReceiptVault) },
                                     onOpenDividendCalendar = { sheetCoordinator.open(SheetRoute.DividendCalendar) },
                                     onOpenDebtPayoffSimulator = { sheetCoordinator.open(SheetRoute.DebtPayoffSimulator) },
+                                    onOpenWifiCompanion = { sheetCoordinator.open(SheetRoute.WifiCompanion) },
+                                    onOpenNfcQuickLog = { sheetCoordinator.open(SheetRoute.NfcQuickLog) },
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
                             }
@@ -1146,6 +1160,17 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = onDismissRoute
                             )
                         }
+                        is SheetRoute.WifiCompanion -> {
+                            com.expenseless.app.ui.sheets.WifiCompanionSheet(
+                                snapshotProvider = viewModel::buildCompanionSnapshot,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.NfcQuickLog -> {
+                            com.expenseless.app.ui.sheets.NfcQuickLogSheet(
+                                onDismiss = onDismissRoute
+                            )
+                        }
                         is SheetRoute.InstallmentHub -> {
                             InstallmentHubSheet(
                                 hubSummary = uiState.installmentHubSummary,
@@ -1310,7 +1335,8 @@ class MainActivity : ComponentActivity() {
                         onDismiss = {
                             showGeminiAdvisorSheet = false
                             geminiDraftPrompt = ""
-                        }
+                        },
+                        onRunLocalLedgerTool = viewModel::runLocalLedgerTool
                     )
                 }
 
@@ -1610,31 +1636,45 @@ class MainActivity : ComponentActivity() {
             externalDailySummaryTrigger = true
         } else if (intent.action == ACTION_SCAN_RECEIPT) {
             externalQuickAddTrigger = true
-        } else if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "com.expenseless.app") {
+        } else if (
+            (intent.action == Intent.ACTION_VIEW || intent.action == android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED) &&
+            intent.data?.scheme == "com.expenseless.app"
+        ) {
             intent.data?.let { uri ->
-                when (uri.host?.lowercase()) {
-                    "quick-add" -> {
-                        val amountParam = uri.getQueryParameter("amount")?.replace(',', '.')?.toDoubleOrNull()
-                        prefillAmount = if (amountParam != null && amountParam > 0.0) amountParam else null
-                        prefillPlace = uri.getQueryParameter("place").orEmpty()
+                val parsedRoute = com.expenseless.app.domain.IntentRouter.parseUri(uri.toString())
+                when (parsedRoute) {
+                    is com.expenseless.app.domain.IntentRouter.Route.QuickLog -> {
+                        prefillAmount = parsedRoute.amount?.takeIf { it > 0.0 }
+                        prefillPlace = parsedRoute.place.orEmpty()
+                        prefillTripTag = parsedRoute.trip.orEmpty()
                         externalQuickAddTrigger = true
                     }
-                    "daily-summary" -> externalDailySummaryTrigger = true
-                    "scan-receipt" -> externalQuickAddTrigger = true
-                    "feature" -> {
-                        val feature = uri.getQueryParameter("feature").orEmpty().lowercase()
-                        when {
-                            feature.contains("summary") || feature.contains("budget") || feature.contains("spend") ->
-                                externalDailySummaryTrigger = true
-                            feature.contains("add") || feature.contains("expense") || feature.contains("receipt") ->
+                    is com.expenseless.app.domain.IntentRouter.Route.ScanReceipt,
+                    is com.expenseless.app.domain.IntentRouter.Route.VoiceEntry -> {
+                        externalQuickAddTrigger = true
+                    }
+                    else -> {
+                        when (uri.host?.lowercase()) {
+                            "quick-add" -> {
+                                val amountParam = uri.getQueryParameter("amount")?.replace(',', '.')?.toDoubleOrNull()
+                                prefillAmount = if (amountParam != null && amountParam > 0.0) amountParam else null
+                                prefillPlace = uri.getQueryParameter("place").orEmpty()
+                                prefillTripTag = uri.getQueryParameter("trip").orEmpty()
                                 externalQuickAddTrigger = true
-                            else -> externalQuickAddTrigger = true
+                            }
+                            "daily-summary" -> externalDailySummaryTrigger = true
+                            "feature" -> {
+                                val feature = uri.getQueryParameter("feature").orEmpty().lowercase()
+                                when {
+                                    feature.contains("summary") || feature.contains("budget") || feature.contains("spend") ->
+                                        externalDailySummaryTrigger = true
+                                    else -> externalQuickAddTrigger = true
+                                }
+                            }
+                            "splits" -> Unit
+                            else -> viewModel.handleDriveOAuthRedirect(uri)
                         }
                     }
-                    "splits" -> {
-                        // Deep-link lands on Overview where Splits hub is immediately accessible
-                    }
-                    else -> viewModel.handleDriveOAuthRedirect(uri)
                 }
             }
         }

@@ -45,6 +45,8 @@ sealed interface SheetRoute {
     data object ReceiptVault : SheetRoute
     data object DividendCalendar : SheetRoute
     data object DebtPayoffSimulator : SheetRoute
+    data object WifiCompanion : SheetRoute
+    data object NfcQuickLog : SheetRoute
     data class E2eePairing(val groupId: String, val groupName: String) : SheetRoute
 }
 

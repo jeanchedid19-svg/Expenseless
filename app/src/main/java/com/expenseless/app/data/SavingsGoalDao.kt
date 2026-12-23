@@ -9,11 +9,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SavingsGoalDao {
-    @Query("SELECT * FROM savings_goals WHERE isArchived = 0 ORDER BY sortOrder ASC, createdAtEpochMs ASC")
+    @Query("SELECT * FROM savings_goals WHERE isArchived = 0 AND isDeleted = 0 ORDER BY sortOrder ASC, createdAtEpochMs ASC")
     fun observeActiveGoals(): Flow<List<SavingsGoalEntity>>
 
     @Query("SELECT * FROM savings_goals ORDER BY isArchived ASC, sortOrder ASC, createdAtEpochMs ASC")
     suspend fun getAllGoalsOnce(): List<SavingsGoalEntity>
+
+    @Query("SELECT * FROM savings_goals WHERE syncSpaceId = :spaceId ORDER BY sortOrder ASC, createdAtEpochMs ASC")
+    suspend fun getGoalsForSpaceOnce(spaceId: String): List<SavingsGoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoals(goals: List<SavingsGoalEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGoal(goal: SavingsGoalEntity)

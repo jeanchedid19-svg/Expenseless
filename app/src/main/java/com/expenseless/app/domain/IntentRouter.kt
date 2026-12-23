@@ -1,14 +1,22 @@
 package com.expenseless.app.domain
 
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
 /**
  * Pure Kotlin router for Expenseless deep links & automation triggers
- * (Tasker, Samsung Modes & Routines, Quick-Log widgets, shortcuts).
+ * (Tasker, Samsung Modes & Routines, Quick-Log widgets, NFC tags, shortcuts).
  * Zero `android.*` imports.
  */
 object IntentRouter {
 
     sealed class Route {
-        data class QuickLog(val amount: Double? = null) : Route()
+        data class QuickLog(
+            val amount: Double? = null,
+            val place: String? = null,
+            val trip: String? = null
+        ) : Route()
         data object ScanReceipt : Route()
         data object VoiceEntry : Route()
         data object BillCalendar : Route()
@@ -17,6 +25,43 @@ object IntentRouter {
         data object TravelFx : Route()
         data object Unknown : Route()
     }
+
+    val NFC_PRESETS: List<Pair<String, String>> = listOf(
+        "Coffee +5 €" to "com.expenseless.app://quick-log?amount=5&place=Coffee",
+        "Lunch +15 €" to "com.expenseless.app://quick-log?amount=15&place=Lunch",
+        "Scan Receipt" to "com.expenseless.app://scan-receipt",
+        "Voice Entry" to "com.expenseless.app://voice-entry",
+        "Travel FX Mode" to "com.expenseless.app://travel-fx"
+    )
+
+    fun buildQuickLogUri(
+        amount: Double? = null,
+        place: String? = null,
+        trip: String? = null
+    ): String {
+        val params = mutableListOf<String>()
+        if (amount != null && amount > 0.0 && amount.isFinite()) {
+            val formatted = if (amount % 1.0 == 0.0) amount.toInt().toString() else amount.toString()
+            params.add("amount=${encodeParam(formatted)}")
+        }
+        place?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            params.add("place=${encodeParam(it)}")
+        }
+        trip?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            params.add("trip=${encodeParam(it)}")
+        }
+        return if (params.isEmpty()) {
+            "com.expenseless.app://quick-log"
+        } else {
+            "com.expenseless.app://quick-log?${params.joinToString("&")}"
+        }
+    }
+
+    private fun encodeParam(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+
+    private fun decodeParam(value: String): String =
+        runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrDefault(value)
 
     val SUPPORTED_URIS: List<Pair<String, String>> = listOf(
         "Quick Log +15 €" to "com.expenseless.app://quick-log?amount=15",
@@ -45,13 +90,18 @@ object IntentRouter {
 
         return when (path) {
             "quick-log", "quick_log", "add" -> {
-                val amount = query
+                val queryMap = query
                     .split("&")
-                    .firstOrNull { it.startsWith("amount=", ignoreCase = true) }
-                    ?.substringAfter("=")
-                    ?.replace(",", ".")
-                    ?.toDoubleOrNull()
-                Route.QuickLog(amount)
+                    .mapNotNull { pair ->
+                        val eq = pair.indexOf('=')
+                        if (eq <= 0) null
+                        else pair.substring(0, eq).lowercase() to decodeParam(pair.substring(eq + 1))
+                    }
+                    .toMap()
+                val amount = queryMap["amount"]?.replace(",", ".")?.toDoubleOrNull()
+                val place = queryMap["place"]?.trim()?.takeIf { it.isNotEmpty() }
+                val trip = queryMap["trip"]?.trim()?.takeIf { it.isNotEmpty() }
+                Route.QuickLog(amount = amount, place = place, trip = trip)
             }
             "scan-receipt", "scan_receipt", "receipt" -> Route.ScanReceipt
             "voice-entry", "voice_entry", "voice" -> Route.VoiceEntry

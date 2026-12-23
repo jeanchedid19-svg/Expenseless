@@ -88,8 +88,10 @@ fun GeminiAdvisorSheet(
     onSendPrompt: (String) -> Unit,
     onRetryLastPrompt: () -> Unit = {},
     onClearChat: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onRunLocalLedgerTool: ((String) -> com.expenseless.app.domain.LedgerToolResult)? = null
 ) {
+    var localToolOutput by remember { mutableStateOf<com.expenseless.app.domain.LedgerToolResult?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isNothingTheme = LocalIsNothingTheme.current
     val accentColor = if (isNothingTheme) NothingRed else WarmViolet
@@ -277,6 +279,62 @@ fun GeminiAdvisorSheet(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            // "Ask My Ledger" deterministic offline tools (v5.4.0)
+            if (onRunLocalLedgerTool != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Top Merchants", "Compare Category", "Largest Spends", "Velocity").forEach { toolLabel ->
+                        AssistChip(
+                            onClick = { localToolOutput = onRunLocalLedgerTool(toolLabel) },
+                            label = { Text(toolLabel, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+                localToolOutput?.let { res ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Ledger Tool: ${res.toolName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor
+                                )
+                                TextButton(onClick = { localToolOutput = null }) {
+                                    Text("Hide", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Text(res.summaryText, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            if (res.markdownTable != res.summaryText && res.markdownTable.isNotBlank()) {
+                                Text(
+                                    res.markdownTable,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             // Smart Prompt Chips

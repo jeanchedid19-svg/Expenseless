@@ -15,7 +15,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "5.3.0",
+    val appVersion: String = "5.4.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -57,7 +57,7 @@ data class AppBackupSnapshot(
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 20
+    const val CURRENT_SCHEMA_VERSION = 21
     const val MAX_BACKUP_BYTES = 100L * 1024L * 1024L
     const val MAX_JSON_DEPTH = 32
 
@@ -478,7 +478,11 @@ object AppBackupManager {
                 "sinkingLinkedAccountId" to jsonNullableString(e.sinkingLinkedAccountId),
                 "currentBalanceCarryover" to jsonNumber(e.currentBalanceCarryover),
                 "isActive" to e.isActive.toString(),
-                "sortOrder" to e.sortOrder.toString()
+                "sortOrder" to e.sortOrder.toString(),
+                "syncSpaceId" to jsonNullableString(e.syncSpaceId),
+                "updatedAtEpochMs" to e.updatedAtEpochMs.toString(),
+                "originDeviceId" to jsonString(e.originDeviceId),
+                "isDeleted" to e.isDeleted.toString()
             )
         }
         sb.append(",\n")
@@ -638,7 +642,11 @@ object AppBackupManager {
                 "assumedAnnualYieldPercent" to jsonNumber(g.assumedAnnualYieldPercent),
                 "isArchived" to g.isArchived.toString(),
                 "sortOrder" to g.sortOrder.toString(),
-                "createdAtEpochMs" to g.createdAtEpochMs.toString()
+                "createdAtEpochMs" to g.createdAtEpochMs.toString(),
+                "syncSpaceId" to jsonNullableString(g.syncSpaceId),
+                "updatedAtEpochMs" to g.updatedAtEpochMs.toString(),
+                "originDeviceId" to jsonString(g.originDeviceId),
+                "isDeleted" to g.isDeleted.toString()
             )
         }
         sb.append(",\n")
@@ -663,7 +671,10 @@ object AppBackupManager {
                 "keyFingerprintHex" to jsonString(s.keyFingerprintHex),
                 "syncStatus" to jsonString(s.syncStatus),
                 "lastSyncedAtEpochMs" to (s.lastSyncedAtEpochMs?.toString() ?: "null"),
-                "autoSyncEnabled" to s.autoSyncEnabled.toString()
+                "autoSyncEnabled" to s.autoSyncEnabled.toString(),
+                "syncScopesCsv" to jsonString(s.syncScopesCsv),
+                "envelopesLastSyncedAtEpochMs" to jsonNullableLong(s.envelopesLastSyncedAtEpochMs),
+                "goalsLastSyncedAtEpochMs" to jsonNullableLong(s.goalsLastSyncedAtEpochMs)
             )
         }
         // Backup v18: Salary & French Income Tax profile (no raw uploaded documents)
@@ -1173,7 +1184,11 @@ object AppBackupManager {
                 sinkingLinkedAccountId = obj.stringOrNull("sinkingLinkedAccountId"),
                 currentBalanceCarryover = obj.doubleOr("currentBalanceCarryover", 0.0),
                 isActive = obj.booleanOr("isActive", true),
-                sortOrder = obj.intOr("sortOrder", 0)
+                sortOrder = obj.intOr("sortOrder", 0),
+                syncSpaceId = obj.stringOrNull("syncSpaceId"),
+                updatedAtEpochMs = obj.longOr("updatedAtEpochMs", 0L),
+                originDeviceId = obj.stringOr("originDeviceId", "local"),
+                isDeleted = obj.booleanOr("isDeleted", false)
             )
         }
         val envelopeCycleSnapshots = root.arrayOfObjects("envelope_cycle_snapshots").mapNotNull { obj ->
@@ -1337,7 +1352,11 @@ object AppBackupManager {
                 assumedAnnualYieldPercent = obj.doubleOr("assumedAnnualYieldPercent", 0.0),
                 isArchived = obj.booleanOr("isArchived", false),
                 sortOrder = obj.intOr("sortOrder", 0),
-                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt)
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt),
+                syncSpaceId = obj.stringOrNull("syncSpaceId"),
+                updatedAtEpochMs = obj.longOr("updatedAtEpochMs", 0L),
+                originDeviceId = obj.stringOr("originDeviceId", "local"),
+                isDeleted = obj.booleanOr("isDeleted", false)
             )
         }
         val savingsGoalContributions = root.arrayOfObjects("savings_goal_contributions").mapNotNull { obj ->
@@ -1364,7 +1383,10 @@ object AppBackupManager {
                 keyFingerprintHex = fingerprint,
                 syncStatus = obj.stringOr("syncStatus", "LOCAL_ONLY"),
                 lastSyncedAtEpochMs = obj.longOrNull("lastSyncedAtEpochMs"),
-                autoSyncEnabled = obj.booleanOr("autoSyncEnabled", false)
+                autoSyncEnabled = obj.booleanOr("autoSyncEnabled", false),
+                syncScopesCsv = obj.stringOr("syncScopesCsv", "SPLITS").ifBlank { "SPLITS" },
+                envelopesLastSyncedAtEpochMs = obj.longOrNull("envelopesLastSyncedAtEpochMs"),
+                goalsLastSyncedAtEpochMs = obj.longOrNull("goalsLastSyncedAtEpochMs")
             )
         }
 
