@@ -102,7 +102,10 @@ data class InstallmentSliceEntity(
         Index(value = ["categoryId"]),
         Index(value = ["place"]),
         Index(value = ["importBatchId"]),
-        Index(value = ["externalFitId"])
+        Index(value = ["externalFitId"]),
+        Index(value = ["dateEpochDay", "cardId"], name = "index_transactions_date_card"),
+        Index(value = ["isNdf", "ndfStatus"], name = "index_transactions_ndf_status"),
+        Index(value = ["categoryId", "dateEpochDay"], name = "index_transactions_category_date")
     ]
 )
 data class TransactionEntity(

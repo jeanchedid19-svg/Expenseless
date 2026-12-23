@@ -40,6 +40,7 @@ sealed interface SheetRoute {
     data object InvestmentAdvisor : SheetRoute
     data object AddStock : SheetRoute
     data object ManageIncome : SheetRoute
+    data object IncomeHub : SheetRoute
     data class E2eePairing(val groupId: String, val groupName: String) : SheetRoute
 }
 

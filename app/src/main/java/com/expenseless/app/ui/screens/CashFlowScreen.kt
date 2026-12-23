@@ -624,12 +624,11 @@ fun CashFlowScreen(
 
         // Expected & Received Income Ledger Section
         item {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = if (isNothing) "EXPECTED & RECEIVED INCOMES" else "Incomes Ledger",
                         style = MaterialTheme.typography.titleSmall,
@@ -642,7 +641,11 @@ fun CashFlowScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     OutlinedButton(
                         onClick = onOpenManageIncomeSources,
                         shape = RoundedCornerShape(buttonCorner),
@@ -650,7 +653,7 @@ fun CashFlowScreen(
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Sources", style = MaterialTheme.typography.labelMedium)
+                        Text("Income Hub", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = onAddOneOffIncomeClick,

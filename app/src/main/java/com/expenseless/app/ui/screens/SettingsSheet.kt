@@ -132,6 +132,8 @@ fun SettingsSheet(
     onToggleAppLock: (Boolean) -> Unit = {},
     isPrivacyBlurAutoOnLaunch: Boolean = false,
     onTogglePrivacyBlurAutoOnLaunch: (Boolean) -> Unit = {},
+    isSecureRecentsEnabled: Boolean = false,
+    onToggleSecureRecents: (Boolean) -> Unit = {},
     cardRewardsSummary: CardRewardsSummary = CardRewardsSummary(),
     onOptimizeSubscription: (SubscriptionEntity, CardEntity) -> Unit = { _, _ -> },
     isDailySummaryEnabled: Boolean = true,
@@ -918,6 +920,36 @@ fun SettingsSheet(
                         Switch(
                             checked = isPrivacyBlurAutoOnLaunch,
                             onCheckedChange = onTogglePrivacyBlurAutoOnLaunch,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                    // Row 3c: Hide App Preview in Recents Switcher (FLAG_SECURE)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hide App in Recents Switcher",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Block screenshots and blank app preview in Android's recent apps switcher",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isSecureRecentsEnabled,
+                            onCheckedChange = onToggleSecureRecents,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = primaryAccent,
                                 checkedTrackColor = primaryAccent.copy(alpha = 0.4f)

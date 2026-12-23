@@ -45,4 +45,13 @@ class SheetRouteTest {
         assertTrue(stack.contains { it is SheetRoute.E2eePairing })
         assertTrue(stack.clear().isEmpty)
     }
+
+    @Test
+    fun incomeHubRoutePushesAndPopsCleanly() {
+        val stack = SheetStack()
+            .push(SheetRoute.IncomeHub)
+        assertEquals(SheetRoute.IncomeHub, stack.current)
+        assertTrue(stack.contains { it == SheetRoute.IncomeHub })
+        assertTrue(stack.pop().isEmpty)
+    }
 }

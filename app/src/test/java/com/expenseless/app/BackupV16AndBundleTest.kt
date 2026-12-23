@@ -3,6 +3,7 @@ package com.expenseless.app
 import com.expenseless.app.data.AppBackupManager
 import com.expenseless.app.data.AppBackupSnapshot
 import com.expenseless.app.data.EncryptedBackupBundleManager
+import com.expenseless.app.data.SalaryProfileEntity
 import com.expenseless.app.data.SavingsGoalEntity
 import com.expenseless.app.data.SplitGroupEntity
 import com.expenseless.app.data.StatementImportBatchEntity
@@ -32,6 +33,39 @@ class BackupV16AndBundleTest {
         assertEquals(1, restored.splitGroups.size)
         assertEquals(1, restored.statementImportBatches.size)
         assertEquals(1, restored.savingsGoals.size)
+    }
+
+    @Test
+    fun v18RoundTripIncludesSalaryProfileAndOlderBackupDefaultsEmpty() {
+        val snapshot = AppBackupSnapshot(
+            salaryProfiles = listOf(
+                SalaryProfileEntity(
+                    id = 1,
+                    mode = SalaryProfileEntity.MODE_DETAILED_FR_TAX,
+                    annualGrossSalary = 54_000.0,
+                    employmentStatus = SalaryProfileEntity.STATUS_CADRE,
+                    monthsPaidPerYear = 13,
+                    pasRatePercent = 8.4,
+                    useAutomaticPasEstimate = false,
+                    taxParts = 1.5,
+                    perAnnualContribution = 2_000.0
+                )
+            )
+        )
+        val json = AppBackupManager.exportJson(snapshot)
+        val restored = AppBackupManager.importJson(json)
+        assertEquals(18, restored.schemaVersion)
+        assertEquals(1, restored.salaryProfiles.size)
+        val p = restored.salaryProfiles.first()
+        assertEquals(SalaryProfileEntity.MODE_DETAILED_FR_TAX, p.mode)
+        assertEquals(54_000.0, p.annualGrossSalary, 0.01)
+        assertEquals(13, p.monthsPaidPerYear)
+        assertEquals(8.4, p.pasRatePercent, 0.01)
+        assertEquals(2_000.0, p.perAnnualContribution, 0.01)
+
+        // Older v17 backup without salary_profiles section must restore cleanly with empty list
+        val legacyRestored = AppBackupManager.importJson("""{"schemaVersion":17,"transactions":[]}""")
+        assertTrue(legacyRestored.salaryProfiles.isEmpty())
     }
 
     @Test

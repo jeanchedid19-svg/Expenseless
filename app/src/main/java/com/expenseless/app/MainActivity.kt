@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -80,6 +81,7 @@ import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CsvTransferManager
 import com.expenseless.app.data.GoogleDriveSyncManager
 import com.expenseless.app.data.IncomeEntryEntity
+import com.expenseless.app.data.PreferencesKeys
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.domain.DeferredCardStatementSummary
@@ -106,7 +108,6 @@ import com.expenseless.app.ui.screens.InvestmentAdvisorSheet
 import com.expenseless.app.ui.screens.InvestmentsScreen
 import com.expenseless.app.ui.screens.LoanHubSheet
 import com.expenseless.app.ui.screens.ManageAccountSheet
-import com.expenseless.app.ui.screens.ManageIncomeSheet
 import com.expenseless.app.ui.screens.MarkIncomeReceivedDialog
 import com.expenseless.app.ui.screens.NdfReimbursementSheet
 import com.expenseless.app.ui.screens.OnboardingWizardSheet
@@ -115,8 +116,12 @@ import com.expenseless.app.ui.screens.RentalPropertyHubSheet
 import com.expenseless.app.ui.screens.SettleCardStatementDialog
 import com.expenseless.app.ui.screens.SettingsSheet
 import com.expenseless.app.ui.screens.SubscriptionHubSheet
+import com.expenseless.app.ui.navigation.ExpenselessSheetHost
+import com.expenseless.app.ui.navigation.SheetRoute
+import com.expenseless.app.ui.navigation.rememberSheetCoordinator
 import com.expenseless.app.ui.screens.TransactionListScreen
 import com.expenseless.app.ui.screens.TripHubSheet
+import com.expenseless.app.ui.sheets.IncomeHubSheet
 import com.expenseless.app.ui.theme.AppThemeStyle
 import com.expenseless.app.ui.theme.ExpenselessTheme
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
@@ -134,7 +139,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: ExpenselessViewModel by viewModels {
         val app = application as ExpenselessApplication
-        ExpenselessViewModel.Factory(app, app.database.expenseDao())
+        ExpenselessViewModel.Factory(app, app.container.expenseDao)
     }
 
     private var prefillAmount by mutableStateOf<Double?>(null)
@@ -150,8 +155,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val lockEnabledPref = getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
-            .getBoolean("pref_app_lock_enabled", false)
+        val appPrefs = (application as ExpenselessApplication).container.preferences
+        val lockEnabledPref = appPrefs.getBoolean(PreferencesKeys.APP_LOCK_ENABLED, false)
+        val initialSecureRecents = appPrefs.getBoolean(PreferencesKeys.SECURE_RECENTS_SCREEN, false)
+        applySecureWindowFlag(initialSecureRecents)
         isSessionUnlocked = savedInstanceState?.getBoolean(STATE_SESSION_UNLOCKED, !lockEnabledPref)
             ?: !lockEnabledPref
 
@@ -160,6 +167,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            var isSecureRecentsEnabled by remember { mutableStateOf(initialSecureRecents) }
+            val sheetCoordinator = rememberSheetCoordinator()
             CompositionLocalProvider(LocalPrivacyBlurEnabled provides uiState.isPrivacyBlurEnabled) {
             ExpenselessTheme(
                 themeStyle = AppThemeStyle.fromPref(uiState.appThemeStyle),
@@ -201,7 +210,6 @@ class MainActivity : ComponentActivity() {
                 var showGeminiAdvisorSheet by remember { mutableStateOf(false) }
                 var geminiDraftPrompt by remember { mutableStateOf("") }
                 var showAddStockSheet by remember { mutableStateOf(false) }
-                var showManageIncomeSheet by remember { mutableStateOf(false) }
                 var showInvestmentAdvisorSheet by remember { mutableStateOf(false) }
                 var investmentAdvisorDraftPrompt by remember { mutableStateOf("") }
                 var showManageAccountSheet by remember { mutableStateOf(false) }
@@ -599,7 +607,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenTransferClick = { showTransferSheet = true },
                                     onDeleteTransferClick = viewModel::deleteAccountTransfer,
                                     onSettleStatementClick = { stmt -> settlingStatement = stmt },
-                                    onOpenManageIncomeSources = { showManageIncomeSheet = true },
+                                    onOpenManageIncomeSources = { sheetCoordinator.open(SheetRoute.IncomeHub) },
                                     onAddOneOffIncomeClick = { showAddIncomeEntryDialog = true },
                                     onEditExpectedIncomeClick = { entry -> editingExpectedIncomeEntry = entry },
                                     onMarkIncomeReceivedClick = { entry -> markingIncomeEntry = entry },
@@ -636,7 +644,7 @@ class MainActivity : ComponentActivity() {
                                         stockRefreshError = uiState.stockRefreshError,
                                         isActivePage = isInvestmentsActive,
                                         onRefreshStocks = viewModel::refreshTrackedStocks,
-                                        onOpenManageIncome = { showManageIncomeSheet = true },
+                                        onOpenManageIncome = { sheetCoordinator.open(SheetRoute.IncomeHub) },
                                         onOpenCashFlow = { navigateToPage(2) },
                                         onOpenAddStock = {
                                             viewModel.clearStockSearch()
@@ -699,6 +707,7 @@ class MainActivity : ComponentActivity() {
                                         settingsInitialSection = SetupHubSection.NONE
                                         showSettingsSheet = true
                                     },
+                                    onOpenIncomeHub = { sheetCoordinator.open(SheetRoute.IncomeHub) },
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
                             }
@@ -1012,6 +1021,12 @@ class MainActivity : ComponentActivity() {
                         onToggleAppLock = viewModel::toggleAppLockEnabled,
                         isPrivacyBlurAutoOnLaunch = uiState.isPrivacyBlurAutoOnLaunch,
                         onTogglePrivacyBlurAutoOnLaunch = viewModel::setPrivacyBlurAutoOnLaunch,
+                        isSecureRecentsEnabled = isSecureRecentsEnabled,
+                        onToggleSecureRecents = { enabled ->
+                            isSecureRecentsEnabled = enabled
+                            appPrefs.edit().putBoolean(PreferencesKeys.SECURE_RECENTS_SCREEN, enabled).apply()
+                            applySecureWindowFlag(enabled)
+                        },
                         cardRewardsSummary = uiState.cardRewardsSummary,
                         onOptimizeSubscription = viewModel::optimizeSubscriptionCard,
                         isDailySummaryEnabled = uiState.isDailySummaryEnabled,
@@ -1092,7 +1107,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenAddIncome = {
                             showSettingsSheet = false
-                            showManageIncomeSheet = true
+                            sheetCoordinator.open(SheetRoute.IncomeHub)
                         },
                         onReplayFeatureTour = {
                             showSettingsSheet = false
@@ -1187,6 +1202,36 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                ExpenselessSheetHost(coordinator = sheetCoordinator) { route, onDismissRoute ->
+                    when (route) {
+                        is SheetRoute.IncomeHub -> {
+                            IncomeHubSheet(
+                                incomeSources = uiState.incomeSources,
+                                accounts = uiState.accounts,
+                                cards = uiState.cards,
+                                initialSafetyBuffer = uiState.investmentSafetyBuffer,
+                                currencySymbol = uiState.currencySymbol,
+                                onSaveSafetyBuffer = viewModel::setInvestmentSafetyBuffer,
+                                onSyncSalaryToIncome = viewModel::syncSalaryProfileToIncome,
+                                onAddIncomeSource = { title, monthlyAmount, payDay, targetAccountId, incomeKind ->
+                                    viewModel.addOrUpdateIncomeSource(
+                                        title = title,
+                                        monthlyAmount = monthlyAmount,
+                                        payDayOfMonth = payDay,
+                                        targetAccountId = targetAccountId,
+                                        incomeKind = incomeKind
+                                    )
+                                },
+                                onToggleIncomeActive = viewModel::toggleIncomeSourceActive,
+                                onDeleteIncomeSource = viewModel::deleteIncomeSource,
+                                onProfileSaved = viewModel::reportStatusMessage,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+
                 if (showGeminiAdvisorSheet) {
                     GeminiAdvisorSheet(
                         apiKey = uiState.geminiApiKey,
@@ -1220,29 +1265,6 @@ class MainActivity : ComponentActivity() {
                             showAddStockSheet = false
                             viewModel.clearStockSearch()
                         }
-                    )
-                }
-
-                if (showManageIncomeSheet) {
-                    ManageIncomeSheet(
-                        incomeSources = uiState.incomeSources,
-                        accounts = uiState.accounts,
-                        cards = uiState.cards,
-                        initialSafetyBuffer = uiState.investmentSafetyBuffer,
-                        currencySymbol = uiState.currencySymbol,
-                        onSaveSafetyBuffer = viewModel::setInvestmentSafetyBuffer,
-                        onAddIncomeSource = { title, monthlyAmount, payDay, targetAccountId, incomeKind ->
-                            viewModel.addOrUpdateIncomeSource(
-                                title = title,
-                                monthlyAmount = monthlyAmount,
-                                payDayOfMonth = payDay,
-                                targetAccountId = targetAccountId,
-                                incomeKind = incomeKind
-                            )
-                        },
-                        onToggleIncomeActive = viewModel::toggleIncomeSourceActive,
-                        onDeleteIncomeSource = viewModel::deleteIncomeSource,
-                        onDismiss = { showManageIncomeSheet = false }
                     )
                 }
 
@@ -1458,6 +1480,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         skipNextStopLock = false
+    }
+
+    private fun applySecureWindowFlag(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

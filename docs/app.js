@@ -424,6 +424,11 @@
       title: "Widget, Quick Tile, Notification Listener & JSON v7",
       desc: "Log from anywhere with the home widget, Quick Settings tile, or bank notification parser; full CSV/JSON v7 backup.",
     },
+    {
+      cat: "Wealth & Tax",
+      title: "Unified Income Hub (Salary, Tax & Inflows)",
+      desc: "One hub for all recurring income: Tab 1 handles Salary (Simple Net or Detailed FR Gross-to-Net & Tax + optional on-device OCR for up to 3 payslips & your avis d'impôt); Tab 2 manages vouchers (Ticket Resto), rent, expected bonuses, freelance inflows, and safety buffer.",
+    },
   ];
 
   const categories = ["All", ...new Set(features.map((f) => f.cat))];

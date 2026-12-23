@@ -133,6 +133,7 @@ fun HubsToolsScreen(
     onOpenLoanHub: () -> Unit,
     onOpenTripHub: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenIncomeHub: () -> Unit = {},
     onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
@@ -608,6 +609,23 @@ fun HubsToolsScreen(
                         },
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalToolCard(
+                        title = if (isNothing) "INCOME HUB" else "Income Hub",
+                        subtitle = "Salary, vouchers & tax",
+                        icon = Icons.Default.AccountBalance,
+                        accentColor = if (isNothing) NothingRed else WarmEmerald,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = onOpenIncomeHub,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

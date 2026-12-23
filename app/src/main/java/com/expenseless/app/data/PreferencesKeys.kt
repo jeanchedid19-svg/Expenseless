@@ -15,6 +15,7 @@ object PreferencesKeys {
     const val WIDGET_PRIVACY_BLUR_ENABLED = "pref_privacy_blur_enabled"
     const val HIDE_AMOUNTS_ON_LOCKSCREEN = "pref_hide_amounts_on_lockscreen"
     const val APP_LOCK_ENABLED = "pref_app_lock_enabled"
+    const val SECURE_RECENTS_SCREEN = "pref_secure_recents_screen"
 
     // Notifications & Daily Summary
     const val ONGOING_QUICK_ADD = "pref_ongoing_quick_add"

@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "4.6.1",
+    val appVersion: String = "5.1.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -40,12 +40,13 @@ data class AppBackupSnapshot(
     val accountReconciliations: List<AccountReconciliationEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val savingsGoalContributions: List<SavingsGoalContributionEntity> = emptyList(),
-    val e2eeSyncSpaces: List<E2eeSyncSpaceEntity> = emptyList()
+    val e2eeSyncSpaces: List<E2eeSyncSpaceEntity> = emptyList(),
+    val salaryProfiles: List<SalaryProfileEntity> = emptyList()
 )
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 17
+    const val CURRENT_SCHEMA_VERSION = 18
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -592,6 +593,44 @@ object AppBackupManager {
                 "autoSyncEnabled" to s.autoSyncEnabled.toString()
             )
         }
+        // Backup v18: Salary & French Income Tax profile (no raw uploaded documents)
+        sb.append(",\n")
+        appendObjectArray(sb, "salary_profiles", snapshot.salaryProfiles) { p ->
+            listOf(
+                "id" to p.id.toString(),
+                "mode" to jsonString(p.mode),
+                "simpleNetMonthly" to jsonNumber(p.simpleNetMonthly),
+                "simplePayDayOfMonth" to p.simplePayDayOfMonth.toString(),
+                "annualGrossSalary" to jsonNumber(p.annualGrossSalary),
+                "employmentStatus" to jsonString(p.employmentStatus),
+                "monthsPaidPerYear" to p.monthsPaidPerYear.toString(),
+                "annualBonusGross" to jsonNumber(p.annualBonusGross),
+                "customSocialRatePercent" to (p.customSocialRatePercent?.let { jsonNumber(it) } ?: "null"),
+                "monthlyMutuelleEmployee" to jsonNumber(p.monthlyMutuelleEmployee),
+                "monthlyTitresRestoEmployee" to jsonNumber(p.monthlyTitresRestoEmployee),
+                "monthlyTransportReimbursed" to jsonNumber(p.monthlyTransportReimbursed),
+                "pasRatePercent" to jsonNumber(p.pasRatePercent),
+                "useAutomaticPasEstimate" to p.useAutomaticPasEstimate.toString(),
+                "taxParts" to jsonNumber(p.taxParts),
+                "isCoupleDeclaration" to p.isCoupleDeclaration.toString(),
+                "useFraisReels" to p.useFraisReels.toString(),
+                "manualFraisReelsAnnual" to jsonNumber(p.manualFraisReelsAnnual),
+                "perAnnualContribution" to jsonNumber(p.perAnnualContribution),
+                "dons66Annual" to jsonNumber(p.dons66Annual),
+                "dons75Annual" to jsonNumber(p.dons75Annual),
+                "emploiDomicileAnnual" to jsonNumber(p.emploiDomicileAnnual),
+                "fraisGardeAnnual" to jsonNumber(p.fraisGardeAnnual),
+                "pinelAnnualReduction" to jsonNumber(p.pinelAnnualReduction),
+                "otherTaxReductionAnnual" to jsonNumber(p.otherTaxReductionAnnual),
+                "otherTaxCreditAnnual" to jsonNumber(p.otherTaxCreditAnnual),
+                "manualNetImposableMonthlyOverride" to (p.manualNetImposableMonthlyOverride?.let { jsonNumber(it) } ?: "null"),
+                "importedPayslipCount" to p.importedPayslipCount.toString(),
+                "importedTaxNoticeYear" to jsonNullableInt(p.importedTaxNoticeYear),
+                "lastDocumentImportEpochMs" to (p.lastDocumentImportEpochMs?.toString() ?: "null"),
+                "linkedIncomeSourceId" to jsonNullableString(p.linkedIncomeSourceId),
+                "updatedAtEpochMs" to p.updatedAtEpochMs.toString()
+            )
+        }
         sb.append("\n}")
         return sb.toString()
     }
@@ -618,7 +657,8 @@ object AppBackupManager {
             "income_entries",
             "net_worth_snapshots",
             "tax_milestones",
-            "rental_properties"
+            "rental_properties",
+            "salary_profiles"
         ).any { root.containsKey(it) }
         if (!hasKnownSection) {
             throw IllegalArgumentException("File does not contain valid Expenseless backup data")
@@ -1216,6 +1256,43 @@ object AppBackupManager {
             )
         }
 
+        val salaryProfiles = root.arrayOfObjects("salary_profiles").map { obj ->
+            SalaryProfileEntity(
+                id = obj.intOr("id", 1),
+                mode = obj.stringOr("mode", SalaryProfileEntity.MODE_SIMPLE_NET),
+                simpleNetMonthly = obj.doubleOr("simpleNetMonthly", 0.0),
+                simplePayDayOfMonth = obj.intOr("simplePayDayOfMonth", 28),
+                annualGrossSalary = obj.doubleOr("annualGrossSalary", 0.0),
+                employmentStatus = obj.stringOr("employmentStatus", SalaryProfileEntity.STATUS_CADRE),
+                monthsPaidPerYear = obj.intOr("monthsPaidPerYear", 12),
+                annualBonusGross = obj.doubleOr("annualBonusGross", 0.0),
+                customSocialRatePercent = obj.doubleOrNull("customSocialRatePercent"),
+                monthlyMutuelleEmployee = obj.doubleOr("monthlyMutuelleEmployee", 0.0),
+                monthlyTitresRestoEmployee = obj.doubleOr("monthlyTitresRestoEmployee", 0.0),
+                monthlyTransportReimbursed = obj.doubleOr("monthlyTransportReimbursed", 0.0),
+                pasRatePercent = obj.doubleOr("pasRatePercent", 0.0),
+                useAutomaticPasEstimate = obj.booleanOr("useAutomaticPasEstimate", true),
+                taxParts = obj.doubleOr("taxParts", 1.0),
+                isCoupleDeclaration = obj.booleanOr("isCoupleDeclaration", false),
+                useFraisReels = obj.booleanOr("useFraisReels", false),
+                manualFraisReelsAnnual = obj.doubleOr("manualFraisReelsAnnual", 0.0),
+                perAnnualContribution = obj.doubleOr("perAnnualContribution", 0.0),
+                dons66Annual = obj.doubleOr("dons66Annual", 0.0),
+                dons75Annual = obj.doubleOr("dons75Annual", 0.0),
+                emploiDomicileAnnual = obj.doubleOr("emploiDomicileAnnual", 0.0),
+                fraisGardeAnnual = obj.doubleOr("fraisGardeAnnual", 0.0),
+                pinelAnnualReduction = obj.doubleOr("pinelAnnualReduction", 0.0),
+                otherTaxReductionAnnual = obj.doubleOr("otherTaxReductionAnnual", 0.0),
+                otherTaxCreditAnnual = obj.doubleOr("otherTaxCreditAnnual", 0.0),
+                manualNetImposableMonthlyOverride = obj.doubleOrNull("manualNetImposableMonthlyOverride"),
+                importedPayslipCount = obj.intOr("importedPayslipCount", 0),
+                importedTaxNoticeYear = obj.intOrNull("importedTaxNoticeYear"),
+                lastDocumentImportEpochMs = obj.longOrNull("lastDocumentImportEpochMs"),
+                linkedIncomeSourceId = obj.stringOrNull("linkedIncomeSourceId"),
+                updatedAtEpochMs = obj.longOr("updatedAtEpochMs", System.currentTimeMillis())
+            )
+        }
+
         return AppBackupSnapshot(
             schemaVersion = schemaVersion,
             appVersion = appVersion,
@@ -1252,7 +1329,8 @@ object AppBackupManager {
             accountReconciliations = accountReconciliations,
             savingsGoals = savingsGoals,
             savingsGoalContributions = savingsGoalContributions,
-            e2eeSyncSpaces = e2eeSyncSpaces
+            e2eeSyncSpaces = e2eeSyncSpaces,
+            salaryProfiles = salaryProfiles
         )
     }
 

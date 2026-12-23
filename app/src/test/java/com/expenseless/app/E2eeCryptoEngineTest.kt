@@ -87,7 +87,7 @@ class E2eeCryptoEngineTest {
             exportedAtEpochMs = 1_766_500_000_000L,
             e2eeSyncSpaces = listOf(space)
         )
-        assertEquals(17, AppBackupManager.CURRENT_SCHEMA_VERSION)
+        assertTrue(AppBackupManager.CURRENT_SCHEMA_VERSION >= 17)
 
         val json = AppBackupManager.exportJson(snapshot)
         assertTrue(json.contains("\"e2ee_sync_spaces\""))

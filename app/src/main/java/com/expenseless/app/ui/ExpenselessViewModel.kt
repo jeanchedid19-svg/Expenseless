@@ -394,10 +394,11 @@ class ExpenselessViewModel(
         prefs.getBoolean("pref_include_vouchers_net_worth", false)
     )
     private val driveSyncManager = GoogleDriveSyncManager(application.applicationContext)
+    private val salaryProfileDao = (application as? com.expenseless.app.ExpenselessApplication)?.container?.salaryProfileDao
     private val portfolioRepository = PortfolioRepository(dao)
     private val cashFlowRepository = CashFlowRepository(dao)
     private val ndfRepository = NdfRepository(dao)
-    private val syncRepository = SyncRepository(dao, driveSyncManager)
+    private val syncRepository = SyncRepository(dao, driveSyncManager, salaryProfileDao)
     private val driveSyncStateFlow = MutableStateFlow(driveSyncManager.loadState())
     private var autoSyncJob: Job? = null
     private var autoSyncPendingHash: String? = null
@@ -1445,6 +1446,55 @@ class ExpenselessViewModel(
             dao.deleteExpectedEntriesBySourceId(source.id)
             dao.deleteIncomeSource(source)
             statusMessageFlow.value = "Removed income source \"${source.title}\""
+        }
+    }
+
+    /**
+     * Syncs the computed or simple monthly net salary from IncomeHubSheet
+     * into the user's primary salary [IncomeSourceEntity] and refreshes upcoming entries.
+     */
+    fun syncSalaryProfileToIncome(
+        netMonthly: Double,
+        payDayOfMonth: Int,
+        targetAccountId: String? = null
+    ) {
+        if (netMonthly <= 0.0) return
+        val safeDay = payDayOfMonth.coerceIn(1, 28)
+        viewModelScope.launch {
+            val allSources = dao.getAllIncomeSourcesOnce()
+            val profile = salaryProfileDao?.getProfileOnce()
+            val existingSalary = profile?.linkedIncomeSourceId?.let { linkedId ->
+                allSources.firstOrNull { it.id == linkedId }
+            } ?: allSources.firstOrNull {
+                it.title.contains("salary", ignoreCase = true) ||
+                    it.title.contains("salaire", ignoreCase = true)
+            }
+            val resolvedAccountId = targetAccountId?.takeIf { it.isNotBlank() }
+                ?: existingSalary?.targetAccountId
+                ?: AccountResolutionHelper.resolveDefaultCheckingAccountId(dao.getAllAccountsOnce())
+            val sourceId = existingSalary?.id ?: UUID.randomUUID().toString()
+            val updated = IncomeSourceEntity(
+                id = sourceId,
+                title = existingSalary?.title ?: "Salary",
+                monthlyAmount = netMonthly,
+                payDayOfMonth = safeDay,
+                isActive = true,
+                targetAccountId = resolvedAccountId,
+                targetCardId = existingSalary?.targetCardId,
+                incomeKind = "FIXED"
+            )
+            dao.insertIncomeSource(updated)
+            dao.deleteExpectedEntriesBySourceId(sourceId)
+            syncIncomeEntriesHorizon()
+            if (profile != null) {
+                salaryProfileDao?.upsertProfile(
+                    profile.copy(
+                        linkedIncomeSourceId = sourceId,
+                        updatedAtEpochMs = System.currentTimeMillis()
+                    )
+                )
+            }
+            statusMessageFlow.value = "Salary synced to Cash Flow: ${String.format(Locale.US, "%.2f", netMonthly)}/mo"
         }
     }
 
@@ -3385,7 +3435,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "2.12.0")
+        return syncRepository.exportFullBackupJson(appVersion = "5.1.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {
