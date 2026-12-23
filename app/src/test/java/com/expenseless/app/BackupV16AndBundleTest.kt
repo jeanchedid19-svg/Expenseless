@@ -3,6 +3,7 @@ package com.expenseless.app
 import com.expenseless.app.data.AppBackupManager
 import com.expenseless.app.data.AppBackupSnapshot
 import com.expenseless.app.data.EncryptedBackupBundleManager
+import com.expenseless.app.data.ReceiptAttachmentEntity
 import com.expenseless.app.data.SalaryProfileEntity
 import com.expenseless.app.data.SavingsGoalEntity
 import com.expenseless.app.data.SplitGroupEntity
@@ -54,7 +55,7 @@ class BackupV16AndBundleTest {
         )
         val json = AppBackupManager.exportJson(snapshot)
         val restored = AppBackupManager.importJson(json)
-        assertEquals(18, restored.schemaVersion)
+        assertTrue(restored.schemaVersion >= 18)
         assertEquals(1, restored.salaryProfiles.size)
         val p = restored.salaryProfiles.first()
         assertEquals(SalaryProfileEntity.MODE_DETAILED_FR_TAX, p.mode)
@@ -66,6 +67,32 @@ class BackupV16AndBundleTest {
         // Older v17 backup without salary_profiles section must restore cleanly with empty list
         val legacyRestored = AppBackupManager.importJson("""{"schemaVersion":17,"transactions":[]}""")
         assertTrue(legacyRestored.salaryProfiles.isEmpty())
+    }
+
+    @Test
+    fun v19RoundTripIncludesReceiptWarrantyAndReturnFields() {
+        val snapshot = AppBackupSnapshot(
+            receiptAttachments = listOf(
+                ReceiptAttachmentEntity(
+                    id = "rec-1",
+                    localFilePath = "/data/receipts/rec-1.jpg",
+                    extractedMerchant = "Apple Store",
+                    extractedTotal = 999.0,
+                    returnDeadlineEpochDay = 20100L,
+                    warrantyExpiryEpochDay = 20800L,
+                    warrantyProviderNote = "EU 2Y Legal",
+                    serialNumberNote = "SN12345"
+                )
+            )
+        )
+        val json = AppBackupManager.exportJson(snapshot)
+        val restored = AppBackupManager.importJson(json)
+        assertEquals(19, restored.schemaVersion)
+        val r = restored.receiptAttachments.first()
+        assertEquals(20100L, r.returnDeadlineEpochDay)
+        assertEquals(20800L, r.warrantyExpiryEpochDay)
+        assertEquals("EU 2Y Legal", r.warrantyProviderNote)
+        assertEquals("SN12345", r.serialNumberNote)
     }
 
     @Test

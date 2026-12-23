@@ -122,6 +122,8 @@ import com.expenseless.app.ui.navigation.rememberSheetCoordinator
 import com.expenseless.app.ui.screens.TransactionListScreen
 import com.expenseless.app.ui.screens.TripHubSheet
 import com.expenseless.app.ui.sheets.IncomeHubSheet
+import com.expenseless.app.ui.sheets.PaydayRoutineSheet
+import com.expenseless.app.ui.sheets.ReceiptVaultSheet
 import com.expenseless.app.ui.theme.AppThemeStyle
 import com.expenseless.app.ui.theme.ExpenselessTheme
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
@@ -201,11 +203,6 @@ class MainActivity : ComponentActivity() {
                 var showSettingsSheet by remember { mutableStateOf(false) }
                 var settingsInitialSection by remember { mutableStateOf(SetupHubSection.NONE) }
                 var showCsvGuideDialog by remember { mutableStateOf(false) }
-                var showInstallmentHubSheet by remember { mutableStateOf(false) }
-                var showNdfHubSheet by remember { mutableStateOf(false) }
-                var showSubscriptionHubSheet by remember { mutableStateOf(false) }
-                var showLoanHubSheet by remember { mutableStateOf(false) }
-                var showTripHubSheet by remember { mutableStateOf(false) }
                 var showDailySummarySheet by remember { mutableStateOf(false) }
                 var showGeminiAdvisorSheet by remember { mutableStateOf(false) }
                 var geminiDraftPrompt by remember { mutableStateOf("") }
@@ -513,11 +510,11 @@ class MainActivity : ComponentActivity() {
                                         settingsInitialSection = SetupHubSection.NONE
                                         showSettingsSheet = true
                                     },
-                                    onOpenInstallmentHub = { showInstallmentHubSheet = true },
-                                    onOpenNdfHub = { showNdfHubSheet = true },
-                                    onOpenSubscriptionHub = { showSubscriptionHubSheet = true },
-                                    onOpenLoanHub = { showLoanHubSheet = true },
-                                    onOpenTripHub = { showTripHubSheet = true },
+                                    onOpenInstallmentHub = { sheetCoordinator.open(SheetRoute.InstallmentHub) },
+                                    onOpenNdfHub = { sheetCoordinator.open(SheetRoute.NdfHub) },
+                                    onOpenSubscriptionHub = { sheetCoordinator.open(SheetRoute.SubscriptionHub) },
+                                    onOpenLoanHub = { sheetCoordinator.open(SheetRoute.LoanHub) },
+                                    onOpenTripHub = { sheetCoordinator.open(SheetRoute.TripHub) },
                                     onOpenHubs = { navigateToPage(4) },
                                     onOpenCashFlow = { navigateToPage(2) },
                                     onOpenDailySummary = { showDailySummarySheet = true },
@@ -608,6 +605,7 @@ class MainActivity : ComponentActivity() {
                                     onDeleteTransferClick = viewModel::deleteAccountTransfer,
                                     onSettleStatementClick = { stmt -> settlingStatement = stmt },
                                     onOpenManageIncomeSources = { sheetCoordinator.open(SheetRoute.IncomeHub) },
+                                    onOpenPaydayRoutineClick = { sheetCoordinator.open(SheetRoute.PaydayRoutine) },
                                     onAddOneOffIncomeClick = { showAddIncomeEntryDialog = true },
                                     onEditExpectedIncomeClick = { entry -> editingExpectedIncomeEntry = entry },
                                     onMarkIncomeReceivedClick = { entry -> markingIncomeEntry = entry },
@@ -698,16 +696,18 @@ class MainActivity : ComponentActivity() {
                                     subscriptionHubSummary = uiState.subscriptionHubSummary,
                                     loanHubSummary = uiState.loanHubSummary,
                                     tripHubSummary = uiState.tripHubSummary,
-                                    onOpenInstallmentHub = { showInstallmentHubSheet = true },
-                                    onOpenNdfHub = { showNdfHubSheet = true },
-                                    onOpenSubscriptionHub = { showSubscriptionHubSheet = true },
-                                    onOpenLoanHub = { showLoanHubSheet = true },
-                                    onOpenTripHub = { showTripHubSheet = true },
+                                    onOpenInstallmentHub = { sheetCoordinator.open(SheetRoute.InstallmentHub) },
+                                    onOpenNdfHub = { sheetCoordinator.open(SheetRoute.NdfHub) },
+                                    onOpenSubscriptionHub = { sheetCoordinator.open(SheetRoute.SubscriptionHub) },
+                                    onOpenLoanHub = { sheetCoordinator.open(SheetRoute.LoanHub) },
+                                    onOpenTripHub = { sheetCoordinator.open(SheetRoute.TripHub) },
                                     onOpenSettings = {
                                         settingsInitialSection = SetupHubSection.NONE
                                         showSettingsSheet = true
                                     },
                                     onOpenIncomeHub = { sheetCoordinator.open(SheetRoute.IncomeHub) },
+                                    onOpenPaydayRoutine = { sheetCoordinator.open(SheetRoute.PaydayRoutine) },
+                                    onOpenReceiptVault = { sheetCoordinator.open(SheetRoute.ReceiptVault) },
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
                             }
@@ -860,100 +860,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                if (showInstallmentHubSheet) {
-                    InstallmentHubSheet(
-                        hubSummary = uiState.installmentHubSummary,
-                        cards = uiState.cards,
-                        categories = uiState.categories,
-                        existingTripTags = uiState.tripHubSummary.availableTags,
-                        onDismiss = { showInstallmentHubSheet = false },
-                        onNewPlanClick = {
-                            clearPrefillState()
-                            editingTransaction = null
-                            startAddInInstallmentMode = true
-                            showAddSheet = true
-                        },
-                        onConfirmScheduled = viewModel::confirmScheduledInstallment,
-                        onDeletePlan = viewModel::deleteInstallmentPlan,
-                        onCreateInstallmentPlan = { date, title, comments, enteredAmount, isAmountTotal, installmentCount, autoScheduleFuture, cardId, categoryId, tripTag ->
-                            viewModel.addInstallmentTransaction(
-                                date = date,
-                                place = title,
-                                comments = comments,
-                                enteredAmount = enteredAmount,
-                                isAmountTotal = isAmountTotal,
-                                installmentCount = installmentCount,
-                                autoScheduleFuture = autoScheduleFuture,
-                                cardId = cardId,
-                                categoryId = categoryId,
-                                tripTag = tripTag
-                            )
-                        },
-                        onPaySliceNow = viewModel::payInstallmentSliceNow,
-                        onUpdateSlice = viewModel::updateInstallmentSlice,
-                        onUpdateInstallmentPlan = { planId, date, title, comments, enteredAmount, isAmountTotal, installmentCount, autoScheduleFuture, cardId, categoryId, tripTag ->
-                            viewModel.updateInstallmentPlan(
-                                planId = planId,
-                                title = title,
-                                comments = comments,
-                                enteredAmount = enteredAmount,
-                                isAmountTotal = isAmountTotal,
-                                installmentCount = installmentCount,
-                                startDate = date,
-                                autoScheduleFuture = autoScheduleFuture,
-                                cardId = cardId,
-                                categoryId = categoryId,
-                                tripTag = tripTag
-                            )
-                        }
-                    )
-                }
-
-                if (showNdfHubSheet) {
-                    NdfReimbursementSheet(
-                        ledgerSummary = uiState.ndfLedgerSummary,
-                        onDismiss = { showNdfHubSheet = false },
-                        onAddNdfReceiptClick = {
-                            clearPrefillState()
-                            editingTransaction = null
-                            prefillCategoryId = uiState.categories
-                                .firstOrNull { it.name.equals("NDF", ignoreCase = true) }
-                                ?.id
-                            startAddInInstallmentMode = false
-                            showAddSheet = true
-                        },
-                        onExportNdfCsvClick = {
-                            ndfCsvExportLauncher.launch("expenseless_ndf_report.csv")
-                        },
-                        onSettleReceipts = viewModel::reconcileNdfReceipts,
-                        onUpdateReceiptsStatus = viewModel::markNdfReceiptsStatus
-                    )
-                }
-
-                if (showSubscriptionHubSheet) {
-                    SubscriptionHubSheet(
-                        summary = uiState.subscriptionHubSummary,
-                        cards = uiState.cards,
-                        categories = uiState.categories,
-                        onAddSubscription = { title, amount, day, start, end, cardId, catId, period ->
-                            viewModel.addSubscription(
-                                title = title,
-                                amount = amount,
-                                billingDayOfMonth = day,
-                                startDate = start,
-                                endDate = end,
-                                cardId = cardId,
-                                categoryId = catId,
-                                billingPeriod = period
-                            )
-                        },
-                        onUpdateEndDate = viewModel::updateSubscriptionEndDate,
-                        onUpdateAmount = viewModel::updateSubscriptionAmount,
-                        onDeleteSubscription = viewModel::deleteSubscription,
-                        onDismiss = { showSubscriptionHubSheet = false }
-                    )
-                }
-
                 if (showRentalHubSheet) {
                     RentalPropertyHubSheet(
                         rentalHubSummary = uiState.rentalHubSummary,
@@ -964,40 +870,6 @@ class MainActivity : ComponentActivity() {
                         onDeleteProperty = viewModel::deleteRentalProperty,
                         onReportStatus = viewModel::reportStatusMessage,
                         onDismiss = { showRentalHubSheet = false }
-                    )
-                }
-
-                if (showLoanHubSheet) {
-                    LoanHubSheet(
-                        summary = uiState.loanHubSummary,
-                        cards = uiState.cards,
-                        categories = uiState.categories,
-                        onAddLoan = viewModel::addLoan,
-                        onDeleteLoan = viewModel::deleteLoan,
-                        onDismiss = { showLoanHubSheet = false }
-                    )
-                }
-
-                if (showTripHubSheet) {
-                    TripHubSheet(
-                        summary = uiState.tripHubSummary,
-                        onInspectTripTransactions = { tag ->
-                            showTripHubSheet = false
-                            viewModel.drillDownToTripTag(tag)
-                            navigateToPage(1)
-                        },
-                        onAddTripTransaction = { tag ->
-                            showTripHubSheet = false
-                            clearPrefillState()
-                            editingTransaction = null
-                            prefillTripTag = tag
-                            prefillCategoryId = uiState.categories
-                                .firstOrNull { it.id == "cat_trip" || it.name.equals("Trip", ignoreCase = true) }
-                                ?.id
-                            startAddInInstallmentMode = false
-                            showAddSheet = true
-                        },
-                        onDismiss = { showTripHubSheet = false }
                     )
                 }
 
@@ -1225,6 +1097,145 @@ class MainActivity : ComponentActivity() {
                                 onToggleIncomeActive = viewModel::toggleIncomeSourceActive,
                                 onDeleteIncomeSource = viewModel::deleteIncomeSource,
                                 onProfileSaved = viewModel::reportStatusMessage,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.PaydayRoutine -> {
+                            PaydayRoutineSheet(
+                                forecastSummary = uiState.cashFlowForecastSummary,
+                                surplusSummary = uiState.cashFlowSurplusSummary,
+                                accounts = uiState.accounts,
+                                currencySymbol = uiState.currencySymbol,
+                                onJumpToTab = { tab -> navigateToPage(tab) },
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.ReceiptVault -> {
+                            ReceiptVaultSheet(
+                                currencySymbol = uiState.currencySymbol,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.InstallmentHub -> {
+                            InstallmentHubSheet(
+                                hubSummary = uiState.installmentHubSummary,
+                                cards = uiState.cards,
+                                categories = uiState.categories,
+                                existingTripTags = uiState.tripHubSummary.availableTags,
+                                onDismiss = onDismissRoute,
+                                onNewPlanClick = {
+                                    clearPrefillState()
+                                    editingTransaction = null
+                                    startAddInInstallmentMode = true
+                                    showAddSheet = true
+                                },
+                                onConfirmScheduled = viewModel::confirmScheduledInstallment,
+                                onDeletePlan = viewModel::deleteInstallmentPlan,
+                                onCreateInstallmentPlan = { date, title, comments, enteredAmount, isAmountTotal, installmentCount, autoScheduleFuture, cardId, categoryId, tripTag ->
+                                    viewModel.addInstallmentTransaction(
+                                        date = date,
+                                        place = title,
+                                        comments = comments,
+                                        enteredAmount = enteredAmount,
+                                        isAmountTotal = isAmountTotal,
+                                        installmentCount = installmentCount,
+                                        autoScheduleFuture = autoScheduleFuture,
+                                        cardId = cardId,
+                                        categoryId = categoryId,
+                                        tripTag = tripTag
+                                    )
+                                },
+                                onPaySliceNow = viewModel::payInstallmentSliceNow,
+                                onUpdateSlice = viewModel::updateInstallmentSlice,
+                                onUpdateInstallmentPlan = { planId, date, title, comments, enteredAmount, isAmountTotal, installmentCount, autoScheduleFuture, cardId, categoryId, tripTag ->
+                                    viewModel.updateInstallmentPlan(
+                                        planId = planId,
+                                        title = title,
+                                        comments = comments,
+                                        enteredAmount = enteredAmount,
+                                        isAmountTotal = isAmountTotal,
+                                        installmentCount = installmentCount,
+                                        startDate = date,
+                                        autoScheduleFuture = autoScheduleFuture,
+                                        cardId = cardId,
+                                        categoryId = categoryId,
+                                        tripTag = tripTag
+                                    )
+                                }
+                            )
+                        }
+                        is SheetRoute.NdfHub -> {
+                            NdfReimbursementSheet(
+                                ledgerSummary = uiState.ndfLedgerSummary,
+                                onDismiss = onDismissRoute,
+                                onAddNdfReceiptClick = {
+                                    clearPrefillState()
+                                    editingTransaction = null
+                                    prefillCategoryId = uiState.categories
+                                        .firstOrNull { it.name.equals("NDF", ignoreCase = true) }
+                                        ?.id
+                                    startAddInInstallmentMode = false
+                                    showAddSheet = true
+                                },
+                                onExportNdfCsvClick = {
+                                    ndfCsvExportLauncher.launch("expenseless_ndf_report.csv")
+                                },
+                                onSettleReceipts = viewModel::reconcileNdfReceipts,
+                                onUpdateReceiptsStatus = viewModel::markNdfReceiptsStatus
+                            )
+                        }
+                        is SheetRoute.SubscriptionHub -> {
+                            SubscriptionHubSheet(
+                                summary = uiState.subscriptionHubSummary,
+                                cards = uiState.cards,
+                                categories = uiState.categories,
+                                onAddSubscription = { title, amount, day, start, end, cardId, catId, period ->
+                                    viewModel.addSubscription(
+                                        title = title,
+                                        amount = amount,
+                                        billingDayOfMonth = day,
+                                        startDate = start,
+                                        endDate = end,
+                                        cardId = cardId,
+                                        categoryId = catId,
+                                        billingPeriod = period
+                                    )
+                                },
+                                onUpdateEndDate = viewModel::updateSubscriptionEndDate,
+                                onUpdateAmount = viewModel::updateSubscriptionAmount,
+                                onDeleteSubscription = viewModel::deleteSubscription,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.LoanHub -> {
+                            LoanHubSheet(
+                                summary = uiState.loanHubSummary,
+                                cards = uiState.cards,
+                                categories = uiState.categories,
+                                onAddLoan = viewModel::addLoan,
+                                onDeleteLoan = viewModel::deleteLoan,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.TripHub -> {
+                            TripHubSheet(
+                                summary = uiState.tripHubSummary,
+                                onInspectTripTransactions = { tag ->
+                                    onDismissRoute()
+                                    viewModel.drillDownToTripTag(tag)
+                                    navigateToPage(1)
+                                },
+                                onAddTripTransaction = { tag ->
+                                    onDismissRoute()
+                                    clearPrefillState()
+                                    editingTransaction = null
+                                    prefillTripTag = tag
+                                    prefillCategoryId = uiState.categories
+                                        .firstOrNull { it.id == "cat_trip" || it.name.equals("Trip", ignoreCase = true) }
+                                        ?.id
+                                    startAddInInstallmentMode = false
+                                    showAddSheet = true
+                                },
                                 onDismiss = onDismissRoute
                             )
                         }

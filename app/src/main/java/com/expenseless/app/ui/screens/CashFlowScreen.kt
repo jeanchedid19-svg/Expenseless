@@ -113,6 +113,7 @@ fun CashFlowScreen(
     onDeleteTransferClick: (AccountTransferEntity) -> Unit,
     onSettleStatementClick: (DeferredCardStatementSummary) -> Unit,
     onOpenManageIncomeSources: () -> Unit,
+    onOpenPaydayRoutineClick: () -> Unit = {},
     onAddOneOffIncomeClick: () -> Unit,
     onEditExpectedIncomeClick: (IncomeEntryEntity) -> Unit = {},
     onMarkIncomeReceivedClick: (IncomeEntryEntity) -> Unit,
@@ -654,6 +655,13 @@ fun CashFlowScreen(
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Income Hub", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenPaydayRoutineClick,
+                        shape = RoundedCornerShape(buttonCorner),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("Payday Reset", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = onAddOneOffIncomeClick,

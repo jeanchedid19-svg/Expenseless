@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "5.1.0",
+    val appVersion: String = "5.2.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -46,7 +46,7 @@ data class AppBackupSnapshot(
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 18
+    const val CURRENT_SCHEMA_VERSION = 19
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -370,7 +370,11 @@ object AppBackupManager {
                 "extractedMerchant" to jsonNullableString(r.extractedMerchant),
                 "extractedTotal" to jsonNullableDouble(r.extractedTotal),
                 "extractedVatTotal" to jsonNullableDouble(r.extractedVatTotal),
-                "createdAtEpochMs" to r.createdAtEpochMs.toString()
+                "createdAtEpochMs" to r.createdAtEpochMs.toString(),
+                "returnDeadlineEpochDay" to (r.returnDeadlineEpochDay?.toString() ?: "null"),
+                "warrantyExpiryEpochDay" to (r.warrantyExpiryEpochDay?.toString() ?: "null"),
+                "warrantyProviderNote" to jsonString(r.warrantyProviderNote),
+                "serialNumberNote" to jsonString(r.serialNumberNote)
             )
         }
         sb.append(",\n")
@@ -1025,7 +1029,11 @@ object AppBackupManager {
                 extractedMerchant = obj.stringOrNull("extractedMerchant"),
                 extractedTotal = obj.doubleOrNull("extractedTotal"),
                 extractedVatTotal = obj.doubleOrNull("extractedVatTotal"),
-                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt)
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt),
+                returnDeadlineEpochDay = obj.longOrNull("returnDeadlineEpochDay"),
+                warrantyExpiryEpochDay = obj.longOrNull("warrantyExpiryEpochDay"),
+                warrantyProviderNote = obj.stringOr("warrantyProviderNote", ""),
+                serialNumberNote = obj.stringOr("serialNumberNote", "")
             )
         }
         val pendingBankDetections = root.arrayOfObjects("pending_bank_detections").mapNotNull { obj ->

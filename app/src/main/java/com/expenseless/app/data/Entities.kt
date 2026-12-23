@@ -165,7 +165,11 @@ data class ReceiptAttachmentEntity(
     val extractedMerchant: String? = null,
     val extractedTotal: Double? = null,
     val extractedVatTotal: Double? = null,
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val returnDeadlineEpochDay: Long? = null,
+    val warrantyExpiryEpochDay: Long? = null,
+    val warrantyProviderNote: String = "",
+    val serialNumberNote: String = ""
 )
 
 @Entity(

@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
         E2eeSyncSpaceEntity::class,
         SalaryProfileEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -88,6 +88,7 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_16_17 = DatabaseMigrations.MIGRATION_16_17
         val MIGRATION_17_18 = DatabaseMigrations.MIGRATION_17_18
         val MIGRATION_18_19 = DatabaseMigrations.MIGRATION_18_19
+        val MIGRATION_19_20 = DatabaseMigrations.MIGRATION_19_20
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {

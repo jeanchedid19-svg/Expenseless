@@ -429,6 +429,11 @@
       title: "Unified Income Hub (Salary, Tax & Inflows)",
       desc: "One hub for all recurring income: Tab 1 handles Salary (Simple Net or Detailed FR Gross-to-Net & Tax + optional on-device OCR for up to 3 payslips & your avis d'impôt); Tab 2 manages vouchers (Ticket Resto), rent, expected bonuses, freelance inflows, and safety buffer.",
     },
+    {
+      cat: "Smart Capture",
+      title: "Everyday Automation, Smart Card Picker & Receipt Vault",
+      desc: "Monthly Payday Routine Wizard, live Best Card recommendation in Add Transaction, automatic recurring bill & price-hike detector in Subscriptions, itemized receipt line-splitting (Personal / NDF / Shared), and Receipt Vault return/warranty tracking.",
+    },
   ];
 
   const categories = ["All", ...new Set(features.map((f) => f.cat))];

@@ -77,6 +77,8 @@ fun ReceiptCaptureSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<ParsedReceiptDraft?>(null) }
     var savedFilePath by remember { mutableStateOf<String?>(null) }
+    var showLineSplitter by remember { mutableStateOf(false) }
+    var appliedSplitSummary by remember { mutableStateOf<String?>(null) }
 
     fun processBitmap(bitmap: Bitmap) {
         isProcessing = true
@@ -285,7 +287,20 @@ fun ReceiptCaptureSheet(
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                         }
+                        appliedSplitSummary?.let { note ->
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
+                }
+                OutlinedButton(
+                    onClick = { showLineSplitter = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Split Line Items (Personal / NDF / Shared)")
                 }
                 Button(
                     onClick = { onApplyDraft(parsed, savedFilePath) },
@@ -299,5 +314,41 @@ fun ReceiptCaptureSheet(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showLineSplitter && draft != null) {
+        val currentDraft = draft!!
+        val initialLines = remember(currentDraft) {
+            buildList {
+                if (currentDraft.voucherEligibleTotal > 0.0) {
+                    add(
+                        com.expenseless.app.domain.ReceiptSplitLine(
+                            id = "voucher",
+                            label = "Meal voucher items",
+                            amount = currentDraft.voucherEligibleTotal,
+                            bucket = com.expenseless.app.domain.ReceiptSplitBucket.PERSONAL
+                        )
+                    )
+                }
+                if (currentDraft.personalComplementTotal > 0.0) {
+                    add(
+                        com.expenseless.app.domain.ReceiptSplitLine(
+                            id = "personal",
+                            label = "Personal items",
+                            amount = currentDraft.personalComplementTotal,
+                            bucket = com.expenseless.app.domain.ReceiptSplitBucket.PERSONAL
+                        )
+                    )
+                }
+            }
+        }
+        ReceiptLineSplitSheet(
+            receiptTotal = currentDraft.totalAmount ?: 0.0,
+            initialLines = initialLines,
+            onApplySplit = { splitSummary, _ ->
+                appliedSplitSummary = "Split: Personal ${String.format(Locale.US, "%.2f €", splitSummary.personalTotal)} • NDF ${String.format(Locale.US, "%.2f €", splitSummary.ndfTotal)} • Shared ${String.format(Locale.US, "%.2f €", splitSummary.sharedTotal)}"
+            },
+            onDismiss = { showLineSplitter = false }
+        )
     }
 }

@@ -134,6 +134,8 @@ fun HubsToolsScreen(
     onOpenTripHub: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIncomeHub: () -> Unit = {},
+    onOpenPaydayRoutine: () -> Unit = {},
+    onOpenReceiptVault: () -> Unit = {},
     onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
@@ -496,6 +498,17 @@ fun HubsToolsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 HorizontalToolCard(
+                    title = if (isNothing) "RECEIPT VAULT" else "Receipt Vault",
+                    subtitle = "Return deadlines & warranty tracking",
+                    icon = Icons.Default.Shield,
+                    accentColor = if (isNothing) Color.White else WarmTeal,
+                    cardCorner = cardCorner,
+                    isNothing = isNothing,
+                    isDark = isDark,
+                    onClick = onOpenReceiptVault,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                HorizontalToolCard(
                     title = if (isNothing) "ANNUAL TAX PACK" else "Annual Tax Pack",
                     subtitle = "Year-end PDF summary & YoY comparison",
                     icon = Icons.Default.Description,
@@ -625,7 +638,17 @@ fun HubsToolsScreen(
                         onClick = onOpenIncomeHub,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.weight(1f))
+                    HorizontalToolCard(
+                        title = if (isNothing) "PAYDAY ROUTINE" else "Payday Routine",
+                        subtitle = "Monthly reset checklist",
+                        icon = Icons.Default.Autorenew,
+                        accentColor = if (isNothing) Color.White else WarmSky,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = onOpenPaydayRoutine,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

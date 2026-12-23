@@ -783,6 +783,57 @@ fun AddTransactionSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            val parsedAmountForOpt = amountText.replace(",", ".").trim().toDoubleOrNull() ?: 0.0
+            val selectedCategoryName = categories.firstOrNull { it.id == selectedCategoryId }?.name
+            val cardRecommendation = remember(cards, accounts, parsedAmountForOpt, selectedDate, selectedCategoryName, place) {
+                if (parsedAmountForOpt > 0.0 && cards.size >= 2) {
+                    com.expenseless.app.domain.SmartCardOptimizer.recommend(
+                        cards = cards,
+                        accounts = accounts,
+                        amountEur = parsedAmountForOpt,
+                        currencyCode = "EUR",
+                        date = selectedDate,
+                        categoryName = selectedCategoryName,
+                        merchantName = place
+                    )
+                } else {
+                    null
+                }
+            }
+            if (cardRecommendation != null && cardRecommendation.bestCard.id != selectedCardId) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Best card: ${cardRecommendation.bestCard.name}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = cardRecommendation.reason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        TextButton(onClick = { selectedCardId = cardRecommendation.bestCard.id }) {
+                            Text("Use", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)

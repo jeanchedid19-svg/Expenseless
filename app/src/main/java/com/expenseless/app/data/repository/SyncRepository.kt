@@ -14,7 +14,7 @@ class SyncRepository(
     private val driveSyncManager: GoogleDriveSyncManager,
     private val salaryProfileDao: SalaryProfileDao? = null
 ) {
-    suspend fun exportFullBackupJson(appVersion: String = "5.1.0"): String {
+    suspend fun exportFullBackupJson(appVersion: String = "5.2.0"): String {
         val snapshot = AppBackupSnapshot(
             schemaVersion = AppBackupManager.CURRENT_SCHEMA_VERSION,
             appVersion = appVersion,

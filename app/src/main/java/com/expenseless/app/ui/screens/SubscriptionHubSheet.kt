@@ -135,6 +135,17 @@ fun SubscriptionHubSheet(
     var amountEditTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var detectionReport by remember { mutableStateOf(com.expenseless.app.domain.RecurringDetectionReport()) }
+    androidx.compose.runtime.LaunchedEffect(summary.subscriptions) {
+        val todayEpoch = LocalDate.now().toEpochDay()
+        val txs = com.expenseless.app.data.AppDatabase.getInstance(context)
+            .expenseDao()
+            .getTransactionsInRangeOnce(todayEpoch - 400L, todayEpoch)
+        val activeEntities = summary.subscriptions.map { it.subscription }
+        detectionReport = com.expenseless.app.domain.RecurringBillDetector.detect(txs, activeEntities)
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -600,6 +611,69 @@ fun SubscriptionHubSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 28.dp)
                 ) {
+                    if (detectionReport.hasFindings) {
+                        item(key = "detected_bills_and_hikes") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(cardCorner),
+                                colors = CardDefaults.cardColors(containerColor = WarmAmber.copy(alpha = 0.12f)),
+                                border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.45f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isNothingTheme) "DETECTED BILLS & PRICE HIKES" else "Detected Bills & Price Hikes",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontFamily = titleFont,
+                                        fontWeight = FontWeight.Bold,
+                                        color = WarmAmber
+                                    )
+                                    detectionReport.priceHikes.take(3).forEach { hike ->
+                                        Text(
+                                            text = "Price hike: ${hike.merchant} ${String.format(Locale.US, "%.2f", hike.previousAverageAmount)} → ${String.format(Locale.US, "%.2f", hike.latestAmount)} $currencySymbol (+${String.format(Locale.US, "%.0f", hike.increasePercent)}% • +${String.format(Locale.US, "%.0f", hike.annualImpactEur)} $currencySymbol/yr)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = WarmCoral
+                                        )
+                                    }
+                                    detectionReport.untrackedBills.take(4).forEach { bill ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = bill.merchant,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = "${String.format(Locale.US, "%.2f", bill.suggestedAmount)} $currencySymbol • ${bill.billingPeriod} (seen ${bill.occurrenceCount}x)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    titleText = bill.merchant
+                                                    amountText = String.format(Locale.US, "%.2f", bill.suggestedAmount)
+                                                    billingDayText = bill.suggestedBillingDay.toString()
+                                                    billingPeriod = bill.billingPeriod
+                                                    bill.cardId?.let { selectedCardId = it }
+                                                    bill.categoryId?.let { selectedCategoryId = it }
+                                                    showCreatePage = true
+                                                }
+                                            ) {
+                                                Text("Track", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (summary.subscriptions.isEmpty()) {
                         item {
                             Card(

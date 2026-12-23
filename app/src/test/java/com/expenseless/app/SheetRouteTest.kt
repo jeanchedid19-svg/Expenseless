@@ -54,4 +54,13 @@ class SheetRouteTest {
         assertTrue(stack.contains { it == SheetRoute.IncomeHub })
         assertTrue(stack.pop().isEmpty)
     }
+
+    @Test
+    fun paydayAndVaultRoutesWorkWithNestedBackStack() {
+        val stack = SheetStack()
+            .push(SheetRoute.PaydayRoutine)
+            .push(SheetRoute.ReceiptVault)
+        assertEquals(SheetRoute.ReceiptVault, stack.current)
+        assertEquals(SheetRoute.PaydayRoutine, stack.pop().current)
+    }
 }
