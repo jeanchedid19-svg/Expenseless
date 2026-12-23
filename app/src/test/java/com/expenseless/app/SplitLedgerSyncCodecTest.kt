@@ -95,4 +95,30 @@ class SplitLedgerSyncCodecTest {
         assertEquals(1, result.updatedEntries)
         assertEquals(12.0, result.entries.first { it.id == "e-1" }.amount, 0.001)
     }
+
+    @Test
+    fun mergePreservesNewerGroupTombstoneOverOlderRemoteUpdate() {
+        val localDeletedGroup = SplitGroupEntity(
+            id = "g-del",
+            name = "Old Trip",
+            updatedAtEpochMs = 5000L,
+            originDeviceId = "dev-a",
+            isDeleted = true
+        )
+        val remoteStaleGroup = SplitGroupEntity(
+            id = "g-del",
+            name = "Old Trip Renamed",
+            updatedAtEpochMs = 4000L,
+            originDeviceId = "dev-b",
+            isDeleted = false
+        )
+
+        val result = SplitLedgerSyncCodec.merge(
+            local = SplitLedgerBundle(localDeletedGroup, emptyList(), emptyList()),
+            remote = SplitLedgerBundle(remoteStaleGroup, emptyList(), emptyList())
+        )
+
+        assertTrue(result.group.isDeleted)
+        assertEquals(5000L, result.group.updatedAtEpochMs)
+    }
 }

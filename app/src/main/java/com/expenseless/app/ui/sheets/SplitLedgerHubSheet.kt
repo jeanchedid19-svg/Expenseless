@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -30,6 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -67,6 +69,7 @@ fun SplitLedgerHubSheet(
     onSaveE2eeSpace: (E2eeSyncSpaceEntity) -> Unit = {},
     onRevokeE2eeSpace: (String) -> Unit = {},
     onSyncE2eeSpace: (suspend (SplitGroupEntity, E2eeSyncSpaceEntity) -> String)? = null,
+    onDeleteGroup: (SplitGroupEntity) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -80,6 +83,7 @@ fun SplitLedgerHubSheet(
     var isErrorStatus by remember { mutableStateOf(false) }
     var activeQrGroup by remember { mutableStateOf<Pair<SplitGroupEntity, String>?>(null) }
     var activeE2eeGroup by remember { mutableStateOf<SplitGroupEntity?>(null) }
+    var pendingDeleteGroup by remember { mutableStateOf<SplitGroupEntity?>(null) }
     var showQrScanner by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -279,6 +283,17 @@ fun SplitLedgerHubSheet(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
+                                IconButton(
+                                    onClick = { pendingDeleteGroup = group },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete ${group.name}",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -443,6 +458,42 @@ fun SplitLedgerHubSheet(
             onSaveSpace = { space -> onSaveE2eeSpace(space) },
             onRevokeSpace = { groupId -> onRevokeE2eeSpace(groupId) },
             onDismiss = { activeE2eeGroup = null }
+        )
+    }
+
+    pendingDeleteGroup?.let { groupToDelete ->
+        val hasE2ee = e2eeSpaces.containsKey(groupToDelete.id)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteGroup = null },
+            title = { Text("Delete \"${groupToDelete.name}\"?") },
+            text = {
+                Text(
+                    text = buildString {
+                        append("This will remove \"${groupToDelete.name}\", its participants, and its split ledger entries from this device.")
+                        if (hasE2ee) {
+                            append(" Any linked E2EE sync pairing and local encryption key on this device will also be removed.")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteGroup(groupToDelete)
+                        statusMessage = "Deleted group \"${groupToDelete.name}\""
+                        isErrorStatus = false
+                        pendingDeleteGroup = null
+                    }
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteGroup = null }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }

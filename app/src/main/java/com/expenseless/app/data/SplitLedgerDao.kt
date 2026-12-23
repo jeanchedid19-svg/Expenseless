@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 
 @Dao
@@ -64,4 +65,20 @@ interface SplitLedgerDao {
 
     @Query("DELETE FROM split_ledger_entries")
     suspend fun clearAllEntries()
+
+    @Query("UPDATE split_groups SET isDeleted = 1, updatedAtEpochMs = :deletedAtEpochMs WHERE id = :groupId")
+    suspend fun softDeleteGroup(groupId: String, deletedAtEpochMs: Long)
+
+    @Query("UPDATE split_participants SET isDeleted = 1, updatedAtEpochMs = :deletedAtEpochMs WHERE groupId = :groupId AND isDeleted = 0")
+    suspend fun softDeleteParticipantsForGroup(groupId: String, deletedAtEpochMs: Long)
+
+    @Query("UPDATE split_ledger_entries SET isDeleted = 1, updatedAtEpochMs = :deletedAtEpochMs WHERE groupId = :groupId AND isDeleted = 0")
+    suspend fun softDeleteEntriesForGroup(groupId: String, deletedAtEpochMs: Long)
+
+    @Transaction
+    suspend fun softDeleteGroupCascade(groupId: String, deletedAtEpochMs: Long) {
+        softDeleteGroup(groupId, deletedAtEpochMs)
+        softDeleteParticipantsForGroup(groupId, deletedAtEpochMs)
+        softDeleteEntriesForGroup(groupId, deletedAtEpochMs)
+    }
 }

@@ -845,6 +845,22 @@ fun HubsToolsScreen(
                 e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
                 outcome.message
             },
+            onDeleteGroup = { group ->
+                scope.launch {
+                    val now = System.currentTimeMillis()
+                    db.splitLedgerDao().softDeleteGroupCascade(group.id, now)
+                    val existingSpace = db.e2eeSyncDao().getSpaceForGroup(group.id)
+                    if (existingSpace != null) {
+                        com.expenseless.app.data.E2eeCryptoEngine.deleteWrappedSpaceKey(
+                            context,
+                            existingSpace.wrappedKeyAlias
+                        )
+                        db.e2eeSyncDao().deleteSpace(group.id)
+                    }
+                    groups = db.splitLedgerDao().getGroupsOnce()
+                    e2eeSpaces = db.e2eeSyncDao().getAllSpacesOnce().associateBy { it.groupId }
+                }
+            },
             onDismiss = { showSplits = false }
         )
     }
