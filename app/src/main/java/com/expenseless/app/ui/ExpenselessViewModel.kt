@@ -17,7 +17,10 @@ import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.CsvTransferManager
 import com.expenseless.app.data.CycleSettingEntity
+import com.expenseless.app.data.DividendEntryEntity
 import com.expenseless.app.data.ExpenseDao
+import com.expenseless.app.data.FxRateCacheEntity
+import com.expenseless.app.data.PreferencesKeys
 import com.expenseless.app.data.GeminiAdvisorResult
 import com.expenseless.app.data.GeminiAdvisorService
 import com.expenseless.app.data.GeminiChatMessage
@@ -56,7 +59,11 @@ import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DailySummaryReport
 import com.expenseless.app.domain.DashboardAnalytics
 import com.expenseless.app.domain.DashboardSummary
+import com.expenseless.app.domain.DebtAccountInput
+import com.expenseless.app.domain.DebtPayoffSimulator
 import com.expenseless.app.domain.DeferredCardStatementSummary
+import com.expenseless.app.domain.DividendCalendarSummary
+import com.expenseless.app.domain.DividendIncomeCalculator
 import com.expenseless.app.domain.DriveSyncState
 import com.expenseless.app.domain.FinancialSnapshotGenerator
 import com.expenseless.app.domain.FinancialSnapshotResult
@@ -76,6 +83,8 @@ import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.PortfolioAllocationSummary
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.PortfolioSummary
+import com.expenseless.app.domain.QuinzaineOptimizationReport
+import com.expenseless.app.domain.QuinzaineOptimizerCalculator
 import com.expenseless.app.domain.RentalHubSummary
 import com.expenseless.app.domain.RentalPropertyCalculator
 import com.expenseless.app.domain.SavingsInterestCalculator
@@ -86,6 +95,8 @@ import com.expenseless.app.domain.SubscriptionAndLoanManager
 import com.expenseless.app.domain.SubscriptionHubSummary
 import com.expenseless.app.domain.TripClusterCalculator
 import com.expenseless.app.domain.TripHubSummary
+import com.expenseless.app.domain.WealthAssetBreakdown
+import com.expenseless.app.domain.WealthAssetBreakdownCalculator
 import com.expenseless.app.service.DailySummaryScheduler
 import com.expenseless.app.service.QuickNotificationManager
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
@@ -210,7 +221,15 @@ data class ExpenselessUiState(
     // v2.11.0 Income & Cards Pro: Rental Property, Card Rewards & Subscription Guard
     val rentalProperties: List<RentalPropertyEntity> = emptyList(),
     val rentalHubSummary: RentalHubSummary = RentalHubSummary(),
-    val cardRewardsSummary: CardRewardsSummary = CardRewardsSummary()
+    val cardRewardsSummary: CardRewardsSummary = CardRewardsSummary(),
+    // v5.3.0 Wealth Depth, Quinzaine Optimizer & Debt Planner
+    val dividendEntries: List<DividendEntryEntity> = emptyList(),
+    val fxRatesToBase: Map<String, Double> = emptyMap(),
+    val quinzaineReport: QuinzaineOptimizationReport = QuinzaineOptimizerCalculator.computeReport(emptyList(), emptyList()),
+    val dividendCalendarSummary: DividendCalendarSummary = DividendCalendarSummary(year = LocalDate.now().year),
+    val wealthAssetBreakdown: WealthAssetBreakdown = WealthAssetBreakdown(),
+    val debtInputs: List<DebtAccountInput> = emptyList(),
+    val includeHomeEquityInNetWorth: Boolean = true
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -393,12 +412,17 @@ class ExpenselessViewModel(
     private val includeVouchersNetWorthFlow = MutableStateFlow(
         prefs.getBoolean("pref_include_vouchers_net_worth", false)
     )
+    private val includeHomeEquityNetWorthFlow = MutableStateFlow(
+        prefs.getBoolean(PreferencesKeys.INCLUDE_HOME_EQUITY_IN_NET_WORTH, true)
+    )
     private val driveSyncManager = GoogleDriveSyncManager(application.applicationContext)
     private val salaryProfileDao = (application as? com.expenseless.app.ExpenselessApplication)?.container?.salaryProfileDao
+    private val dividendDao = (application as? com.expenseless.app.ExpenselessApplication)?.container?.dividendDao
+    private val fxRateDao = (application as? com.expenseless.app.ExpenselessApplication)?.container?.fxRateDao
     private val portfolioRepository = PortfolioRepository(dao)
     private val cashFlowRepository = CashFlowRepository(dao)
     private val ndfRepository = NdfRepository(dao)
-    private val syncRepository = SyncRepository(dao, driveSyncManager, salaryProfileDao)
+    private val syncRepository = SyncRepository(dao, driveSyncManager, salaryProfileDao, dividendDao)
     private val driveSyncStateFlow = MutableStateFlow(driveSyncManager.loadState())
     private var autoSyncJob: Job? = null
     private var autoSyncPendingHash: String? = null
@@ -589,6 +613,12 @@ class ExpenselessViewModel(
         Phase6DataBundle(incomeSources, trackedStocks, invPrefs, marketUi, invGemini)
     }
 
+    private val dividendEntriesFlow = dividendDao?.observeAllDividends()
+        ?: kotlinx.coroutines.flow.flowOf(emptyList<DividendEntryEntity>())
+
+    private val fxRatesFlow = fxRateDao?.observeAll()
+        ?: kotlinx.coroutines.flow.flowOf(emptyList<FxRateCacheEntity>())
+
     private val wealthPhase3Flow = combine(
         dao.observeNetWorthSnapshots(),
         dao.observeTaxMilestones(),
@@ -597,25 +627,50 @@ class ExpenselessViewModel(
         Triple(snapshots, milestones, rentalProperties)
     }
 
+    private data class WealthV53Bundle(
+        val dividends: List<DividendEntryEntity>,
+        val fxRates: Map<String, Double>,
+        val includeHomeEquity: Boolean
+    )
+
+    private val wealthV53Flow = combine(
+        dividendEntriesFlow,
+        fxRatesFlow,
+        includeHomeEquityNetWorthFlow
+    ) { dividends, fxRows, includeHome ->
+        WealthV53Bundle(
+            dividends = dividends,
+            fxRates = fxRows.associate { it.pairKey to it.rate },
+            includeHomeEquity = includeHome
+        )
+    }
+
     private data class WealthPrefsBundle(
         val includeVouchers: Boolean,
         val driveSyncState: DriveSyncState,
         val netWorthSnapshots: List<NetWorthSnapshotEntity>,
         val taxMilestones: List<TaxMilestoneEntity>,
-        val rentalProperties: List<RentalPropertyEntity>
+        val rentalProperties: List<RentalPropertyEntity>,
+        val dividends: List<DividendEntryEntity>,
+        val fxRates: Map<String, Double>,
+        val includeHomeEquity: Boolean
     )
 
     private val wealthPrefsFlow = combine(
         includeVouchersNetWorthFlow,
         driveSyncStateFlow,
-        wealthPhase3Flow
-    ) { includeVouchers, driveSyncState, phase3Triple ->
+        wealthPhase3Flow,
+        wealthV53Flow
+    ) { includeVouchers, driveSyncState, phase3Triple, v53 ->
         WealthPrefsBundle(
             includeVouchers = includeVouchers,
             driveSyncState = driveSyncState,
             netWorthSnapshots = phase3Triple.first,
             taxMilestones = phase3Triple.second,
-            rentalProperties = phase3Triple.third
+            rentalProperties = phase3Triple.third,
+            dividends = v53.dividends,
+            fxRates = v53.fxRates,
+            includeHomeEquity = v53.includeHomeEquity
         )
     }
 
@@ -627,7 +682,10 @@ class ExpenselessViewModel(
         val driveSyncState: DriveSyncState,
         val netWorthSnapshots: List<NetWorthSnapshotEntity>,
         val taxMilestones: List<TaxMilestoneEntity>,
-        val rentalProperties: List<RentalPropertyEntity>
+        val rentalProperties: List<RentalPropertyEntity>,
+        val dividends: List<DividendEntryEntity>,
+        val fxRates: Map<String, Double>,
+        val includeHomeEquity: Boolean
     )
 
     private val wealthDataFlow = combine(
@@ -644,7 +702,10 @@ class ExpenselessViewModel(
             driveSyncState = prefsBundle.driveSyncState,
             netWorthSnapshots = prefsBundle.netWorthSnapshots,
             taxMilestones = prefsBundle.taxMilestones,
-            rentalProperties = prefsBundle.rentalProperties
+            rentalProperties = prefsBundle.rentalProperties,
+            dividends = prefsBundle.dividends,
+            fxRates = prefsBundle.fxRates,
+            includeHomeEquity = prefsBundle.includeHomeEquity
         )
     }
 
@@ -927,13 +988,46 @@ class ExpenselessViewModel(
             today = today
         )
 
+        val quinzaineReport = QuinzaineOptimizerCalculator.computeReport(
+            accounts = wealth.accounts,
+            transfers = wealth.transfers,
+            today = today
+        )
+
+        val wealthAssetBreakdown = WealthAssetBreakdownCalculator.computeBreakdown(
+            accounts = wealth.accounts,
+            portfolioSummary = portfolioSummary,
+            loanModels = loanHubSummary.loans,
+            fxRatesToBase = wealth.fxRates
+        )
+
+        val dividendCalendarSummary = DividendIncomeCalculator.buildCalendarSummary(
+            year = today.year,
+            entries = wealth.dividends,
+            trackedStocks = phase6.trackedStocks,
+            portfolioSummary = portfolioSummary,
+            accounts = wealth.accounts,
+            fxRatesToBase = wealth.fxRates,
+            today = today
+        )
+
+        val debtInputs = DebtPayoffSimulator.buildInputsFromLoansAndBnpl(
+            loanModels = loanHubSummary.loans,
+            installmentPlans = installmentHubSummary.activePlans
+        )
+
         val netWorthSummary = PortfolioAnalyticsCalculator.computeNetWorth(
             forecastSummary = cashFlowForecastSummary,
             portfolioSummary = portfolioSummary,
             loanHubSummary = loanHubSummary,
             installmentHubSummary = installmentHubSummary,
             accounts = wealth.accounts,
-            includeVouchers = wealth.includeVouchersInNetWorth
+            includeVouchers = wealth.includeVouchersInNetWorth,
+            realEstateTotal = wealthAssetBreakdown.realEstateGrossTotal,
+            scpiTotal = wealthAssetBreakdown.scpiTotal,
+            retirementTotal = wealthAssetBreakdown.retirementTotal,
+            cryptoTotal = wealthAssetBreakdown.cryptoTotal,
+            includeHomeEquityInNetWorth = wealth.includeHomeEquity
         )
 
         val frenchTaxRadarSummary = FrenchTaxRadarCalculator.computeRadar(
@@ -1154,7 +1248,14 @@ class ExpenselessViewModel(
             frenchTaxRadarSummary = frenchTaxRadarSummary,
             rentalProperties = wealth.rentalProperties,
             rentalHubSummary = rentalHubSummary,
-            cardRewardsSummary = cardRewardsSummary
+            cardRewardsSummary = cardRewardsSummary,
+            dividendEntries = wealth.dividends,
+            fxRatesToBase = wealth.fxRates,
+            quinzaineReport = quinzaineReport,
+            dividendCalendarSummary = dividendCalendarSummary,
+            wealthAssetBreakdown = wealthAssetBreakdown,
+            debtInputs = debtInputs,
+            includeHomeEquityInNetWorth = wealth.includeHomeEquity
         )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -1512,7 +1613,12 @@ class ExpenselessViewModel(
         linkedCardIds: Set<String>? = null,
         regulatedCapAmount: Double? = null,
         ytdInterestSeed: Double = 0.0,
-        openedDateEpochDay: Long? = null
+        openedDateEpochDay: Long? = null,
+        assetClass: String = "STANDARD",
+        currency: String = "EUR",
+        linkedLoanId: String? = null,
+        valuationDateEpochDay: Long? = null,
+        notes: String = ""
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
@@ -1535,7 +1641,12 @@ class ExpenselessViewModel(
             isArchived = false,
             regulatedCapAmount = regulatedCapAmount?.takeIf { it > 0.0 },
             ytdInterestSeed = ytdInterestSeed.coerceAtLeast(0.0),
-            openedDateEpochDay = openedDateEpochDay
+            openedDateEpochDay = openedDateEpochDay,
+            assetClass = assetClass.ifBlank { "STANDARD" },
+            currency = currency.ifBlank { "EUR" }.uppercase(Locale.ROOT),
+            linkedLoanId = linkedLoanId?.takeIf { it.isNotBlank() },
+            valuationDateEpochDay = valuationDateEpochDay,
+            notes = notes.trim()
         )
         viewModelScope.launch {
             cashFlowRepository.upsertAccount(account)
@@ -3265,6 +3376,35 @@ class ExpenselessViewModel(
         }
     }
 
+    fun toggleIncludeHomeEquityInNetWorth(include: Boolean) {
+        includeHomeEquityNetWorthFlow.value = include
+        prefs.edit().putBoolean(PreferencesKeys.INCLUDE_HOME_EQUITY_IN_NET_WORTH, include).apply()
+    }
+
+    fun saveDividend(entry: DividendEntryEntity) {
+        viewModelScope.launch {
+            dividendDao?.insertDividend(entry)
+            statusMessageFlow.value = "Saved dividend: ${entry.symbol}"
+            notifyDataChanged()
+        }
+    }
+
+    fun deleteDividend(entry: DividendEntryEntity) {
+        viewModelScope.launch {
+            dividendDao?.deleteDividend(entry)
+            statusMessageFlow.value = "Deleted dividend: ${entry.symbol}"
+            notifyDataChanged()
+        }
+    }
+
+    fun markDividendReceived(entry: DividendEntryEntity) {
+        viewModelScope.launch {
+            dividendDao?.updateDividend(entry.copy(status = "RECEIVED"))
+            statusMessageFlow.value = "Marked ${entry.symbol} dividend as received"
+            notifyDataChanged()
+        }
+    }
+
     fun addLoan(
         title: String,
         startDate: LocalDate,
@@ -3272,7 +3412,9 @@ class ExpenselessViewModel(
         paymentDayOfMonth: Int,
         monthlyInstallment: Double,
         cardId: String,
-        categoryId: String
+        categoryId: String,
+        annualInterestRatePercent: Double = 0.0,
+        remainingPrincipalOverride: Double? = null
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty() || monthlyInstallment <= 0.0 || durationMonths <= 0) return
@@ -3290,13 +3432,17 @@ class ExpenselessViewModel(
                 categoryId = resolvedCategoryId,
                 today = LocalDate.now()
             )
-            dao.insertLoan(result.loan)
+            val loanWithApr = result.loan.copy(
+                annualInterestRatePercent = annualInterestRatePercent.coerceAtLeast(0.0),
+                remainingPrincipalOverride = remainingPrincipalOverride?.takeIf { it > 0.0 }
+            )
+            dao.insertLoan(loanWithApr)
             dao.insertTransactions(result.transactions)
             result.transactions.forEach { tx ->
                 AccountBalanceCoordinator.applyTransactionBalanceDelta(dao, tx, multiplier = 1.0)
             }
             statusMessageFlow.value =
-                "Added loan: ${result.loan.title} (${result.loan.durationMonths}x ${CurrencyFormatConfig.format(result.loan.monthlyInstallment)})"
+                "Added loan: ${loanWithApr.title} (${loanWithApr.durationMonths}x ${CurrencyFormatConfig.format(loanWithApr.monthlyInstallment)})"
             notifyDataChanged()
         }
     }
@@ -3435,7 +3581,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "5.2.0")
+        return syncRepository.exportFullBackupJson(appVersion = "5.3.0")
     }
 
     fun importFullBackupJson(jsonContent: String) {

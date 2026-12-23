@@ -35,6 +35,7 @@ class AppContainer(context: Context) {
     val savingsGoalDao: SavingsGoalDao get() = database.savingsGoalDao()
     val e2eeSyncDao: E2eeSyncDao get() = database.e2eeSyncDao()
     val salaryProfileDao: SalaryProfileDao get() = database.salaryProfileDao()
+    val dividendDao: DividendDao get() = database.dividendDao()
 
     // Core coordinators & engines
     val balanceCoordinator: AccountBalanceCoordinator

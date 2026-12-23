@@ -65,6 +65,64 @@ object EncryptedBackupBundleManager {
             bytes[1] == 0x4B.toByte()
     }
 
+    fun createBundleFromSnapshot(
+        snapshot: AppBackupSnapshot,
+        receiptFiles: List<File>,
+        appVersion: String = snapshot.appVersion,
+        schemaVersion: Int = snapshot.schemaVersion,
+        passphrase: CharArray? = null
+    ): ByteArray {
+        val existingReceipts = receiptFiles.filter { it.exists() && it.isFile }
+        val digest = MessageDigest.getInstance("SHA-256")
+
+        val zipOut = ByteArrayOutputStream()
+        ZipOutputStream(zipOut).use { zos ->
+            // Stream backup.json directly into ZIP while computing SHA-256
+            zos.putNextEntry(ZipEntry("backup.json"))
+            val digestStream = java.security.DigestOutputStream(
+                object : java.io.OutputStream() {
+                    override fun write(b: Int) = zos.write(b)
+                    override fun write(b: ByteArray, off: Int, len: Int) = zos.write(b, off, len)
+                },
+                digest
+            )
+            AppBackupManager.exportJsonToOutputStream(snapshot, digestStream)
+            digestStream.flush()
+            zos.closeEntry()
+
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            val safeAppVersion = appVersion.replace("\\", "\\\\").replace("\"", "\\\"")
+            val manifestJson = """
+                {
+                  "formatVersion": 1,
+                  "appVersion": "$safeAppVersion",
+                  "schemaVersion": $schemaVersion,
+                  "createdAtEpochMs": ${System.currentTimeMillis()},
+                  "receiptCount": ${existingReceipts.size},
+                  "encrypted": ${passphrase != null && passphrase.isNotEmpty()},
+                  "sha256Checksum": "$sha256"
+                }
+            """.trimIndent()
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write(manifestJson.toByteArray(StandardCharsets.UTF_8))
+            zos.closeEntry()
+
+            existingReceipts.forEach { file ->
+                val safeName = file.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                zos.putNextEntry(ZipEntry("receipts/$safeName"))
+                file.inputStream().use { it.copyTo(zos) }
+                zos.closeEntry()
+            }
+        }
+
+        val plainZip = zipOut.toByteArray()
+        return if (passphrase != null && passphrase.isNotEmpty()) {
+            encrypt(plainZip, passphrase)
+        } else {
+            plainZip
+        }
+    }
+
     fun createBundle(
         backupJson: String,
         receiptFiles: List<File>,

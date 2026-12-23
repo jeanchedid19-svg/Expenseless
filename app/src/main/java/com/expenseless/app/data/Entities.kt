@@ -105,7 +105,8 @@ data class InstallmentSliceEntity(
         Index(value = ["externalFitId"]),
         Index(value = ["dateEpochDay", "cardId"], name = "index_transactions_date_card"),
         Index(value = ["isNdf", "ndfStatus"], name = "index_transactions_ndf_status"),
-        Index(value = ["categoryId", "dateEpochDay"], name = "index_transactions_category_date")
+        Index(value = ["categoryId", "dateEpochDay"], name = "index_transactions_category_date"),
+        Index(value = ["dateEpochDay", "isReconciled"], name = "index_transactions_date_reconciled")
     ]
 )
 data class TransactionEntity(
@@ -384,7 +385,10 @@ data class LoanEntity(
     val monthlyInstallment: Double,
     val cardId: String,
     val categoryId: String,
-    val status: String = "ACTIVE" // "ACTIVE", "COMPLETED"
+    val status: String = "ACTIVE", // "ACTIVE", "COMPLETED"
+    val annualInterestRatePercent: Double = 0.0,
+    val remainingPrincipalOverride: Double? = null,
+    val minimumPaymentOverride: Double? = null
 )
 
 @Entity(tableName = "cycle_settings")
@@ -420,7 +424,12 @@ data class AccountEntity(
     val isArchived: Boolean = false,
     val regulatedCapAmount: Double? = null,
     val ytdInterestSeed: Double = 0.0,
-    val openedDateEpochDay: Long? = null
+    val openedDateEpochDay: Long? = null,
+    val assetClass: String = "STANDARD", // 'STANDARD', 'REAL_ESTATE', 'SCPI', 'PEE', 'PERCO', 'PER', 'CRYPTO', 'ASSURANCE_VIE', 'CTO', 'PEA', 'OTHER'
+    val currency: String = "EUR",
+    val linkedLoanId: String? = null,
+    val valuationDateEpochDay: Long? = null,
+    val notes: String = ""
 )
 
 @Entity(tableName = "account_transfers")

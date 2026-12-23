@@ -2,11 +2,20 @@ package com.expenseless.app.data
 
 import com.expenseless.app.domain.AccountResolutionHelper
 import com.expenseless.app.domain.InstallmentPlanManager
+import java.io.BufferedWriter
+import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.io.Reader
+import java.io.StringWriter
+import java.io.Writer
+import java.nio.charset.StandardCharsets
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "5.2.0",
+    val appVersion: String = "5.3.0",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -41,28 +50,80 @@ data class AppBackupSnapshot(
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val savingsGoalContributions: List<SavingsGoalContributionEntity> = emptyList(),
     val e2eeSyncSpaces: List<E2eeSyncSpaceEntity> = emptyList(),
-    val salaryProfiles: List<SalaryProfileEntity> = emptyList()
+    val salaryProfiles: List<SalaryProfileEntity> = emptyList(),
+    val dividendEntries: List<DividendEntryEntity> = emptyList(),
+    val payloadSha256: String? = null
 )
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 19
+    const val CURRENT_SCHEMA_VERSION = 20
+    const val MAX_BACKUP_BYTES = 100L * 1024L * 1024L
+    const val MAX_JSON_DEPTH = 32
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
-        val sb = StringBuilder(4096)
-        sb.append("{\n")
-        sb.append("  \"schemaVersion\": ").append(snapshot.schemaVersion).append(",\n")
-        sb.append("  \"appVersion\": ").append(jsonString(snapshot.appVersion)).append(",\n")
-        sb.append("  \"exportedAtEpochMs\": ").append(snapshot.exportedAtEpochMs).append(",\n")
+        val sw = StringWriter(4096)
+        exportJsonToWriter(snapshot, sw)
+        return sw.toString()
+    }
 
+    fun exportJsonToOutputStream(snapshot: AppBackupSnapshot, outputStream: OutputStream) {
+        val writer = BufferedWriter(OutputStreamWriter(outputStream, StandardCharsets.UTF_8))
+        exportJsonToWriter(snapshot, writer)
+        writer.flush()
+    }
+
+    fun exportJsonToWriter(snapshot: AppBackupSnapshot, writer: Writer) {
+        val out = if (writer is BufferedWriter) writer else BufferedWriter(writer)
+        val checksum = computePayloadSha256(snapshot)
+        out.write("{\n")
+        out.write("  \"schemaVersion\": ${snapshot.schemaVersion},\n")
+        out.write("  \"appVersion\": ${jsonString(snapshot.appVersion)},\n")
+        out.write("  \"exportedAtEpochMs\": ${snapshot.exportedAtEpochMs},\n")
+        out.write("  \"payloadSha256\": ${jsonString(checksum)},\n")
+        writePayloadSections(snapshot, out)
+        out.write("\n}")
+        out.flush()
+    }
+
+    fun importJsonFromReader(reader: Reader): AppBackupSnapshot {
+        val sb = StringBuilder(4096)
+        val buf = CharArray(8192)
+        var totalChars = 0L
+        while (true) {
+            val read = reader.read(buf)
+            if (read == -1) break
+            totalChars += read
+            if (totalChars > MAX_BACKUP_BYTES) {
+                throw IllegalArgumentException("Backup file exceeds maximum safe size of 100 MB")
+            }
+            sb.append(buf, 0, read)
+        }
+        return importJson(sb.toString())
+    }
+
+    private fun computePayloadSha256(snapshot: AppBackupSnapshot): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val sink = object : OutputStream() {
+            override fun write(b: Int) {}
+            override fun write(b: ByteArray, off: Int, len: Int) {}
+        }
+        val dos = DigestOutputStream(sink, digest)
+        val bw = BufferedWriter(OutputStreamWriter(dos, StandardCharsets.UTF_8))
+        writePayloadSections(snapshot, bw)
+        bw.flush()
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun writePayloadSections(snapshot: AppBackupSnapshot, sb: Appendable) {
         sb.append("  \"cycle_settings\": ")
         if (snapshot.cycleSetting == null) {
             sb.append("null,\n")
         } else {
             val cs = snapshot.cycleSetting
             sb.append("{\n")
-            sb.append("    \"id\": ").append(cs.id).append(",\n")
-            sb.append("    \"startDay\": ").append(cs.startDay).append(",\n")
+            sb.append("    \"id\": ").append(cs.id.toString()).append(",\n")
+            sb.append("    \"startDay\": ").append(cs.startDay.toString()).append(",\n")
             sb.append("    \"monthlyBudget\": ").append(jsonNumber(cs.monthlyBudget)).append("\n")
             sb.append("  },\n")
         }
@@ -157,7 +218,10 @@ object AppBackupManager {
                 "monthlyInstallment" to jsonNumber(l.monthlyInstallment),
                 "cardId" to jsonString(l.cardId),
                 "categoryId" to jsonString(l.categoryId),
-                "status" to jsonString(l.status)
+                "status" to jsonString(l.status),
+                "annualInterestRatePercent" to jsonNumber(l.annualInterestRatePercent),
+                "remainingPrincipalOverride" to jsonNullableDouble(l.remainingPrincipalOverride),
+                "minimumPaymentOverride" to jsonNullableDouble(l.minimumPaymentOverride)
             )
         }
         sb.append(",\n")
@@ -240,7 +304,12 @@ object AppBackupManager {
                 "isArchived" to acc.isArchived.toString(),
                 "regulatedCapAmount" to jsonNullableDouble(acc.regulatedCapAmount),
                 "ytdInterestSeed" to jsonNumber(acc.ytdInterestSeed),
-                "openedDateEpochDay" to jsonNullableLong(acc.openedDateEpochDay)
+                "openedDateEpochDay" to jsonNullableLong(acc.openedDateEpochDay),
+                "assetClass" to jsonString(acc.assetClass),
+                "currency" to jsonString(acc.currency),
+                "linkedLoanId" to jsonNullableString(acc.linkedLoanId),
+                "valuationDateEpochDay" to jsonNullableLong(acc.valuationDateEpochDay),
+                "notes" to jsonString(acc.notes)
             )
         }
         sb.append(",\n")
@@ -635,11 +704,34 @@ object AppBackupManager {
                 "updatedAtEpochMs" to p.updatedAtEpochMs.toString()
             )
         }
-        sb.append("\n}")
-        return sb.toString()
+        // Backup v20: Dividend & Passive Income Ledger
+        sb.append(",\n")
+        appendObjectArray(sb, "dividend_entries", snapshot.dividendEntries) { d ->
+            listOf(
+                "id" to jsonString(d.id),
+                "symbol" to jsonString(d.symbol),
+                "accountId" to jsonNullableString(d.accountId),
+                "wrapperType" to jsonString(d.wrapperType),
+                "exDateEpochDay" to jsonNullableLong(d.exDateEpochDay),
+                "payDateEpochDay" to d.payDateEpochDay.toString(),
+                "grossAmount" to jsonNumber(d.grossAmount),
+                "withholdingTaxAmount" to jsonNumber(d.withholdingTaxAmount),
+                "netAmount" to jsonNumber(d.netAmount),
+                "currency" to jsonString(d.currency),
+                "fxRateToBase" to jsonNumber(d.fxRateToBase),
+                "status" to jsonString(d.status),
+                "reinvested" to d.reinvested.toString(),
+                "notes" to jsonString(d.notes),
+                "createdAtEpochMs" to d.createdAtEpochMs.toString()
+            )
+        }
     }
 
     fun importJson(jsonString: String): AppBackupSnapshot {
+        val rawBytes = jsonString.toByteArray(StandardCharsets.UTF_8).size.toLong()
+        if (rawBytes > MAX_BACKUP_BYTES) {
+            throw IllegalArgumentException("Backup file exceeds maximum safe size of 100 MB")
+        }
         val trimmed = jsonString.trim()
         if (trimmed.isEmpty()) {
             throw IllegalArgumentException("Backup file is empty")
@@ -662,18 +754,22 @@ object AppBackupManager {
             "net_worth_snapshots",
             "tax_milestones",
             "rental_properties",
-            "salary_profiles"
+            "salary_profiles",
+            "dividend_entries"
         ).any { root.containsKey(it) }
         if (!hasKnownSection) {
             throw IllegalArgumentException("File does not contain valid Expenseless backup data")
         }
 
         val schemaVersion = root.intOr("schemaVersion", CURRENT_SCHEMA_VERSION)
-        if (schemaVersion < 1) {
-            throw IllegalArgumentException("Unsupported backup schema version: $schemaVersion")
+        if (schemaVersion !in 1..CURRENT_SCHEMA_VERSION) {
+            throw IllegalArgumentException(
+                "Unsupported backup schema version: $schemaVersion (supported: 1..$CURRENT_SCHEMA_VERSION)"
+            )
         }
         val appVersion = root.stringOr("appVersion", "1.4.0")
         val exportedAt = root.longOr("exportedAtEpochMs", System.currentTimeMillis())
+        val expectedSha256 = root.stringOrNull("payloadSha256")?.takeIf { it.isNotBlank() }
 
         val accounts = root.arrayOfObjects("accounts").mapNotNull { obj ->
             val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -690,9 +786,14 @@ object AppBackupManager {
                 isArchived = obj.booleanOr("isArchived", false),
                 regulatedCapAmount = obj.doubleOrNull("regulatedCapAmount")?.coerceAtLeast(0.0),
                 ytdInterestSeed = obj.doubleOr("ytdInterestSeed", 0.0).coerceAtLeast(0.0),
-                openedDateEpochDay = obj.longOrNull("openedDateEpochDay")
+                openedDateEpochDay = obj.longOrNull("openedDateEpochDay"),
+                assetClass = obj.stringOr("assetClass", "STANDARD").ifBlank { "STANDARD" },
+                currency = obj.stringOr("currency", "EUR").ifBlank { "EUR" }.uppercase(),
+                linkedLoanId = obj.stringOrNull("linkedLoanId"),
+                valuationDateEpochDay = obj.longOrNull("valuationDateEpochDay"),
+                notes = obj.stringOr("notes", "")
             )
-        }
+        }.distinctBy { it.id }
         val defaultCheckingAccountId = AccountResolutionHelper.resolveDefaultCheckingAccountId(accounts)
         val defaultVoucherAccountId = AccountResolutionHelper.resolveDefaultVoucherAccountId(accounts)
 
@@ -819,9 +920,12 @@ object AppBackupManager {
                 monthlyInstallment = obj.doubleOr("monthlyInstallment", 0.0),
                 cardId = obj.stringOr("cardId", ""),
                 categoryId = obj.stringOr("categoryId", ""),
-                status = obj.stringOr("status", "ACTIVE")
+                status = obj.stringOr("status", "ACTIVE"),
+                annualInterestRatePercent = obj.doubleOr("annualInterestRatePercent", 0.0).coerceAtLeast(0.0),
+                remainingPrincipalOverride = obj.doubleOrNull("remainingPrincipalOverride")?.coerceAtLeast(0.0),
+                minimumPaymentOverride = obj.doubleOrNull("minimumPaymentOverride")?.coerceAtLeast(0.0)
             )
-        }
+        }.distinctBy { it.id }
 
         val transactions = root.arrayOfObjects("transactions").mapNotNull { obj ->
             val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -1299,51 +1403,96 @@ object AppBackupManager {
                 linkedIncomeSourceId = obj.stringOrNull("linkedIncomeSourceId"),
                 updatedAtEpochMs = obj.longOr("updatedAtEpochMs", System.currentTimeMillis())
             )
-        }
+        }.distinctBy { it.id }
 
-        return AppBackupSnapshot(
+        val dividendEntries = root.arrayOfObjects("dividend_entries").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val symbol = obj.stringOrNull("symbol")?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val gross = obj.doubleOr("grossAmount", 0.0).coerceAtLeast(0.0)
+            val tax = obj.doubleOr("withholdingTaxAmount", 0.0).coerceAtLeast(0.0)
+            val net = obj.doubleOr("netAmount", (gross - tax).coerceAtLeast(0.0)).coerceAtLeast(0.0)
+            DividendEntryEntity(
+                id = id,
+                symbol = symbol,
+                accountId = obj.stringOrNull("accountId"),
+                wrapperType = obj.stringOr("wrapperType", "CTO").ifBlank { "CTO" }.uppercase(),
+                exDateEpochDay = obj.longOrNull("exDateEpochDay"),
+                payDateEpochDay = obj.longOr("payDateEpochDay", 0L),
+                grossAmount = gross,
+                withholdingTaxAmount = tax,
+                netAmount = net,
+                currency = obj.stringOr("currency", "EUR").ifBlank { "EUR" }.uppercase(),
+                fxRateToBase = obj.doubleOr("fxRateToBase", 1.0).takeIf { it > 0.0 && it.isFinite() } ?: 1.0,
+                status = obj.stringOr("status", "RECEIVED").ifBlank { "RECEIVED" }.uppercase(),
+                reinvested = obj.booleanOr("reinvested", false),
+                notes = obj.stringOr("notes", ""),
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt)
+            )
+        }.distinctBy { it.id }
+
+        val snapshot = AppBackupSnapshot(
             schemaVersion = schemaVersion,
             appVersion = appVersion,
             exportedAtEpochMs = exportedAt,
             cycleSetting = cycleSetting,
-            cards = cards,
-            categories = categories,
-            installmentPlans = plans,
-            installmentSlices = resolvedSlices,
-            subscriptions = subscriptions,
+            cards = cards.distinctBy { it.id },
+            categories = categories.distinctBy { it.id },
+            installmentPlans = plans.distinctBy { it.id },
+            installmentSlices = resolvedSlices.distinctBy { it.id },
+            subscriptions = subscriptions.distinctBy { it.id },
             loans = loans,
-            transactions = transactions,
-            incomeSources = incomeSources,
-            trackedStocks = trackedStocks,
+            transactions = transactions.distinctBy { it.id },
+            incomeSources = incomeSources.distinctBy { it.id },
+            trackedStocks = trackedStocks.distinctBy { it.symbol },
             accounts = accounts,
-            accountTransfers = accountTransfers,
-            incomeEntries = incomeEntries,
-            netWorthSnapshots = netWorthSnapshots,
-            taxMilestones = taxMilestones,
-            rentalProperties = rentalProperties,
-            merchantRules = merchantRules,
-            savedSearchFilters = savedSearchFilters,
-            receiptAttachments = receiptAttachments,
-            pendingBankDetections = pendingBankDetections,
-            categoryEnvelopes = categoryEnvelopes,
-            envelopeCycleSnapshots = envelopeCycleSnapshots,
-            impulseItems = impulseItems,
-            mileageEntries = mileageEntries,
-            fxRatesCache = fxRatesCache,
-            splitGroups = splitGroups,
-            splitParticipants = splitParticipants,
-            splitLedgerEntries = splitLedgerEntries,
-            statementImportBatches = statementImportBatches,
-            accountReconciliations = accountReconciliations,
-            savingsGoals = savingsGoals,
-            savingsGoalContributions = savingsGoalContributions,
-            e2eeSyncSpaces = e2eeSyncSpaces,
-            salaryProfiles = salaryProfiles
+            accountTransfers = accountTransfers.distinctBy { it.id },
+            incomeEntries = incomeEntries.distinctBy { it.id },
+            netWorthSnapshots = netWorthSnapshots.distinctBy { it.id },
+            taxMilestones = taxMilestones.distinctBy { it.id },
+            rentalProperties = rentalProperties.distinctBy { it.id },
+            merchantRules = merchantRules.distinctBy { it.id },
+            savedSearchFilters = savedSearchFilters.distinctBy { it.id },
+            receiptAttachments = receiptAttachments.distinctBy { it.id },
+            pendingBankDetections = pendingBankDetections.distinctBy { it.id },
+            categoryEnvelopes = categoryEnvelopes.distinctBy { it.id },
+            envelopeCycleSnapshots = envelopeCycleSnapshots.distinctBy { it.id },
+            impulseItems = impulseItems.distinctBy { it.id },
+            mileageEntries = mileageEntries.distinctBy { it.id },
+            fxRatesCache = fxRatesCache.distinctBy { it.pairKey },
+            splitGroups = splitGroups.distinctBy { it.id },
+            splitParticipants = splitParticipants.distinctBy { it.id },
+            splitLedgerEntries = splitLedgerEntries.distinctBy { it.id },
+            statementImportBatches = statementImportBatches.distinctBy { it.id },
+            accountReconciliations = accountReconciliations.distinctBy { it.id },
+            savingsGoals = savingsGoals.distinctBy { it.id },
+            savingsGoalContributions = savingsGoalContributions.distinctBy { it.id },
+            e2eeSyncSpaces = e2eeSyncSpaces.distinctBy { it.groupId },
+            salaryProfiles = salaryProfiles,
+            dividendEntries = dividendEntries,
+            payloadSha256 = expectedSha256
         )
+
+        if (expectedSha256 != null) {
+            // Verify checksum against parsed payload before legacy slice synthesis so
+            // snapshots exported with empty installmentSlices validate losslessly.
+            val rawForChecksum = if (parsedSlices.isEmpty() && resolvedSlices.isNotEmpty()) {
+                snapshot.copy(installmentSlices = parsedSlices)
+            } else {
+                snapshot
+            }
+            val actualSha256 = computePayloadSha256(rawForChecksum)
+            if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                throw IllegalArgumentException(
+                    "Backup checksum verification failed (file may be corrupted or tampered)."
+                )
+            }
+        }
+        return snapshot
     }
 
     private fun <T> appendObjectArray(
-        sb: StringBuilder,
+        sb: Appendable,
         key: String,
         items: List<T>,
         fieldsProvider: (T) -> List<Pair<String, String>>
@@ -1417,6 +1566,7 @@ object AppBackupManager {
 
     private class JsonParser(private val src: String) {
         private var pos = 0
+        private var depth = 0
 
         fun parseRootObject(): Map<String, Any?> {
             skipWhitespace()
@@ -1443,11 +1593,16 @@ object AppBackupManager {
         }
 
         private fun parseObject(): Map<String, Any?> {
+            depth++
+            if (depth > MAX_JSON_DEPTH) {
+                throw IllegalArgumentException("JSON nesting exceeds maximum safe depth ($MAX_JSON_DEPTH)")
+            }
             expect('{')
             val map = LinkedHashMap<String, Any?>()
             skipWhitespace()
             if (peek('}')) {
                 pos++
+                depth--
                 return map
             }
             while (true) {
@@ -1462,6 +1617,7 @@ object AppBackupManager {
                     peek(',') -> pos++
                     peek('}') -> {
                         pos++
+                        depth--
                         return map
                     }
                     else -> throw IllegalArgumentException("Expected ',' or '}' at index $pos")
@@ -1470,11 +1626,16 @@ object AppBackupManager {
         }
 
         private fun parseArray(): List<Any?> {
+            depth++
+            if (depth > MAX_JSON_DEPTH) {
+                throw IllegalArgumentException("JSON nesting exceeds maximum safe depth ($MAX_JSON_DEPTH)")
+            }
             expect('[')
             val list = ArrayList<Any?>()
             skipWhitespace()
             if (peek(']')) {
                 pos++
+                depth--
                 return list
             }
             while (true) {
@@ -1485,6 +1646,7 @@ object AppBackupManager {
                     peek(',') -> pos++
                     peek(']') -> {
                         pos++
+                        depth--
                         return list
                     }
                     else -> throw IllegalArgumentException("Expected ',' or ']' at index $pos")
@@ -1634,8 +1796,8 @@ object AppBackupManager {
 
     private fun Map<String, Any?>.doubleOrNull(key: String): Double? =
         when (val v = this[key]) {
-            is Number -> v.toDouble()
-            is String -> v.toDoubleOrNull()
+            is Number -> v.toDouble().takeIf { it.isFinite() }
+            is String -> v.toDoubleOrNull()?.takeIf { it.isFinite() }
             else -> null
         }
 

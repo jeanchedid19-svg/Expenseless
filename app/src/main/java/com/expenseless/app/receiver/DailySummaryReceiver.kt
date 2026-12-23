@@ -38,6 +38,7 @@ class DailySummaryReceiver : BroadcastReceiver() {
                     try {
                         QuickNotificationManager.sendDailySummaryInternal(appContext)
                         QuickNotificationManager.postUpcomingSubscriptionRenewalAlerts(appContext)
+                        QuickNotificationManager.postQuinzaineNudgeNotification(appContext)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     } finally {

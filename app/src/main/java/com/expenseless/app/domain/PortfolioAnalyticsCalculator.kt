@@ -42,7 +42,13 @@ data class NetWorthSummary(
     val netWorth: Double = 0.0,
     val cashAllocationPercent: Double = 0.0,
     val equityAllocationPercent: Double = 0.0,
-    val debtToAssetPercent: Double = 0.0
+    val debtToAssetPercent: Double = 0.0,
+    val realEstateTotal: Double = 0.0,
+    val scpiTotal: Double = 0.0,
+    val retirementTotal: Double = 0.0,
+    val cryptoTotal: Double = 0.0,
+    val totalHomeEquity: Double = 0.0,
+    val includeHomeEquityInNetWorth: Boolean = true
 )
 
 data class HoldingAllocationInsight(
@@ -250,7 +256,12 @@ object PortfolioAnalyticsCalculator {
         loanHubSummary: LoanHubSummary,
         installmentHubSummary: InstallmentHubSummary,
         accounts: List<AccountEntity>,
-        includeVouchers: Boolean = false
+        includeVouchers: Boolean = false,
+        realEstateTotal: Double = 0.0,
+        scpiTotal: Double = 0.0,
+        retirementTotal: Double = 0.0,
+        cryptoTotal: Double = 0.0,
+        includeHomeEquityInNetWorth: Boolean = true
     ): NetWorthSummary {
         val cashAndSavings = forecastSummary.checkingTotal + forecastSummary.savingsTotal
         // Avoid double-counting an INVESTMENT vault when tracked stock positions explicitly link into that vault.
@@ -259,12 +270,22 @@ object PortfolioAnalyticsCalculator {
             .mapNotNull { it.stock.holdingAccountId }
             .toSet()
         val unlinkedInvestmentVaults = accounts
-            .filter { !it.isArchived && it.type == "INVESTMENT" && it.id !in linkedInvestmentAccountIds }
+            .filter {
+                !it.isArchived &&
+                    it.type == "INVESTMENT" &&
+                    it.id !in linkedInvestmentAccountIds &&
+                    !WealthAssetBreakdownCalculator.isExtendedAssetClass(it)
+            }
             .sumOf { it.balance }
 
         val voucherIncluded = if (includeVouchers) forecastSummary.voucherTotal else 0.0
         val equitiesAndVaultsTotal = portfolioSummary.totalMarketValue + unlinkedInvestmentVaults
-        val totalAssets = cashAndSavings + equitiesAndVaultsTotal + voucherIncluded
+        val extendedRealEstate = if (includeHomeEquityInNetWorth) realEstateTotal.coerceAtLeast(0.0) else 0.0
+        val extendedNonRealEstate = scpiTotal.coerceAtLeast(0.0) +
+            retirementTotal.coerceAtLeast(0.0) +
+            cryptoTotal.coerceAtLeast(0.0)
+        val totalAssets = cashAndSavings + equitiesAndVaultsTotal + voucherIncluded +
+            extendedRealEstate + extendedNonRealEstate
 
         val unsettledDeferred = forecastSummary.totalUnsettledDeferred.coerceAtLeast(0.0)
         val remainingLoanDebt = loanHubSummary.totalRemainingDebt.coerceAtLeast(0.0)
@@ -272,14 +293,31 @@ object PortfolioAnalyticsCalculator {
         val totalLiabilities = unsettledDeferred + remainingLoanDebt + outstandingBnpl
 
         val netWorth = totalAssets - totalLiabilities
-        val positiveAssetBase = (cashAndSavings.coerceAtLeast(0.0) + equitiesAndVaultsTotal.coerceAtLeast(0.0) + voucherIncluded.coerceAtLeast(0.0))
+        val linkedRealEstateDebt = accounts
+            .filter { !it.isArchived && it.assetClass.equals("REAL_ESTATE", ignoreCase = true) && !it.linkedLoanId.isNullOrBlank() }
+            .mapNotNull { it.linkedLoanId }
+            .toSet()
+            .sumOf { loanId ->
+                val lm = loanHubSummary.loans.firstOrNull { it.loan.id == loanId }
+                (lm?.loan?.remainingPrincipalOverride ?: lm?.remainingBalance ?: 0.0).coerceAtLeast(0.0)
+            }
+        val totalHomeEquity = (realEstateTotal - linkedRealEstateDebt)
+
+        val positiveAssetBase = (
+            cashAndSavings.coerceAtLeast(0.0) +
+                equitiesAndVaultsTotal.coerceAtLeast(0.0) +
+                voucherIncluded.coerceAtLeast(0.0) +
+                extendedRealEstate +
+                extendedNonRealEstate
+            )
         val cashAllocationPercent = if (positiveAssetBase > 0.0) {
             ((cashAndSavings.coerceAtLeast(0.0) / positiveAssetBase) * 100.0).coerceIn(0.0, 100.0)
         } else {
             0.0
         }
         val equityAllocationPercent = if (positiveAssetBase > 0.0) {
-            ((equitiesAndVaultsTotal.coerceAtLeast(0.0) / positiveAssetBase) * 100.0).coerceIn(0.0, 100.0)
+            (((equitiesAndVaultsTotal + extendedNonRealEstate).coerceAtLeast(0.0) / positiveAssetBase) * 100.0)
+                .coerceIn(0.0, 100.0)
         } else {
             0.0
         }
@@ -303,7 +341,13 @@ object PortfolioAnalyticsCalculator {
             netWorth = netWorth,
             cashAllocationPercent = cashAllocationPercent,
             equityAllocationPercent = equityAllocationPercent,
-            debtToAssetPercent = debtToAssetPercent
+            debtToAssetPercent = debtToAssetPercent,
+            realEstateTotal = realEstateTotal,
+            scpiTotal = scpiTotal,
+            retirementTotal = retirementTotal,
+            cryptoTotal = cryptoTotal,
+            totalHomeEquity = totalHomeEquity,
+            includeHomeEquityInNetWorth = includeHomeEquityInNetWorth
         )
     }
 }

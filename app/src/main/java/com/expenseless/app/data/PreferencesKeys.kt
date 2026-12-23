@@ -46,6 +46,11 @@ object PreferencesKeys {
     const val BACKUP_INCLUDE_RECEIPTS_ZIP = "pref_backup_include_receipts_zip"
     const val E2EE_AUTO_SYNC_DEFAULT = "pref_e2ee_auto_sync_default"
 
+    // Wealth Depth & Quinzaine Nudges (v5.3.0)
+    const val QUINZAINE_NUDGES_ENABLED = "pref_quinzaine_nudges_enabled"
+    const val LAST_QUINZAINE_NUDGE_EPOCH_DAY = "pref_last_quinzaine_nudge_epoch_day"
+    const val INCLUDE_HOME_EQUITY_IN_NET_WORTH = "pref_include_home_equity_in_net_worth"
+
     // Defaults
     const val DEFAULT_MICRO_1 = 5.0
     const val DEFAULT_MICRO_2 = 15.0

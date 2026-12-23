@@ -434,6 +434,31 @@
       title: "Everyday Automation, Smart Card Picker & Receipt Vault",
       desc: "Monthly Payday Routine Wizard, live Best Card recommendation in Add Transaction, automatic recurring bill & price-hike detector in Subscriptions, itemized receipt line-splitting (Personal / NDF / Shared), and Receipt Vault return/warranty tracking.",
     },
+    {
+      cat: "Cash Flow",
+      title: "Quinzaine & Tax-Advantaged Cap Optimizer",
+      desc: "14th/29th (Feb 27/28) deposit-timing nudges, missed-interest estimates, and live cap progress meters for Livret A (22 950 €), LDDS (12 000 €), LEP (10 000 €), and PEA (150 000 € contribution cap).",
+    },
+    {
+      cat: "Wealth & Tax",
+      title: "Dividend Calendar & Passive Income Tracker",
+      desc: "Room-backed dividend ledger with a 12-month received/expected stacked bar chart, per-holding Yield-on-Cost, FX conversion, and PEA (17.2%) vs. CTO (30% PFU) tax-saved breakdown.",
+    },
+    {
+      cat: "Wealth & Tax",
+      title: "Broader Asset Classes & Home Equity Link",
+      desc: "Track Real Estate, SCPI, PEE/PERCO/PER, Crypto, Assurance-Vie, CTO, and PEA accounts in multi-currency (EUR/USD/GBP/CHF), with linked mortgage Home Equity & LTV% inside the Net Worth Cockpit.",
+    },
+    {
+      cat: "Cards & Hubs",
+      title: "Debt Snowball vs. Avalanche Payoff Simulator",
+      desc: "Compare Baseline, Snowball, and Avalanche payoff curves across loans (with APR & principal overrides) and BNPL installments — showing interest saved, months saved, debt-free dates, and payoff order.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "SQL-Paged Activity Search & Streaming Backup v20",
+      desc: "180 ms debounced SQL-paginated search with Load more in Activity, plus streaming SHA-256-verified JSON/.exbak Backup v20 with 100 MB, depth-32, and NaN/future-schema hardening.",
+    },
   ];
 
   const categories = ["All", ...new Set(features.map((f) => f.cat))];

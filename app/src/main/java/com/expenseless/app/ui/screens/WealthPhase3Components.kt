@@ -77,6 +77,7 @@ import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.domain.FrenchTaxRadarSummary
 import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.PeaExemptionStatus
+import com.expenseless.app.domain.QuinzaineCapMeter
 import com.expenseless.app.domain.WealthProjectionInput
 import com.expenseless.app.domain.WealthProjector
 import com.expenseless.app.ui.components.formatMaskedAmount
@@ -500,7 +501,8 @@ fun FrenchTaxRadarCard(
     titleFont: FontFamily,
     onAddTaxMilestone: (title: String, dueDate: LocalDate, category: String, estimatedAmount: Double?, isRecurringAnnual: Boolean) -> Unit,
     onToggleMilestoneCompleted: (TaxMilestoneEntity) -> Unit,
-    onDeleteMilestone: (TaxMilestoneEntity) -> Unit
+    onDeleteMilestone: (TaxMilestoneEntity) -> Unit,
+    peaContributionMeters: List<QuinzaineCapMeter> = emptyList()
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH) }
@@ -589,6 +591,35 @@ fun FrenchTaxRadarCard(
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
                         color = if (cap.isNearOrAtCap) WarmCoral else WarmEmerald,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                }
+            }
+
+            peaContributionMeters.forEach { meter ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${meter.accountName} Contributions (150k Cap)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${formatMaskedAmount(meter.currentAmount, currencySymbol)} / ${formatMaskedAmount(meter.legalCap, currencySymbol)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarmIndigo
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { meter.fillFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = WarmIndigo,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 }

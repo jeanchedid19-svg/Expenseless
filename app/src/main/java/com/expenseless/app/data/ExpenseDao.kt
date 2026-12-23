@@ -102,6 +102,53 @@ interface ExpenseDao {
     @Query("SELECT * FROM transactions ORDER BY dateEpochDay DESC, id DESC")
     suspend fun getAllTransactionEntitiesOnce(): List<TransactionEntity>
 
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE (
+            :query = ''
+            OR place LIKE '%' || :query || '%' COLLATE NOCASE
+            OR comments LIKE '%' || :query || '%' COLLATE NOCASE
+            OR COALESCE(tripTag, '') LIKE '%' || :query || '%' COLLATE NOCASE
+        )
+        AND (:onlyUnreconciled = 0 OR isReconciled = 0)
+        AND (:startEpochDay IS NULL OR dateEpochDay >= :startEpochDay)
+        AND (:endEpochDay IS NULL OR dateEpochDay <= :endEpochDay)
+        ORDER BY dateEpochDay DESC, id DESC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun searchTransactionsPaged(
+        query: String,
+        onlyUnreconciled: Boolean = false,
+        startEpochDay: Long? = null,
+        endEpochDay: Long? = null,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<TransactionWithDetails>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM transactions
+        WHERE (
+            :query = ''
+            OR place LIKE '%' || :query || '%' COLLATE NOCASE
+            OR comments LIKE '%' || :query || '%' COLLATE NOCASE
+            OR COALESCE(tripTag, '') LIKE '%' || :query || '%' COLLATE NOCASE
+        )
+        AND (:onlyUnreconciled = 0 OR isReconciled = 0)
+        AND (:startEpochDay IS NULL OR dateEpochDay >= :startEpochDay)
+        AND (:endEpochDay IS NULL OR dateEpochDay <= :endEpochDay)
+        """
+    )
+    suspend fun countMatchingTransactions(
+        query: String,
+        onlyUnreconciled: Boolean = false,
+        startEpochDay: Long? = null,
+        endEpochDay: Long? = null
+    ): Int
+
     @Query("DELETE FROM transactions WHERE id IN (:ids)")
     suspend fun deleteTransactionsByIds(ids: List<String>)
 

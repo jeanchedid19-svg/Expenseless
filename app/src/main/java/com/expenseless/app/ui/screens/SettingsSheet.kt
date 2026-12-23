@@ -778,6 +778,50 @@ fun SettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Row 1: Ongoing Quick Add
+                    val qPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences(
+                        com.expenseless.app.data.PreferencesKeys.PREFS_NAME,
+                        android.content.Context.MODE_PRIVATE
+                    )
+                    var quinzaineNudgesEnabled by remember {
+                        mutableStateOf(
+                            qPrefs.getBoolean(com.expenseless.app.data.PreferencesKeys.QUINZAINE_NUDGES_ENABLED, true)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Quinzaine Deposit Nudges (14th & 29th)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Alert before Livret A / LDDS / LEP cutoff dates",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = quinzaineNudgesEnabled,
+                            onCheckedChange = { enabled ->
+                                quinzaineNudgesEnabled = enabled
+                                qPrefs.edit().putBoolean(
+                                    com.expenseless.app.data.PreferencesKeys.QUINZAINE_NUDGES_ENABLED,
+                                    enabled
+                                ).apply()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = primaryAccent,
+                                checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2698,16 +2742,17 @@ private fun SettingsV461ExtrasCard(
                             statementImportBatches = db.statementImportDao().getBatchesOnce(),
                             accountReconciliations = db.statementImportDao().getAllReconciliationsOnce(),
                             savingsGoals = db.savingsGoalDao().getAllGoalsOnce(),
-                            savingsGoalContributions = db.savingsGoalDao().getAllContributionsOnce()
+                            savingsGoalContributions = db.savingsGoalDao().getAllContributionsOnce(),
+                            salaryProfiles = listOfNotNull(db.salaryProfileDao().getProfileOnce()),
+                            dividendEntries = db.dividendDao().getAllDividendsOnce()
                         )
-                        val json = com.expenseless.app.data.AppBackupManager.exportJson(snapshot)
                         val receiptFiles = if (includeReceipts) {
                             receiptsDir.listFiles()?.filter { it.isFile } ?: emptyList()
                         } else emptyList()
-                        val bytes = com.expenseless.app.data.EncryptedBackupBundleManager.createBundle(
-                            backupJson = json,
+                        val bytes = com.expenseless.app.data.EncryptedBackupBundleManager.createBundleFromSnapshot(
+                            snapshot = snapshot,
                             receiptFiles = receiptFiles,
-                            appVersion = "4.6.1",
+                            appVersion = "5.3.0",
                             schemaVersion = com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION,
                             passphrase = pwdChars
                         )
@@ -3065,6 +3110,9 @@ private suspend fun restoreFullSnapshotToDb(
         if (snapshot.savingsGoalContributions.isNotEmpty()) db.savingsGoalDao().insertAllContributions(snapshot.savingsGoalContributions)
         db.e2eeSyncDao().clearAllSpaces()
         if (snapshot.e2eeSyncSpaces.isNotEmpty()) db.e2eeSyncDao().insertAllSpaces(snapshot.e2eeSyncSpaces)
+        snapshot.salaryProfiles.firstOrNull()?.let { db.salaryProfileDao().upsertProfile(it) }
+        db.dividendDao().deleteAllDividends()
+        if (snapshot.dividendEntries.isNotEmpty()) db.dividendDao().insertDividends(snapshot.dividendEntries)
     }
     com.expenseless.app.widget.WidgetCoordinator.updateAllWidgets(context)
 }

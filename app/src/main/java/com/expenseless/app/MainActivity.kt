@@ -620,7 +620,9 @@ class MainActivity : ComponentActivity() {
                                     savingsInterestSummaries = uiState.savingsInterestSummaries,
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur,
                                     rentalHubSummary = uiState.rentalHubSummary,
-                                    onOpenRentalHub = { showRentalHubSheet = true }
+                                    onOpenRentalHub = { showRentalHubSheet = true },
+                                    quinzaineReport = uiState.quinzaineReport,
+                                    wealthAssetBreakdown = uiState.wealthAssetBreakdown
                                 )
 
                                 3 -> {
@@ -685,7 +687,13 @@ class MainActivity : ComponentActivity() {
                                             viewModel.upsertTaxMilestone(title, dueDate, cat, amt, annual)
                                         },
                                         onToggleTaxMilestoneCompleted = viewModel::toggleTaxMilestoneCompleted,
-                                        onDeleteTaxMilestone = viewModel::deleteTaxMilestone
+                                        onDeleteTaxMilestone = viewModel::deleteTaxMilestone,
+                                        dividendCalendarSummary = uiState.dividendCalendarSummary,
+                                        wealthAssetBreakdown = uiState.wealthAssetBreakdown,
+                                        includeHomeEquityInNetWorth = uiState.includeHomeEquityInNetWorth,
+                                        onToggleIncludeHomeEquity = viewModel::toggleIncludeHomeEquityInNetWorth,
+                                        onOpenDividendCalendar = { sheetCoordinator.open(SheetRoute.DividendCalendar) },
+                                        quinzaineReport = uiState.quinzaineReport
                                     )
                                 }
 
@@ -708,6 +716,8 @@ class MainActivity : ComponentActivity() {
                                     onOpenIncomeHub = { sheetCoordinator.open(SheetRoute.IncomeHub) },
                                     onOpenPaydayRoutine = { sheetCoordinator.open(SheetRoute.PaydayRoutine) },
                                     onOpenReceiptVault = { sheetCoordinator.open(SheetRoute.ReceiptVault) },
+                                    onOpenDividendCalendar = { sheetCoordinator.open(SheetRoute.DividendCalendar) },
+                                    onOpenDebtPayoffSimulator = { sheetCoordinator.open(SheetRoute.DebtPayoffSimulator) },
                                     onTogglePrivacyBlur = viewModel::togglePrivacyBlur
                                 )
                             }
@@ -1116,6 +1126,26 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = onDismissRoute
                             )
                         }
+                        is SheetRoute.DividendCalendar -> {
+                            com.expenseless.app.ui.sheets.DividendCalendarSheet(
+                                dividends = uiState.dividendEntries,
+                                trackedStocks = uiState.trackedStocks,
+                                portfolioSummary = uiState.portfolioSummary,
+                                accounts = uiState.accounts,
+                                fxRatesToBase = uiState.fxRatesToBase,
+                                onSaveDividend = viewModel::saveDividend,
+                                onDeleteDividend = viewModel::deleteDividend,
+                                onMarkReceived = viewModel::markDividendReceived,
+                                onDismiss = onDismissRoute
+                            )
+                        }
+                        is SheetRoute.DebtPayoffSimulator -> {
+                            com.expenseless.app.ui.sheets.DebtPayoffSimulatorSheet(
+                                debtInputs = uiState.debtInputs,
+                                freeSurplusMonthly = uiState.cashFlowForecastSummary.waterfall.deployableSurplus,
+                                onDismiss = onDismissRoute
+                            )
+                        }
                         is SheetRoute.InstallmentHub -> {
                             InstallmentHubSheet(
                                 hubSummary = uiState.installmentHubSummary,
@@ -1161,6 +1191,9 @@ class MainActivity : ComponentActivity() {
                                         categoryId = categoryId,
                                         tripTag = tripTag
                                     )
+                                },
+                                onOpenDebtPayoffSimulator = {
+                                    sheetCoordinator.open(SheetRoute.DebtPayoffSimulator)
                                 }
                             )
                         }
@@ -1213,6 +1246,22 @@ class MainActivity : ComponentActivity() {
                                 cards = uiState.cards,
                                 categories = uiState.categories,
                                 onAddLoan = viewModel::addLoan,
+                                onAddLoanWithApr = { title, startDate, dur, payDay, monthly, cardId, catId, apr, principalOvrd ->
+                                    viewModel.addLoan(
+                                        title = title,
+                                        startDate = startDate,
+                                        durationMonths = dur,
+                                        paymentDayOfMonth = payDay,
+                                        monthlyInstallment = monthly,
+                                        cardId = cardId,
+                                        categoryId = catId,
+                                        annualInterestRatePercent = apr,
+                                        remainingPrincipalOverride = principalOvrd
+                                    )
+                                },
+                                onOpenDebtPayoffSimulator = {
+                                    sheetCoordinator.open(SheetRoute.DebtPayoffSimulator)
+                                },
                                 onDeleteLoan = viewModel::deleteLoan,
                                 onDismiss = onDismissRoute
                             )
@@ -1284,6 +1333,7 @@ class MainActivity : ComponentActivity() {
                         editingAccount = editingAccount,
                         cards = uiState.cards,
                         accounts = uiState.accounts,
+                        loans = uiState.loanHubSummary.loans.map { it.loan },
                         onSave = { name, type, balance, buffer, targetBalance, apyPercent, colorHex, existingId, linkedCardIds, regulatedCap, ytdSeed, openedEpoch ->
                             viewModel.addOrUpdateAccount(
                                 name = name,
@@ -1298,6 +1348,27 @@ class MainActivity : ComponentActivity() {
                                 regulatedCapAmount = regulatedCap,
                                 ytdInterestSeed = ytdSeed,
                                 openedDateEpochDay = openedEpoch
+                            )
+                        },
+                        onSaveExtended = { name, type, balance, buffer, targetBalance, apyPercent, colorHex, existingId, linkedCardIds, regulatedCap, ytdSeed, openedEpoch, assetClass, currency, linkedLoanId, valuationEpoch, notes ->
+                            viewModel.addOrUpdateAccount(
+                                name = name,
+                                type = type,
+                                balance = balance,
+                                minimumBuffer = buffer,
+                                targetBalance = targetBalance,
+                                apyPercent = apyPercent,
+                                colorHex = colorHex,
+                                existingId = existingId,
+                                linkedCardIds = linkedCardIds,
+                                regulatedCapAmount = regulatedCap,
+                                ytdInterestSeed = ytdSeed,
+                                openedDateEpochDay = openedEpoch,
+                                assetClass = assetClass,
+                                currency = currency,
+                                linkedLoanId = linkedLoanId,
+                                valuationDateEpochDay = valuationEpoch,
+                                notes = notes
                             )
                         },
                         onDelete = viewModel::deleteAccount,

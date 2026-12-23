@@ -19,6 +19,7 @@ import com.expenseless.app.domain.DailyLimitVerdict
 import com.expenseless.app.domain.DailySummaryCalculator
 import com.expenseless.app.domain.DailySummaryReport
 import com.expenseless.app.domain.DashboardAnalytics
+import com.expenseless.app.domain.QuinzaineOptimizerCalculator
 import com.expenseless.app.domain.SubscriptionAndLoanManager
 import com.expenseless.app.receiver.QuickLogReceiver
 import com.expenseless.app.widget.ExpenselessWidgetProvider
@@ -37,6 +38,7 @@ object QuickNotificationManager {
     private const val NOTIFICATION_PERSISTENT_ID = 1001
     private const val NOTIFICATION_DAILY_SUMMARY_ID = 1002
     private const val NOTIFICATION_SUBSCRIPTION_RENEWAL_ID = 1003
+    private const val NOTIFICATION_QUINZAINE_NUDGE_ID = 1004
     private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun createNotificationChannels(context: Context) {
@@ -485,5 +487,56 @@ object QuickNotificationManager {
             .setContentIntent(openIntent)
             .build()
         notificationManager.notify(NOTIFICATION_SUBSCRIPTION_RENEWAL_ID, notification)
+    }
+
+    suspend fun postQuinzaineNudgeNotification(context: Context) {
+        val appContext = context.applicationContext
+        if (!canPostNotifications(appContext)) return
+        val prefs = appContext.getSharedPreferences(com.expenseless.app.data.PreferencesKeys.PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.QUINZAINE_NUDGES_ENABLED, true)) return
+
+        val today = LocalDate.now()
+        if (!QuinzaineOptimizerCalculator.isNudgeDay(today)) return
+        if (prefs.getLong(com.expenseless.app.data.PreferencesKeys.LAST_QUINZAINE_NUDGE_EPOCH_DAY, -1L) == today.toEpochDay()) return
+
+        val dao = AppDatabase.getInstance(appContext).expenseDao()
+        val accounts = dao.getAllAccountsOnce()
+        val transfers = dao.getAllAccountTransfersOnce()
+        val report = QuinzaineOptimizerCalculator.computeReport(accounts, transfers, today)
+        if (report.totalHeadroomAcrossRegulated <= 0.0) return
+
+        createNotificationChannels(appContext)
+        prefs.edit().putLong(com.expenseless.app.data.PreferencesKeys.LAST_QUINZAINE_NUDGE_EPOCH_DAY, today.toEpochDay()).apply()
+
+        val hideAmounts = prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.HIDE_AMOUNTS_ON_LOCKSCREEN, false) ||
+            prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.PRIVACY_BLUR_ENABLED, false)
+        val currencySymbol = prefs.getString(com.expenseless.app.data.PreferencesKeys.CURRENCY_SYMBOL, "€") ?: "€"
+        val title = "Quinzaine Deposit Cutoff Tomorrow"
+        val body = if (hideAmounts) {
+            "Transfer to regulated savings before midnight to lock in interest."
+        } else {
+            "Deposit before midnight • ${String.format(Locale.US, "%,.0f", report.totalHeadroomAcrossRegulated)} $currencySymbol headroom left."
+        }
+
+        val openIntent = PendingIntent.getActivity(
+            appContext,
+            504,
+            Intent(appContext, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notificationManager =
+            appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_DAILY_SUMMARY_ID)
+            .setSmallIcon(R.drawable.ic_stat_expenseless)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        notificationManager.notify(NOTIFICATION_QUINZAINE_NUDGE_ID, notification)
     }
 }

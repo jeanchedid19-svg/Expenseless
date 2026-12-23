@@ -134,11 +134,41 @@ fun TransactionListScreen(
 
     val cardNamesById = remember(cards) { cards.associate { it.id to it.name } }
     val categoryNamesById = remember(categories) { categories.associate { it.id to it.name } }
-    val displayTransactions = remember(transactions, advancedCriteria, cardNamesById, categoryNamesById) {
+    var sqlPagedResults by remember { mutableStateOf<List<TransactionWithDetails>>(emptyList()) }
+    var sqlPagedTotalCount by remember { mutableStateOf(0) }
+    var sqlPageIndex by remember { mutableStateOf(0) }
+    val isSqlSearchActive = searchQuery.trim().length >= 2
+
+    LaunchedEffect(searchQuery, advancedCriteria.onlyUnreconciled) {
+        val q = searchQuery.trim()
+        if (q.length < 2) {
+            sqlPagedResults = emptyList()
+            sqlPagedTotalCount = 0
+            sqlPageIndex = 0
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(180L)
+        sqlPageIndex = 0
+        val count = db.expenseDao().countMatchingTransactions(
+            query = q,
+            onlyUnreconciled = advancedCriteria.onlyUnreconciled
+        )
+        val firstPage = db.expenseDao().searchTransactionsPaged(
+            query = q,
+            onlyUnreconciled = advancedCriteria.onlyUnreconciled,
+            limit = com.expenseless.app.domain.ActivityPageHelper.DEFAULT_PAGE_SIZE,
+            offset = 0
+        )
+        sqlPagedTotalCount = count
+        sqlPagedResults = firstPage
+    }
+
+    val baseList = if (isSqlSearchActive && sqlPagedResults.isNotEmpty()) sqlPagedResults else transactions
+    val displayTransactions = remember(baseList, advancedCriteria, cardNamesById, categoryNamesById) {
         if (!advancedCriteria.isActive) {
-            transactions
+            baseList
         } else {
-            transactions.filter { details ->
+            baseList.filter { details ->
                 ActivityFilterEngine.matches(
                     tx = details.transaction,
                     criteria = advancedCriteria,
@@ -515,6 +545,37 @@ fun TransactionListScreen(
                             onTripTagClick = { tag -> onToggleTripFilter(tag) },
                             onDelete = { onDeleteTransaction(item.transaction) }
                         )
+                    }
+                }
+
+                if (isSqlSearchActive && com.expenseless.app.domain.ActivityPageHelper.hasMore(sqlPagedResults.size, sqlPagedTotalCount)) {
+                    item(key = "load_more_sql_page") {
+                        OutlinedButton(
+                            onClick = {
+                                val nextPage = sqlPageIndex + 1
+                                val q = searchQuery.trim()
+                                scope.launch {
+                                    val offset = com.expenseless.app.domain.ActivityPageHelper.computeOffset(nextPage)
+                                    val more = db.expenseDao().searchTransactionsPaged(
+                                        query = q,
+                                        onlyUnreconciled = advancedCriteria.onlyUnreconciled,
+                                        limit = com.expenseless.app.domain.ActivityPageHelper.DEFAULT_PAGE_SIZE,
+                                        offset = offset
+                                    )
+                                    sqlPagedResults = com.expenseless.app.domain.ActivityPageHelper.mergePage(
+                                        existing = sqlPagedResults,
+                                        nextPage = more,
+                                        idSelector = { it.transaction.id }
+                                    )
+                                    sqlPageIndex = nextPage
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Text("Load more (${sqlPagedResults.size} / $sqlPagedTotalCount)")
+                        }
                     }
                 }
 

@@ -149,7 +149,8 @@ fun InstallmentHubSheet(
         cardId: String?,
         categoryId: String?,
         tripTag: String?
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    onOpenDebtPayoffSimulator: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shortDateFormatter = remember { DateTimeFormatter.ofPattern("dd/MM", Locale.ROOT) }
@@ -391,8 +392,13 @@ fun InstallmentHubSheet(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        androidx.compose.material3.AssistChip(
+                            onClick = onOpenDebtPayoffSimulator,
+                            label = { Text("Plan Debt Payoff ›", style = MaterialTheme.typography.labelSmall) }
+                        )
                         Button(
                             onClick = {
                                 if (onCreateInstallmentPlan != null) {

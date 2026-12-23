@@ -857,11 +857,53 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `dividend_entries` (
+                    `id` TEXT NOT NULL,
+                    `symbol` TEXT NOT NULL,
+                    `accountId` TEXT,
+                    `wrapperType` TEXT NOT NULL DEFAULT 'CTO',
+                    `exDateEpochDay` INTEGER,
+                    `payDateEpochDay` INTEGER NOT NULL,
+                    `grossAmount` REAL NOT NULL,
+                    `withholdingTaxAmount` REAL NOT NULL DEFAULT 0.0,
+                    `netAmount` REAL NOT NULL,
+                    `currency` TEXT NOT NULL DEFAULT 'EUR',
+                    `fxRateToBase` REAL NOT NULL DEFAULT 1.0,
+                    `status` TEXT NOT NULL DEFAULT 'RECEIVED',
+                    `reinvested` INTEGER NOT NULL DEFAULT 0,
+                    `notes` TEXT NOT NULL DEFAULT '',
+                    `createdAtEpochMs` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_dividend_entries_payDate` ON `dividend_entries` (`payDateEpochDay`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_dividend_entries_symbol` ON `dividend_entries` (`symbol`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_dividend_entries_accountId` ON `dividend_entries` (`accountId`)")
+
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `assetClass` TEXT NOT NULL DEFAULT 'STANDARD'")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `currency` TEXT NOT NULL DEFAULT 'EUR'")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `linkedLoanId` TEXT DEFAULT NULL")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `valuationDateEpochDay` INTEGER DEFAULT NULL")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `notes` TEXT NOT NULL DEFAULT ''")
+
+            db.execSQL("ALTER TABLE `loans` ADD COLUMN `annualInterestRatePercent` REAL NOT NULL DEFAULT 0.0")
+            db.execSQL("ALTER TABLE `loans` ADD COLUMN `remainingPrincipalOverride` REAL DEFAULT NULL")
+            db.execSQL("ALTER TABLE `loans` ADD COLUMN `minimumPaymentOverride` REAL DEFAULT NULL")
+
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_date_reconciled` ON `transactions` (`dateEpochDay`, `isReconciled`)")
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
         MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
         MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
         MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
-        MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
+        MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21
     )
 }

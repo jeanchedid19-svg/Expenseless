@@ -87,7 +87,7 @@ class BackupV16AndBundleTest {
         )
         val json = AppBackupManager.exportJson(snapshot)
         val restored = AppBackupManager.importJson(json)
-        assertEquals(19, restored.schemaVersion)
+        assertEquals(AppBackupManager.CURRENT_SCHEMA_VERSION, restored.schemaVersion)
         val r = restored.receiptAttachments.first()
         assertEquals(20100L, r.returnDeadlineEpochDay)
         assertEquals(20800L, r.warrantyExpiryEpochDay)

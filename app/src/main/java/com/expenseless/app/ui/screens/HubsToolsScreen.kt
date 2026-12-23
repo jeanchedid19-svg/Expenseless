@@ -136,6 +136,8 @@ fun HubsToolsScreen(
     onOpenIncomeHub: () -> Unit = {},
     onOpenPaydayRoutine: () -> Unit = {},
     onOpenReceiptVault: () -> Unit = {},
+    onOpenDividendCalendar: () -> Unit = {},
+    onOpenDebtPayoffSimulator: () -> Unit = {},
     onTogglePrivacyBlur: () -> Unit = {}
 ) {
     val isNothing = LocalIsNothingTheme.current
@@ -526,6 +528,33 @@ fun HubsToolsScreen(
         item(key = "hubs_planning_section") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HubSectionLabel(title = "PLANNING & INSIGHTS", isNothing = isNothing)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalToolCard(
+                        title = if (isNothing) "DIVIDENDS" else "Dividend Calendar",
+                        subtitle = "PEA 17.2% vs CTO",
+                        icon = Icons.Default.Inventory2,
+                        accentColor = if (isNothing) NothingRed else WarmEmerald,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = onOpenDividendCalendar,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HorizontalToolCard(
+                        title = if (isNothing) "DEBT PLANNER" else "Debt Planner",
+                        subtitle = "Snowball vs Avalanche",
+                        icon = Icons.Default.Balance,
+                        accentColor = if (isNothing) Color.White else WarmIndigo,
+                        cardCorner = cardCorner,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = onOpenDebtPayoffSimulator,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)

@@ -55,10 +55,12 @@ import androidx.compose.ui.unit.dp
 import com.expenseless.app.data.AccountEntity
 import com.expenseless.app.data.CardEntity
 import com.expenseless.app.data.IncomeEntryEntity
+import com.expenseless.app.data.LoanEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.domain.CashFlowForecastEngine
 import com.expenseless.app.domain.DeferredCardStatementSummary
 import com.expenseless.app.domain.StockMarketParser
+import com.expenseless.app.domain.WealthAssetBreakdownCalculator
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
@@ -77,6 +79,7 @@ fun ManageAccountSheet(
     editingAccount: AccountEntity?,
     cards: List<CardEntity> = emptyList(),
     accounts: List<AccountEntity> = emptyList(),
+    loans: List<LoanEntity> = emptyList(),
     onSave: (
         name: String,
         type: String,
@@ -91,6 +94,25 @@ fun ManageAccountSheet(
         ytdInterestSeed: Double,
         openedDateEpochDay: Long?
     ) -> Unit,
+    onSaveExtended: ((
+        name: String,
+        type: String,
+        balance: Double,
+        minimumBuffer: Double,
+        targetBalance: Double?,
+        apyPercent: Double?,
+        colorHex: String,
+        existingId: String?,
+        linkedCardIds: Set<String>,
+        regulatedCapAmount: Double?,
+        ytdInterestSeed: Double,
+        openedDateEpochDay: Long?,
+        assetClass: String,
+        currency: String,
+        linkedLoanId: String?,
+        valuationDateEpochDay: Long?,
+        notes: String
+    ) -> Unit)? = null,
     onDelete: ((AccountEntity) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -138,6 +160,23 @@ fun ManageAccountSheet(
         mutableStateOf(
             editingAccount?.openedDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: ""
         )
+    }
+    var assetClass by remember(editingAccount) {
+        mutableStateOf(editingAccount?.assetClass ?: "STANDARD")
+    }
+    var currency by remember(editingAccount) {
+        mutableStateOf(editingAccount?.currency ?: "EUR")
+    }
+    var linkedLoanId by remember(editingAccount) {
+        mutableStateOf(editingAccount?.linkedLoanId)
+    }
+    var valuationDateText by remember(editingAccount) {
+        mutableStateOf(
+            editingAccount?.valuationDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: ""
+        )
+    }
+    var notesText by remember(editingAccount) {
+        mutableStateOf(editingAccount?.notes.orEmpty())
     }
     var selectedCardIds by remember(editingAccount, cards) {
         mutableStateOf(
@@ -312,6 +351,86 @@ fun ManageAccountSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            Text(
+                text = "Asset Class",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                WealthAssetBreakdownCalculator.SUPPORTED_ASSET_CLASSES.forEach { cls ->
+                    FilterChip(
+                        selected = assetClass == cls,
+                        onClick = { assetClass = cls },
+                        label = { Text(cls.replace("_", " "), style = MaterialTheme.typography.labelSmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primaryAccent.copy(alpha = 0.16f)
+                        )
+                    )
+                }
+            }
+            Text(
+                text = "Account Currency",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WealthAssetBreakdownCalculator.SUPPORTED_CURRENCIES.forEach { cur ->
+                    FilterChip(
+                        selected = currency == cur,
+                        onClick = { currency = cur },
+                        label = { Text(cur, style = MaterialTheme.typography.labelSmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = primaryAccent.copy(alpha = 0.16f)
+                        )
+                    )
+                }
+            }
+            if (assetClass == "REAL_ESTATE" || assetClass == "SCPI") {
+                if (loans.isNotEmpty()) {
+                    Text(
+                        text = "Linked Mortgage / Loan (Home Equity)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = linkedLoanId == null,
+                            onClick = { linkedLoanId = null },
+                            label = { Text("None", style = MaterialTheme.typography.labelSmall) }
+                        )
+                        loans.forEach { loan ->
+                            FilterChip(
+                                selected = linkedLoanId == loan.id,
+                                onClick = { linkedLoanId = loan.id },
+                                label = { Text(loan.title, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = valuationDateText,
+                    onValueChange = { valuationDateText = it },
+                    label = { Text("Valuation Date (opt.)") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(buttonCorner),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            OutlinedTextField(
+                value = notesText,
+                onValueChange = { notesText = it },
+                label = { Text("Notes (opt.)") },
+                singleLine = true,
+                shape = RoundedCornerShape(buttonCorner),
+                modifier = Modifier.fillMaxWidth()
+            )
+            val parsedValuationEpochDay = valuationDateText.trim().takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { LocalDate.parse(raw).toEpochDay() }.getOrNull()
+            }
             val defaultColor = when (type) {
                 "SAVINGS" -> "#10B981"
                 "VOUCHER" -> "#FF5A5F"
@@ -366,20 +485,45 @@ fun ManageAccountSheet(
 
             Button(
                 onClick = {
-                    onSave(
-                        name.trim(),
-                        type,
-                        parsedBalance,
-                        parsedBuffer,
-                        parsedTarget,
-                        parsedApy,
-                        editingAccount?.colorHex ?: defaultColor,
-                        editingAccount?.id,
-                        selectedCardIds,
-                        if (type == "SAVINGS") parsedRegulatedCap else null,
-                        if (type == "SAVINGS") parsedYtdSeed else 0.0,
-                        if (type == "INVESTMENT") parsedOpenedEpochDay else null
-                    )
+                    val safeCap = if (type == "SAVINGS" || assetClass == "PEA") parsedRegulatedCap else null
+                    val safeSeed = if (type == "SAVINGS") parsedYtdSeed else 0.0
+                    val safeOpened = if (type == "INVESTMENT" || assetClass == "PEA") parsedOpenedEpochDay else null
+                    if (onSaveExtended != null) {
+                        onSaveExtended(
+                            name.trim(),
+                            type,
+                            parsedBalance,
+                            parsedBuffer,
+                            parsedTarget,
+                            parsedApy,
+                            editingAccount?.colorHex ?: defaultColor,
+                            editingAccount?.id,
+                            selectedCardIds,
+                            safeCap,
+                            safeSeed,
+                            safeOpened,
+                            assetClass,
+                            currency,
+                            if (assetClass == "REAL_ESTATE" || assetClass == "SCPI") linkedLoanId else null,
+                            if (assetClass == "REAL_ESTATE" || assetClass == "SCPI") parsedValuationEpochDay else null,
+                            notesText.trim()
+                        )
+                    } else {
+                        onSave(
+                            name.trim(),
+                            type,
+                            parsedBalance,
+                            parsedBuffer,
+                            parsedTarget,
+                            parsedApy,
+                            editingAccount?.colorHex ?: defaultColor,
+                            editingAccount?.id,
+                            selectedCardIds,
+                            safeCap,
+                            safeSeed,
+                            safeOpened
+                        )
+                    }
                     onDismiss()
                 },
                 enabled = name.isNotBlank(),

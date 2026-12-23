@@ -44,9 +44,10 @@ import kotlinx.coroutines.launch
         SavingsGoalEntity::class,
         SavingsGoalContributionEntity::class,
         E2eeSyncSpaceEntity::class,
-        SalaryProfileEntity::class
+        SalaryProfileEntity::class,
+        DividendEntryEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -65,6 +66,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun savingsGoalDao(): SavingsGoalDao
     abstract fun e2eeSyncDao(): E2eeSyncDao
     abstract fun salaryProfileDao(): SalaryProfileDao
+    abstract fun dividendDao(): DividendDao
 
     companion object {
         @Volatile
@@ -89,6 +91,7 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_17_18 = DatabaseMigrations.MIGRATION_17_18
         val MIGRATION_18_19 = DatabaseMigrations.MIGRATION_18_19
         val MIGRATION_19_20 = DatabaseMigrations.MIGRATION_19_20
+        val MIGRATION_20_21 = DatabaseMigrations.MIGRATION_20_21
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {

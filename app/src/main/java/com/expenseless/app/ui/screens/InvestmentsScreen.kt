@@ -81,13 +81,16 @@ import com.expenseless.app.data.TaxMilestoneEntity
 import com.expenseless.app.data.TrackedStockEntity
 import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowSurplusSummary
+import com.expenseless.app.domain.DividendCalendarSummary
 import com.expenseless.app.domain.FrenchTaxRadarSummary
 import com.expenseless.app.domain.NetWorthSummary
 import com.expenseless.app.domain.PortfolioAllocationSummary
 import com.expenseless.app.domain.PortfolioAnalyticsCalculator
 import com.expenseless.app.domain.PortfolioSummary
 import com.expenseless.app.domain.PositionValuation
+import com.expenseless.app.domain.QuinzaineOptimizationReport
 import com.expenseless.app.domain.StockMarketParser
+import com.expenseless.app.domain.WealthAssetBreakdown
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.ui.components.PrivacyEyeToggleButton
 import com.expenseless.app.ui.components.formatMaskedAmount
@@ -140,7 +143,13 @@ fun InvestmentsScreen(
     onCaptureNetWorthSnapshotNow: () -> Unit = {},
     onAddTaxMilestone: (title: String, dueDate: LocalDate, category: String, estimatedAmount: Double?, isRecurringAnnual: Boolean) -> Unit = { _, _, _, _, _ -> },
     onToggleTaxMilestoneCompleted: (TaxMilestoneEntity) -> Unit = {},
-    onDeleteTaxMilestone: (TaxMilestoneEntity) -> Unit = {}
+    onDeleteTaxMilestone: (TaxMilestoneEntity) -> Unit = {},
+    dividendCalendarSummary: DividendCalendarSummary = DividendCalendarSummary(year = LocalDate.now().year),
+    wealthAssetBreakdown: WealthAssetBreakdown = WealthAssetBreakdown(),
+    includeHomeEquityInNetWorth: Boolean = true,
+    onToggleIncludeHomeEquity: (Boolean) -> Unit = {},
+    onOpenDividendCalendar: () -> Unit = {},
+    quinzaineReport: QuinzaineOptimizationReport? = null
 ) {
     var showDcaSheet by remember { mutableStateOf(false) }
     var dcaInitialSymbol by remember { mutableStateOf<String?>(null) }
@@ -270,8 +279,87 @@ fun InvestmentsScreen(
                 onToggleIncludeVouchers = onToggleIncludeVouchers,
                 isNothing = isNothing,
                 cardCorner = cardCorner,
-                titleFont = titleFont
+                titleFont = titleFont,
+                wealthAssetBreakdown = wealthAssetBreakdown,
+                includeHomeEquity = includeHomeEquityInNetWorth,
+                onToggleIncludeHomeEquity = onToggleIncludeHomeEquity
             )
+        }
+
+        // Section 0A-Div: Passive Income & Dividends Summary Card (v5.3.0)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenDividendCalendar() },
+                shape = RoundedCornerShape(cardCorner),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isNothing) "PASSIVE INCOME & DIVIDENDS" else "Passive Income & Dividends",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontFamily = titleFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Open Calendar ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryAccent
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("YTD Net Dividends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = formatMaskedAmount(dividendCalendarSummary.ytdReceivedNet, currencySymbol),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = WarmEmerald
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Monthly Avg", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = formatMaskedAmount(dividendCalendarSummary.monthlyAverageNet, currencySymbol),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (dividendCalendarSummary.peaVsCtoBreakdown.taxSavedByPeaVsCtoEur > 0.01) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = WarmEmerald.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = "PEA saved ${formatMaskedAmount(dividendCalendarSummary.peaVsCtoBreakdown.taxSavedByPeaVsCtoEur, currencySymbol)} vs CTO 30% PFU",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = WarmEmerald,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Section 0A: Savings Goals Summary Card & Year-End Tax Report Shortcut (v4.6.1)
@@ -392,7 +480,8 @@ fun InvestmentsScreen(
                     titleFont = titleFont,
                     onAddTaxMilestone = onAddTaxMilestone,
                     onToggleMilestoneCompleted = onToggleTaxMilestoneCompleted,
-                    onDeleteMilestone = onDeleteTaxMilestone
+                    onDeleteMilestone = onDeleteTaxMilestone,
+                    peaContributionMeters = quinzaineReport?.meters?.filter { it.isContributionCapOnly }.orEmpty()
                 )
             }
         }
@@ -1014,7 +1103,10 @@ private fun NetWorthCockpitCard(
     onToggleIncludeVouchers: (Boolean) -> Unit,
     isNothing: Boolean,
     cardCorner: androidx.compose.ui.unit.Dp,
-    titleFont: FontFamily
+    titleFont: FontFamily,
+    wealthAssetBreakdown: WealthAssetBreakdown = WealthAssetBreakdown(),
+    includeHomeEquity: Boolean = true,
+    onToggleIncludeHomeEquity: (Boolean) -> Unit = {}
 ) {
     val netWorthPositive = netWorthSummary.netWorth >= 0.0
     val netWorthColor = if (netWorthPositive) WarmEmerald else WarmCoral
@@ -1162,11 +1254,93 @@ private fun NetWorthCockpitCard(
                     ),
                     valueColor = WarmIndigo
                 )
+                if (netWorthSummary.realEstateTotal > 0.0) {
+                    SurplusMetricRow(
+                        label = "Real Estate (Gross / Net Equity ${formatMaskedAmount(netWorthSummary.totalHomeEquity, currencySymbol)})",
+                        value = formatMaskedAmount(netWorthSummary.realEstateTotal, currencySymbol),
+                        valueColor = WarmIndigo
+                    )
+                }
+                if (netWorthSummary.scpiTotal > 0.0) {
+                    SurplusMetricRow(
+                        label = "SCPI Real Estate Funds",
+                        value = formatMaskedAmount(netWorthSummary.scpiTotal, currencySymbol),
+                        valueColor = WarmIndigo
+                    )
+                }
+                if (netWorthSummary.retirementTotal > 0.0) {
+                    SurplusMetricRow(
+                        label = "Retirement (PEE / PERCO / PER)",
+                        value = formatMaskedAmount(netWorthSummary.retirementTotal, currencySymbol),
+                        valueColor = WarmEmerald
+                    )
+                }
+                if (netWorthSummary.cryptoTotal > 0.0) {
+                    SurplusMetricRow(
+                        label = "Crypto Assets",
+                        value = formatMaskedAmount(netWorthSummary.cryptoTotal, currencySymbol),
+                        valueColor = WarmAmber
+                    )
+                }
                 if (netWorthSummary.totalLiabilities > 0.0) {
                     SurplusMetricRow(
                         label = "Total Liabilities (Deferred + Loans + BNPL)",
                         value = "-${formatMaskedAmount(netWorthSummary.totalLiabilities, currencySymbol)}",
                         valueColor = WarmCoral
+                    )
+                }
+            }
+
+            if (wealthAssetBreakdown.homeEquities.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                wealthAssetBreakdown.homeEquities.forEach { eq ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = WarmIndigo.copy(alpha = 0.09f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${eq.propertyName} (Home Equity)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = formatMaskedAmount(eq.netEquityEur, currencySymbol),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = WarmEmerald
+                                )
+                            }
+                            Text(
+                                text = "Value ${formatMaskedAmount(eq.grossValueEur, currencySymbol)} − Loan ${formatMaskedAmount(eq.remainingLoanDebtEur, currencySymbol)} • LTV ${String.format(Locale.US, "%.1f", eq.ltvPercent)}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Include Home Equity in Net Worth",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = includeHomeEquity,
+                        onCheckedChange = onToggleIncludeHomeEquity
                     )
                 }
             }

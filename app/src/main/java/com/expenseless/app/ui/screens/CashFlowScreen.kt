@@ -77,8 +77,12 @@ import com.expenseless.app.domain.CashFlowForecastSummary
 import com.expenseless.app.domain.CashFlowTimelineItem
 import com.expenseless.app.domain.DeferredCardStatementSummary
 import com.expenseless.app.domain.DriveSyncState
+import com.expenseless.app.domain.QuinzaineCapStatus
+import com.expenseless.app.domain.QuinzaineOptimizationReport
+import com.expenseless.app.domain.QuinzaineOptimizerCalculator
 import com.expenseless.app.domain.RentalHubSummary
 import com.expenseless.app.domain.SavingsInterestSummary
+import com.expenseless.app.domain.WealthAssetBreakdown
 import com.expenseless.app.ui.components.LocalPrivacyBlurEnabled
 import com.expenseless.app.ui.components.PrivacyEyeToggleButton
 import com.expenseless.app.ui.components.formatMaskedAmount
@@ -125,7 +129,9 @@ fun CashFlowScreen(
     savingsInterestSummaries: Map<String, SavingsInterestSummary> = emptyMap(),
     onTogglePrivacyBlur: () -> Unit = {},
     rentalHubSummary: RentalHubSummary = RentalHubSummary(),
-    onOpenRentalHub: () -> Unit = {}
+    onOpenRentalHub: () -> Unit = {},
+    quinzaineReport: QuinzaineOptimizationReport? = null,
+    wealthAssetBreakdown: WealthAssetBreakdown = WealthAssetBreakdown()
 ) {
     val isNothing = LocalIsNothingTheme.current
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
@@ -164,6 +170,9 @@ fun CashFlowScreen(
     }
 
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val effectiveQuinzaine = quinzaineReport ?: remember(accounts, transfers) {
+        QuinzaineOptimizerCalculator.computeReport(accounts, transfers)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -224,6 +233,101 @@ fun CashFlowScreen(
                     onClick = { showBillCalendarSheet = true },
                     label = { Text(if (isNothing) "BILL CALENDAR" else "Bill Calendar") }
                 )
+            }
+        }
+
+        // Quinzaine & Regulated Cap Optimizer Card (v5.3.0)
+        if (effectiveQuinzaine.meters.isNotEmpty()) {
+            item(key = "quinzaine_optimizer_card") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(cardCorner),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        1.dp,
+                        if (effectiveQuinzaine.isNudgeDay) WarmAmber else MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isNothing) "QUINZAINE & CAP OPTIMIZER" else "Quinzaine & Cap Optimizer",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontFamily = titleFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Cutoff in ${effectiveQuinzaine.daysUntilDepositCutoff}d",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (effectiveQuinzaine.isNudgeDay) WarmAmber else WarmEmerald
+                            )
+                        }
+                        effectiveQuinzaine.nudgeHeadline?.let { headline ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = WarmAmber.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = headline,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = WarmAmber,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        effectiveQuinzaine.meters.forEach { meter ->
+                            val barColor = when (meter.status) {
+                                QuinzaineCapStatus.OVER_CAP, QuinzaineCapStatus.AT_CAP -> WarmCoral
+                                QuinzaineCapStatus.NEAR_CAP -> WarmAmber
+                                QuinzaineCapStatus.OPEN -> WarmEmerald
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${meter.accountName} (${meter.accountType.replace("_", " ")})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${formatMaskedAmount(meter.currentAmount, currencySymbol)} / ${formatMaskedAmount(meter.legalCap, currencySymbol)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { meter.fillFraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp)),
+                                    color = barColor,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                Text(
+                                    text = meter.timingHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -545,7 +649,8 @@ fun CashFlowScreen(
                 titleFont = titleFont,
                 onReconcile = { onReconcileAccountClick(accSummary.account) },
                 onEdit = { onEditAccountClick(accSummary.account) },
-                onCardClick = onEditCardLinkClick
+                onCardClick = onEditCardLinkClick,
+                convertedEurBalance = wealthAssetBreakdown.convertedAccounts[accSummary.account.id]?.convertedEurBalance
             )
         }
 
@@ -863,7 +968,8 @@ private fun AccountVaultCard(
     titleFont: FontFamily,
     onReconcile: () -> Unit,
     onEdit: () -> Unit,
-    onCardClick: (CardEntity) -> Unit
+    onCardClick: (CardEntity) -> Unit,
+    convertedEurBalance: Double? = null
 ) {
     val account = summary.account
     val accent = when (account.type) {
@@ -912,7 +1018,19 @@ private fun AccountVaultCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${account.type} • Reconciled $reconciledStr",
+                            text = buildString {
+                                append(account.type)
+                                if (account.assetClass != "STANDARD") {
+                                    append(" · ")
+                                    append(account.assetClass.replace("_", " "))
+                                }
+                                if (account.currency != "EUR") {
+                                    append(" · ")
+                                    append(account.currency)
+                                }
+                                append(" • Reconciled ")
+                                append(reconciledStr)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -923,12 +1041,23 @@ private fun AccountVaultCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = formatMaskedAmount(account.balance, currencySymbol),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        val displaySymbol = if (account.currency != "EUR") account.currency else currencySymbol
+                        Text(
+                            text = formatMaskedAmount(account.balance, displaySymbol),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (account.currency != "EUR" && convertedEurBalance != null) {
+                            Text(
+                                text = "≈ ${formatMaskedAmount(convertedEurBalance, currencySymbol)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onEdit,
                         modifier = Modifier.size(32.dp)

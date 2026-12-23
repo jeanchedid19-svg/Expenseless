@@ -99,6 +99,18 @@ fun LoanHubSheet(
         cardId: String,
         categoryId: String
     ) -> Unit,
+    onAddLoanWithApr: ((
+        title: String,
+        startDate: LocalDate,
+        durationMonths: Int,
+        paymentDayOfMonth: Int,
+        monthlyInstallment: Double,
+        cardId: String,
+        categoryId: String,
+        annualInterestRatePercent: Double,
+        remainingPrincipalOverride: Double?
+    ) -> Unit)? = null,
+    onOpenDebtPayoffSimulator: () -> Unit = {},
     onDeleteLoan: (LoanEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -117,6 +129,8 @@ fun LoanHubSheet(
     var durationText by remember { mutableStateOf("12") }
     var paymentDayText by remember { mutableStateOf(LocalDate.now().dayOfMonth.toString()) }
     var monthlyInstallmentText by remember { mutableStateOf("") }
+    var aprText by remember { mutableStateOf("") }
+    var remainingPrincipalOverrideText by remember { mutableStateOf("") }
     var selectedCardId by remember(cards) { mutableStateOf(cards.firstOrNull()?.id ?: "") }
     var selectedCategoryId by remember(categories) {
         mutableStateOf(
@@ -315,6 +329,32 @@ fun LoanHubSheet(
                         }
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = aprText,
+                            onValueChange = { aprText = it },
+                            label = { Text("APR % (opt.)") },
+                            placeholder = { Text("e.g. 3.45") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = remainingPrincipalOverrideText,
+                            onValueChange = { remainingPrincipalOverrideText = it },
+                            label = { Text("Principal Ovrd") },
+                            placeholder = { Text("Optional €") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+
                     val parsedMonthlyPreview = monthlyInstallmentText.replace(",", ".").replace(currencySymbol, "").trim().toDoubleOrNull()
                     val parsedDurationPreview = durationText.toIntOrNull()?.coerceIn(1, 360)
 
@@ -376,17 +416,35 @@ fun LoanHubSheet(
                     Button(
                         onClick = {
                             if (parsedMonthly != null && parsedDuration != null && parsedPayDay != null) {
-                                onAddLoan(
-                                    titleText.trim(),
-                                    startDate,
-                                    parsedDuration,
-                                    parsedPayDay,
-                                    parsedMonthly,
-                                    resolvedCardId,
-                                    resolvedCategoryId
-                                )
+                                val parsedApr = aprText.replace(",", ".").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                                val parsedPrincipalOvrd = remainingPrincipalOverrideText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+                                if (onAddLoanWithApr != null) {
+                                    onAddLoanWithApr(
+                                        titleText.trim(),
+                                        startDate,
+                                        parsedDuration,
+                                        parsedPayDay,
+                                        parsedMonthly,
+                                        resolvedCardId,
+                                        resolvedCategoryId,
+                                        parsedApr,
+                                        parsedPrincipalOvrd
+                                    )
+                                } else {
+                                    onAddLoan(
+                                        titleText.trim(),
+                                        startDate,
+                                        parsedDuration,
+                                        parsedPayDay,
+                                        parsedMonthly,
+                                        resolvedCardId,
+                                        resolvedCategoryId
+                                    )
+                                }
                                 titleText = ""
                                 monthlyInstallmentText = ""
+                                aprText = ""
+                                remainingPrincipalOverrideText = ""
                                 showCreatePage = false
                             }
                         },
@@ -514,8 +572,13 @@ fun LoanHubSheet(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    AssistChip(
+                        onClick = onOpenDebtPayoffSimulator,
+                        label = { Text("Simulate Payoff ›", style = MaterialTheme.typography.labelSmall) }
+                    )
                     Button(
                         onClick = { showCreatePage = true },
                         shape = RoundedCornerShape(10.dp),

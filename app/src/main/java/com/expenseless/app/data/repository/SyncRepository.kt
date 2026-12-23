@@ -2,6 +2,7 @@ package com.expenseless.app.data.repository
 
 import com.expenseless.app.data.AppBackupManager
 import com.expenseless.app.data.AppBackupSnapshot
+import com.expenseless.app.data.DividendDao
 import com.expenseless.app.data.ExpenseDao
 import com.expenseless.app.data.GoogleDriveSyncManager
 import com.expenseless.app.data.SalaryProfileDao
@@ -12,9 +13,10 @@ import com.expenseless.app.domain.FinancialSnapshotResult
 class SyncRepository(
     private val dao: ExpenseDao,
     private val driveSyncManager: GoogleDriveSyncManager,
-    private val salaryProfileDao: SalaryProfileDao? = null
+    private val salaryProfileDao: SalaryProfileDao? = null,
+    private val dividendDao: DividendDao? = null
 ) {
-    suspend fun exportFullBackupJson(appVersion: String = "5.2.0"): String {
+    suspend fun exportFullBackupJson(appVersion: String = "5.3.0"): String {
         val snapshot = AppBackupSnapshot(
             schemaVersion = AppBackupManager.CURRENT_SCHEMA_VERSION,
             appVersion = appVersion,
@@ -35,7 +37,8 @@ class SyncRepository(
             netWorthSnapshots = dao.getAllNetWorthSnapshotsOnce(),
             taxMilestones = dao.getAllTaxMilestonesOnce(),
             rentalProperties = dao.getAllRentalPropertiesOnce(),
-            salaryProfiles = listOfNotNull(salaryProfileDao?.getProfileOnce())
+            salaryProfiles = listOfNotNull(salaryProfileDao?.getProfileOnce()),
+            dividendEntries = dividendDao?.getAllDividendsOnce().orEmpty()
         )
         return AppBackupManager.exportJson(snapshot)
     }
@@ -65,6 +68,12 @@ class SyncRepository(
         )
         snapshot.salaryProfiles.firstOrNull()?.let { profile ->
             salaryProfileDao?.upsertProfile(profile)
+        }
+        dividendDao?.let { dDao ->
+            dDao.deleteAllDividends()
+            if (snapshot.dividendEntries.isNotEmpty()) {
+                dDao.insertDividends(snapshot.dividendEntries)
+            }
         }
         return snapshot
     }

@@ -43,6 +43,8 @@ sealed interface SheetRoute {
     data object IncomeHub : SheetRoute
     data object PaydayRoutine : SheetRoute
     data object ReceiptVault : SheetRoute
+    data object DividendCalendar : SheetRoute
+    data object DebtPayoffSimulator : SheetRoute
     data class E2eePairing(val groupId: String, val groupName: String) : SheetRoute
 }
 
