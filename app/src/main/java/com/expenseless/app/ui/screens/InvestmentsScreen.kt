@@ -3,6 +3,7 @@ package com.expenseless.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,6 +146,21 @@ fun InvestmentsScreen(
     var dcaInitialSymbol by remember { mutableStateOf<String?>(null) }
     var dcaInitialAmount by remember { mutableStateOf<Double?>(null) }
     var showCompoundProjectorSheet by remember { mutableStateOf(false) }
+    var showSavingsGoalsSheet by remember { mutableStateOf(false) }
+    var showAnnualReportSheet by remember { mutableStateOf(false) }
+    val invContext = androidx.compose.ui.platform.LocalContext.current
+    var topSavingsGoals by remember { mutableStateOf<List<com.expenseless.app.data.SavingsGoalEntity>>(emptyList()) }
+    LaunchedEffect(showSavingsGoalsSheet) {
+        topSavingsGoals = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.expenseless.app.data.AppDatabase.getInstance(invContext).savingsGoalDao().getAllGoalsOnce().filter { !it.isArchived }.take(3)
+        }
+    }
+    if (showSavingsGoalsSheet) {
+        com.expenseless.app.ui.sheets.SavingsGoalsSheet(onDismiss = { showSavingsGoalsSheet = false })
+    }
+    if (showAnnualReportSheet) {
+        com.expenseless.app.ui.sheets.AnnualReportSheet(onDismiss = { showAnnualReportSheet = false })
+    }
     val isNothing = LocalIsNothingTheme.current
     val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
     val advisorAccent = if (isNothing) NothingRed else WarmViolet
@@ -256,6 +272,94 @@ fun InvestmentsScreen(
                 cardCorner = cardCorner,
                 titleFont = titleFont
             )
+        }
+
+        // Section 0A: Savings Goals Summary Card & Year-End Tax Report Shortcut (v4.6.1)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(cardCorner),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isNothing) "SAVINGS GOALS" else "Savings Goals",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontFamily = titleFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isNothing) "MANAGE GOALS ›" else "Manage Goals ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryAccent,
+                            modifier = Modifier.clickable { showSavingsGoalsSheet = true }
+                        )
+                    }
+                    if (topSavingsGoals.isEmpty()) {
+                        Text(
+                            text = "No active goals yet — tap Manage Goals to track Emergency Fund, Vacation, or House targets.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        topSavingsGoals.forEach { goal ->
+                            val progress = if (goal.targetAmount > 0.0) (goal.currentAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(goal.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${formatMaskedAmount(goal.currentAmount)} / ${formatMaskedAmount(goal.targetAmount)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                                    color = WarmEmerald
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAnnualReportSheet = true }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isNothing) "YEAR-END TAX REPORT" else "Year-End Tax Report",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${LocalDate.now().year} ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryAccent
+                        )
+                    }
+                }
+            }
         }
 
         // Section 0B: Historical Net Worth Curve & 5/10/20Y Compound Simulator

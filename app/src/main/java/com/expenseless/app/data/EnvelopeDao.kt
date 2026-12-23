@@ -34,6 +34,21 @@ interface EnvelopeDao {
     @Query("SELECT * FROM envelope_cycle_snapshots WHERE cycleStartEpochDay = :cycleStartEpochDay")
     suspend fun getSnapshotsForCycle(cycleStartEpochDay: Long): List<EnvelopeCycleSnapshotEntity>
 
+    @Query("SELECT * FROM envelope_cycle_snapshots ORDER BY cycleStartEpochDay DESC")
+    suspend fun getAllSnapshotsOnce(): List<EnvelopeCycleSnapshotEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(envelopes: List<CategoryEnvelopeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllSnapshots(snapshots: List<EnvelopeCycleSnapshotEntity>)
+
+    @Query("DELETE FROM category_envelopes")
+    suspend fun clearAll()
+
+    @Query("DELETE FROM envelope_cycle_snapshots")
+    suspend fun clearAllSnapshots()
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSnapshotIgnore(snapshot: EnvelopeCycleSnapshotEntity)
 }

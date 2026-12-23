@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -238,10 +239,14 @@ fun NdfReimbursementSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val ndfContext = androidx.compose.ui.platform.LocalContext.current
+            val ndfScope = androidx.compose.runtime.rememberCoroutineScope()
+            var ndfPdfStatus by remember { mutableStateOf<String?>(null) }
+
             // Quick Action Buttons Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = onExportNdfCsvClick,
@@ -250,11 +255,55 @@ fun NdfReimbursementSheet(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isNothingTheme) "EXPORT CSV" else "Export CSV",
+                        text = if (isNothingTheme) "CSV" else "Export CSV",
                         fontFamily = titleFont,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        ndfScope.launch {
+                            try {
+                                val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    val db = com.expenseless.app.data.AppDatabase.getInstance(ndfContext)
+                                    val txs = db.expenseDao().getAllTransactionEntitiesOnce().filter { it.isNdf || it.ndfStatus != "NONE" }
+                                    val mileage = db.mileageDao().getAllOnce()
+                                    com.expenseless.app.data.NdfPdfExporter.exportClaimPdf(
+                                        context = ndfContext,
+                                        batchId = "OPEN_${java.time.LocalDate.now()}",
+                                        transactions = txs,
+                                        mileageEntries = mileage
+                                    )
+                                }
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    ndfContext,
+                                    "${ndfContext.packageName}.fileprovider",
+                                    file
+                                )
+                                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "application/pdf"
+                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                ndfContext.startActivity(android.content.Intent.createChooser(share, "Share NDF Claim PDF"))
+                                ndfPdfStatus = "Exported ${file.name}"
+                            } catch (e: Exception) {
+                                ndfPdfStatus = "PDF failed: ${e.message}"
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isNothingTheme) "PDF" else "Export PDF",
+                        fontFamily = titleFont,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
                 Button(
@@ -270,9 +319,10 @@ fun NdfReimbursementSheet(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isNothingTheme) "ADD RECEIPT" else "Add Receipt",
+                        text = if (isNothingTheme) "ADD" else "Add",
+                        maxLines = 1,
                         fontFamily = titleFont,
                         fontWeight = FontWeight.Bold
                     )

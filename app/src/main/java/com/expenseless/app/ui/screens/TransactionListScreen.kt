@@ -1,8 +1,10 @@
 package com.expenseless.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,6 +121,12 @@ fun TransactionListScreen(
     var showStatementImportSheet by remember { mutableStateOf(false) }
     var advancedCriteria by remember { mutableStateOf(ActivityFilterEngine.FilterCriteria()) }
     var savedPresets by remember { mutableStateOf<List<SavedSearchFilterEntity>>(emptyList()) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var lastDeletedBatch by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
+    var showBulkCategoryDialog by remember { mutableStateOf(false) }
+    var showBulkTripDialog by remember { mutableStateOf(false) }
+    var bulkTripInput by remember { mutableStateOf("") }
+    val isSelectionMode = selectedIds.isNotEmpty()
 
     LaunchedEffect(Unit) {
         savedPresets = db.savedFilterDao().getAll()
@@ -148,6 +156,85 @@ fun TransactionListScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(8.dp))
+        if (isSelectionMode) {
+            val selectedSum = displayTransactions
+                .filter { it.transaction.id in selectedIds }
+                .sumOf { it.transaction.amount }
+            androidx.compose.material3.Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${selectedIds.size} selected · ${formatMaskedAmount(selectedSum)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                selectedIds = displayTransactions.map { it.transaction.id }.toSet()
+                            }) { Text("All") }
+                            androidx.compose.material3.TextButton(onClick = { selectedIds = emptySet() }) { Text("Clear") }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.FilterChip(selected = false, onClick = { showBulkCategoryDialog = true }, label = { Text("Category") })
+                        androidx.compose.material3.FilterChip(selected = false, onClick = { showBulkTripDialog = true }, label = { Text("Trip") })
+                        androidx.compose.material3.FilterChip(
+                            selected = false,
+                            onClick = {
+                                val ids = selectedIds.toList()
+                                scope.launch {
+                                    db.expenseDao().bulkUpdateNdfStatus(ids, true, "OPEN")
+                                    selectedIds = emptySet()
+                                }
+                            },
+                            label = { Text("NDF") }
+                        )
+                        androidx.compose.material3.FilterChip(
+                            selected = false,
+                            onClick = {
+                                val toDelete = displayTransactions
+                                    .filter { it.transaction.id in selectedIds }
+                                    .map { it.transaction }
+                                scope.launch {
+                                    lastDeletedBatch = toDelete
+                                    db.expenseDao().deleteTransactionsByIds(toDelete.map { it.id })
+                                    selectedIds = emptySet()
+                                }
+                            },
+                            label = { Text("Delete") }
+                        )
+                    }
+                }
+            }
+        }
+        if (lastDeletedBatch.isNotEmpty()) {
+            androidx.compose.material3.Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Deleted ${lastDeletedBatch.size} item(s)", style = MaterialTheme.typography.labelMedium)
+                    androidx.compose.material3.TextButton(onClick = {
+                        val restore = lastDeletedBatch
+                        lastDeletedBatch = emptyList()
+                        scope.launch { db.expenseDao().insertTransactions(restore) }
+                    }) { Text("UNDO") }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -410,10 +497,21 @@ fun TransactionListScreen(
                     }
 
                     items(dayItems, key = { it.transaction.id }) { item ->
+                        val isRowSelected = item.transaction.id in selectedIds
                         TransactionRowCard(
                             item = item,
+                            isSelected = isRowSelected,
+                            onLongClick = {
+                                selectedIds = if (isRowSelected) selectedIds - item.transaction.id else selectedIds + item.transaction.id
+                            },
                             onConfirmScheduled = { onConfirmScheduledTransaction(item.transaction) },
-                            onEdit = { onEditTransaction(item.transaction) },
+                            onEdit = {
+                                if (isSelectionMode) {
+                                    selectedIds = if (isRowSelected) selectedIds - item.transaction.id else selectedIds + item.transaction.id
+                                } else {
+                                    onEditTransaction(item.transaction)
+                                }
+                            },
                             onTripTagClick = { tag -> onToggleTripFilter(tag) },
                             onDelete = { onDeleteTransaction(item.transaction) }
                         )
@@ -456,12 +554,69 @@ fun TransactionListScreen(
             onDismiss = { showStatementImportSheet = false }
         )
     }
+
+    if (showBulkCategoryDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showBulkCategoryDialog = false },
+            title = { Text("Assign Category (${selectedIds.size})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.forEach { cat ->
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                val ids = selectedIds.toList()
+                                showBulkCategoryDialog = false
+                                scope.launch {
+                                    db.expenseDao().bulkUpdateCategory(ids, cat.id)
+                                    selectedIds = emptySet()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(cat.name) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { showBulkCategoryDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showBulkTripDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showBulkTripDialog = false },
+            title = { Text("Assign Trip Tag (${selectedIds.size})") },
+            text = {
+                OutlinedTextField(
+                    value = bulkTripInput,
+                    onValueChange = { bulkTripInput = it },
+                    label = { Text("#Trip tag (leave blank to clear)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val ids = selectedIds.toList()
+                    val tag = bulkTripInput.trim().takeIf { it.isNotBlank() }
+                    showBulkTripDialog = false
+                    bulkTripInput = ""
+                    scope.launch {
+                        db.expenseDao().bulkUpdateTripTag(ids, tag)
+                        selectedIds = emptySet()
+                    }
+                }) { Text("Apply") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { showBulkTripDialog = false }) { Text("Cancel") } }
+        )
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun TransactionRowCard(
     item: TransactionWithDetails,
+    isSelected: Boolean = false,
+    onLongClick: () -> Unit = {},
     onConfirmScheduled: () -> Unit = {},
     onEdit: () -> Unit = {},
     onTripTagClick: (String) -> Unit = {},
@@ -486,12 +641,18 @@ fun TransactionRowCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onEdit() },
+            .combinedClickable(
+                onClick = onEdit,
+                onLongClick = onLongClick
+            ),
         shape = RoundedCornerShape(if (isNothing) 12.dp else 20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface
+        ),
         border = BorderStroke(
-            width = 1.dp,
+            width = if (isSelected) 2.dp else 1.dp,
             color = when {
+                isSelected -> MaterialTheme.colorScheme.primary
                 isScheduled && isNothing -> NothingRed.copy(alpha = 0.6f)
                 isScheduled -> WarmAmber.copy(alpha = 0.7f)
                 else -> MaterialTheme.colorScheme.outline
@@ -567,6 +728,14 @@ fun TransactionRowCard(
                             isNothing = isNothing,
                             isSolidBrandFill = true
                         )
+                        if (t.isReconciled) {
+                            Text(
+                                text = "✓",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = WarmEmerald
+                            )
+                        }
                         item.category?.let { cat ->
                             TransactionPillBadge(
                                 text = cat.name,

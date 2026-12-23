@@ -174,6 +174,13 @@ fun AnnualReportSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text("${yoy.currentYear} vs ${yoy.previousYear}", fontWeight = FontWeight.Bold)
+                        com.expenseless.app.ui.components.YearOverYearChart(
+                            currentYearLabel = yoy.currentYear.toString(),
+                            previousYearLabel = yoy.previousYear.toString(),
+                            currentValues = listOf(cur.totalIncome, cur.totalSpend, cur.netSavings),
+                            previousValues = listOf(prev.totalIncome, prev.totalSpend, prev.netSavings),
+                            labels = listOf("Income", "Spend", "Savings")
+                        )
                         Text("Spend Δ: ${formatMaskedAmount(yoy.spendDelta)}")
                         Text("Income Δ: ${formatMaskedAmount(yoy.incomeDelta)}")
                         Text("Savings Δ: ${formatMaskedAmount(yoy.savingsDelta)}")

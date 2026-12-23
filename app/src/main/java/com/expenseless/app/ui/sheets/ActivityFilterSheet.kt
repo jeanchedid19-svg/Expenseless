@@ -54,6 +54,7 @@ fun ActivityFilterSheet(
     var selectedCategoryIds by remember { mutableStateOf(currentCriteria.categoryIds) }
     var tripTagText by remember { mutableStateOf(currentCriteria.tripTag.orEmpty()) }
     var ndfFilter by remember { mutableStateOf(currentCriteria.ndfFilter) }
+    var onlyUnreconciled by remember { mutableStateOf(currentCriteria.onlyUnreconciled) }
     var presetName by remember { mutableStateOf("") }
 
     fun buildCriteria(): ActivityFilterEngine.FilterCriteria {
@@ -63,7 +64,8 @@ fun ActivityFilterSheet(
             tripTag = tripTagText.trim().takeIf { it.isNotBlank() },
             ndfFilter = ndfFilter,
             minAmount = minAmountText.replace(",", ".").toDoubleOrNull(),
-            maxAmount = maxAmountText.replace(",", ".").toDoubleOrNull()
+            maxAmount = maxAmountText.replace(",", ".").toDoubleOrNull(),
+            onlyUnreconciled = onlyUnreconciled
         )
     }
 
@@ -129,6 +131,11 @@ fun ActivityFilterSheet(
                     )
                 }
             }
+            FilterChip(
+                selected = onlyUnreconciled,
+                onClick = { onlyUnreconciled = !onlyUnreconciled },
+                label = { Text("Unreconciled only") }
+            )
 
             if (cards.isNotEmpty()) {
                 Text("Cards", style = MaterialTheme.typography.labelMedium)

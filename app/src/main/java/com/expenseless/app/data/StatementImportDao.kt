@@ -34,4 +34,16 @@ interface StatementImportDao {
 
     @Query("UPDATE transactions SET isReconciled = 1, reconciliationId = :reconciliationId WHERE id IN (:transactionIds)")
     suspend fun markTransactionsReconciled(transactionIds: List<String>, reconciliationId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllBatches(batches: List<StatementImportBatchEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReconciliations(reconciliations: List<AccountReconciliationEntity>)
+
+    @Query("DELETE FROM statement_import_batches")
+    suspend fun clearAllBatches()
+
+    @Query("DELETE FROM account_reconciliations")
+    suspend fun clearAllReconciliations()
 }

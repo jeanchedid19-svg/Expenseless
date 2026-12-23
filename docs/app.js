@@ -386,6 +386,36 @@
     },
     {
       cat: "Privacy & UX",
+      title: "3-Option Quick-Capture + Menu",
+      desc: "Tap + on Overview, Activity, or Hubs for instant New Transaction, Voice entry, or Camera / Invoice scanning.",
+    },
+    {
+      cat: "Budgeting",
+      title: "Customizable Overview & Quick Tools",
+      desc: "Reorder or hide Overview sections and pin up to 6 Quick Tools chips, with direct Bill Calendar and Savings Goals links.",
+    },
+    {
+      cat: "Cards & Hubs",
+      title: "1-Click NDF PDF Claim Export",
+      desc: "Generate accountant-ready A4 PDF claims with HT/TVA/TTC breakdowns, itemized lines, and mileage summaries.",
+    },
+    {
+      cat: "Cash Flow",
+      title: "CSV / Bank PDF Statement Import",
+      desc: "Import OFX, QIF, mapped CSV (BoursoBank, SG, Revolut, AMEX, Custom), and OCR'd Bank PDF drafts with duplicate review.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "4-Widget Suite & Routine Deep Links",
+      desc: "Safe Daily Allowance (progress ring + hide/show toggle), Quick-Log, Category Envelopes, and Net Worth sparkline widgets plus copyable Tasker/Routine URIs.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "Encrypted .exbak Backup (v16)",
+      desc: "Optional receipt photo ZIP bundles with AES-256-GCM passphrase encryption and full 32+ table backup/restore.",
+    },
+    {
+      cat: "Privacy & UX",
       title: "Discreet Privacy Blur & App Lock",
       desc: "Top-bar eye toggle (plus auto-hide on launch) and native biometric/PIN lock.",
     },

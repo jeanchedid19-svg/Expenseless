@@ -95,14 +95,20 @@ fun StatementImportSheet(
                     if (c.moveToFirst() && idx >= 0) c.getString(idx) else null
                 } ?: uri.lastPathSegment ?: "statement"
 
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val lower = resolvedName.lowercase()
-                val statement = when {
-                    lower.endsWith(".ofx") || lower.endsWith(".qfx") || text.contains("<OFX>", ignoreCase = true) ->
-                        OfxStatementParser.parse(text)
-                    lower.endsWith(".qif") || text.startsWith("!Type:", ignoreCase = true) ->
-                        QifStatementParser.parse(text)
-                    else -> OfxStatementParser.parse(text)
+                val statement = if (lower.endsWith(".pdf")) {
+                    com.expenseless.app.data.BankPdfStatementParser.parsePdfUri(context, uri)
+                } else {
+                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    when {
+                        lower.endsWith(".ofx") || lower.endsWith(".qfx") || text.contains("<OFX>", ignoreCase = true) ->
+                            OfxStatementParser.parse(text)
+                        lower.endsWith(".qif") || text.startsWith("!Type:", ignoreCase = true) ->
+                            QifStatementParser.parse(text)
+                        lower.endsWith(".csv") || text.contains(";") || text.contains(",") ->
+                            com.expenseless.app.domain.statement.StatementColumnMapper.parseCsv(text, selectedPreset)
+                        else -> OfxStatementParser.parse(text)
+                    }
                 }
                 val existing = db.expenseDao().getAllTransactionEntitiesOnce()
                 val matched = StatementDuplicateMatcher.matchRows(statement.rows, existing)
@@ -113,10 +119,12 @@ fun StatementImportSheet(
             candidates = loaded.third
             actionOverrides.clear()
             loaded.third.forEachIndexed { idx, c -> actionOverrides[idx] = c.suggestedAction }
-            statusMessage = if (loaded.second.rows.isEmpty()) {
-                "No transactions found in ${loaded.first}. Supported: OFX, QFX, QIF."
-            } else {
-                null
+            statusMessage = when {
+                loaded.second.rows.isEmpty() ->
+                    "No transactions found in ${loaded.first}. Supported: OFX, QFX, QIF, CSV, PDF."
+                loaded.second.format == com.expenseless.app.domain.statement.StatementFormat.PDF ->
+                    "PDF OCR draft — review amounts and merchants carefully before importing."
+                else -> null
             }
         }
     }
@@ -172,7 +180,7 @@ fun StatementImportSheet(
             ) {
                 Icon(Icons.Default.UploadFile, contentDescription = null)
                 Spacer(Modifier.padding(horizontal = 4.dp))
-                Text(fileName ?: "Pick .OFX / .QFX / .QIF file")
+                Text(fileName ?: "Pick .OFX / .QFX / .QIF / .CSV / .PDF file")
             }
 
             statusMessage?.let { msg ->

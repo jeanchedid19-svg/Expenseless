@@ -33,8 +33,20 @@ class ExpenselessWidgetProvider : AppWidgetProvider() {
         updateWidgetsInternal(context.applicationContext, appWidgetManager, appWidgetIds, pendingResult)
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_TOGGLE_WIDGET_PRIVACY) {
+            val prefs = context.getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
+            val next = !prefs.getBoolean("pref_privacy_blur_enabled", false)
+            prefs.edit().putBoolean("pref_privacy_blur_enabled", next).apply()
+            WidgetCoordinator.updateAllWidgets(context)
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     companion object {
         const val ACTION_QUICK_ADD = "com.expenseless.app.ACTION_QUICK_ADD"
+        const val ACTION_TOGGLE_WIDGET_PRIVACY = "com.expenseless.app.ACTION_TOGGLE_WIDGET_PRIVACY"
         private val dateFormatter = DateTimeFormatter.ofPattern("dd/MM")
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -164,36 +176,61 @@ class ExpenselessWidgetProvider : AppWidgetProvider() {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
 
-                    for (widgetId in appWidgetIds) {
-                        val views = RemoteViews(context.packageName, R.layout.widget_expenseless)
+                    // 3. Inline Privacy Eye toggle broadcast
+                    val privacyIntent = Intent(context, ExpenselessWidgetProvider::class.java).apply {
+                        action = ACTION_TOGGLE_WIDGET_PRIVACY
+                    }
+                    val privacyPendingIntent = PendingIntent.getBroadcast(
+                        context,
+                        2,
+                        privacyIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    val ringBitmap = WidgetCanvasRenderer.renderProgressRing(
+                        progress = summary.budgetProgress,
+                        themeStyle = themeStyle
+                    )
 
-                        views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
-                        views.setInt(R.id.widget_btn_quick_add, "setBackgroundResource", btnRes)
+                    try {
+                        for (widgetId in appWidgetIds) {
+                            val views = RemoteViews(context.packageName, R.layout.widget_expenseless)
 
-                        views.setTextViewText(R.id.widget_txt_title, titleText)
-                        views.setTextColor(R.id.widget_txt_title, titleColor)
+                            views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
+                            views.setInt(R.id.widget_btn_quick_add, "setBackgroundResource", btnRes)
 
-                        views.setTextViewText(R.id.widget_txt_cycle_label, cycleLabel)
-                        views.setTextColor(R.id.widget_txt_cycle_label, secondaryTextColor)
+                            views.setTextViewText(R.id.widget_txt_title, titleText)
+                            views.setTextColor(R.id.widget_txt_title, titleColor)
 
-                        views.setTextViewText(R.id.widget_txt_spent_caption, spentCaptionText)
-                        views.setTextColor(R.id.widget_txt_spent_caption, secondaryTextColor)
+                            views.setTextViewText(R.id.widget_txt_cycle_label, cycleLabel)
+                            views.setTextColor(R.id.widget_txt_cycle_label, secondaryTextColor)
 
-                        views.setTextViewText(R.id.widget_txt_spent_amount, spentText)
-                        views.setTextColor(R.id.widget_txt_spent_amount, primaryTextColor)
+                            views.setTextViewText(R.id.widget_btn_privacy, if (isPrivacyBlur) "SHOW" else "HIDE")
+                            views.setTextColor(R.id.widget_btn_privacy, secondaryTextColor)
+                            views.setOnClickPendingIntent(R.id.widget_btn_privacy, privacyPendingIntent)
 
-                        views.setTextViewText(R.id.widget_txt_daily_allowance, allowanceText)
-                        views.setTextColor(R.id.widget_txt_daily_allowance, secondaryTextColor)
+                            views.setImageViewBitmap(R.id.widget_img_progress_ring, ringBitmap)
 
-                        views.setTextViewText(R.id.widget_txt_cycle_status, statusText)
-                        views.setTextColor(R.id.widget_txt_cycle_status, mutedTextColor)
+                            views.setTextViewText(R.id.widget_txt_spent_caption, spentCaptionText)
+                            views.setTextColor(R.id.widget_txt_spent_caption, secondaryTextColor)
 
-                        views.setTextViewText(R.id.widget_txt_btn_add, addText)
+                            views.setTextViewText(R.id.widget_txt_spent_amount, spentText)
+                            views.setTextColor(R.id.widget_txt_spent_amount, primaryTextColor)
 
-                        views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent)
-                        views.setOnClickPendingIntent(R.id.widget_btn_quick_add, quickAddPendingIntent)
+                            views.setTextViewText(R.id.widget_txt_daily_allowance, allowanceText)
+                            views.setTextColor(R.id.widget_txt_daily_allowance, secondaryTextColor)
 
-                        appWidgetManager.updateAppWidget(widgetId, views)
+                            views.setTextViewText(R.id.widget_txt_cycle_status, statusText)
+                            views.setTextColor(R.id.widget_txt_cycle_status, mutedTextColor)
+
+                            views.setTextViewText(R.id.widget_txt_btn_add, addText)
+
+                            views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent)
+                            views.setOnClickPendingIntent(R.id.widget_btn_quick_add, quickAddPendingIntent)
+
+                            appWidgetManager.updateAppWidget(widgetId, views)
+                        }
+                    } finally {
+                        if (!ringBitmap.isRecycled) ringBitmap.recycle()
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()

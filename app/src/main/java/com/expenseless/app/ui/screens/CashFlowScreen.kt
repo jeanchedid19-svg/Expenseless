@@ -138,6 +138,10 @@ fun CashFlowScreen(
     }
 
     var showAllIncomes by remember { mutableStateOf(false) }
+    var showBillCalendarSheet by remember { mutableStateOf(false) }
+    if (showBillCalendarSheet) {
+        com.expenseless.app.ui.sheets.BillCalendarSheet(onDismiss = { showBillCalendarSheet = false })
+    }
     val today = remember { LocalDate.now() }
     val todayEpoch = today.toEpochDay()
     val displayedIncomeEntries = remember(incomeEntries, showAllIncomes, todayEpoch) {
@@ -200,6 +204,25 @@ fun CashFlowScreen(
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
                 }
+            }
+        }
+
+        // Timeline | Calendar segmented toggle
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !showBillCalendarSheet,
+                    onClick = { showBillCalendarSheet = false },
+                    label = { Text(if (isNothing) "TIMELINE" else "Timeline") }
+                )
+                FilterChip(
+                    selected = showBillCalendarSheet,
+                    onClick = { showBillCalendarSheet = true },
+                    label = { Text(if (isNothing) "BILL CALENDAR" else "Bill Calendar") }
+                )
             }
         }
 

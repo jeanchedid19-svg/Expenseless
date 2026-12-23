@@ -33,6 +33,12 @@ interface PendingDetectionDao {
     @Query("DELETE FROM pending_bank_detections WHERE status IN ('CONFIRMED', 'DISMISSED') AND detectedAtEpochMs < :olderThanEpochMs")
     suspend fun purgeOldResolved(olderThanEpochMs: Long)
 
+    @Query("SELECT * FROM pending_bank_detections ORDER BY detectedAtEpochMs DESC")
+    suspend fun getAllOnce(): List<PendingBankDetectionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(detections: List<PendingBankDetectionEntity>)
+
     @Query("DELETE FROM pending_bank_detections")
     suspend fun clearAll()
 }

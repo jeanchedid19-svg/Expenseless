@@ -1,5 +1,12 @@
 package com.expenseless.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -31,12 +38,17 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,6 +99,8 @@ fun FloatingBottomNavBar(
     offsetFractionProvider: () -> Float,
     onSelectPage: (Int) -> Unit,
     onAddExpense: (() -> Unit)? = null,
+    onAddExpenseByVoice: (() -> Unit)? = null,
+    onAddExpenseByCamera: (() -> Unit)? = null,
     onOpenTransfer: (() -> Unit)? = null,
     onAddStock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -102,11 +116,22 @@ fun FloatingBottomNavBar(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     var lastScrubTab by remember { mutableIntStateOf(0) }
+    var isQuickCaptureExpanded by remember { mutableStateOf(false) }
 
     // Recomputes only when crossing integer page boundaries (never on every swipe frame)
     val activeTab by remember(currentPageProvider) {
         derivedStateOf { currentPageProvider().coerceIn(0, navTabs.size - 1) }
     }
+    LaunchedEffect(activeTab) {
+        isQuickCaptureExpanded = false
+    }
+    val supportsQuickCaptureMenu = (onAddExpenseByVoice != null || onAddExpenseByCamera != null) &&
+        activeTab != 2 && activeTab != 3
+    val fabRotation by animateFloatAsState(
+        targetValue = if (isQuickCaptureExpanded && supportsQuickCaptureMenu) 45f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "fab_rotation"
+    )
 
     val glassWashBrush = remember(isNothing, isDark) {
         when {
@@ -244,8 +269,89 @@ fun FloatingBottomNavBar(
         )
     }
 
+    Box(modifier = modifier.fillMaxWidth()) {
+        androidx.activity.compose.BackHandler(enabled = isQuickCaptureExpanded && supportsQuickCaptureMenu) {
+            isQuickCaptureExpanded = false
+        }
+
+        AnimatedVisibility(
+            visible = isQuickCaptureExpanded && supportsQuickCaptureMenu,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (isDark || isNothing) 0.45f else 0.25f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { isQuickCaptureExpanded = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isQuickCaptureExpanded && supportsQuickCaptureMenu,
+            enter = fadeIn() + slideInVertically { it / 2 } + scaleIn(initialScale = 0.9f),
+            exit = fadeOut() + slideOutVertically { it / 2 } + scaleOut(targetScale = 0.9f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 14.dp, bottom = 88.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (onAddExpenseByCamera != null) {
+                    QuickCaptureMenuRow(
+                        label = "Camera / Invoice",
+                        icon = Icons.Default.CameraAlt,
+                        accentColor = accentColor,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isQuickCaptureExpanded = false
+                            onAddExpenseByCamera()
+                        }
+                    )
+                }
+                if (onAddExpenseByVoice != null) {
+                    QuickCaptureMenuRow(
+                        label = "Voice",
+                        icon = Icons.Default.Mic,
+                        accentColor = accentColor,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isQuickCaptureExpanded = false
+                            onAddExpenseByVoice()
+                        }
+                    )
+                }
+                if (onAddExpense != null) {
+                    QuickCaptureMenuRow(
+                        label = "New Transaction",
+                        icon = Icons.Default.Edit,
+                        accentColor = accentColor,
+                        isNothing = isNothing,
+                        isDark = isDark,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isQuickCaptureExpanded = false
+                            onAddExpense()
+                        }
+                    )
+                }
+            }
+        }
+
     Row(
-        modifier = modifier
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -419,9 +525,10 @@ fun FloatingBottomNavBar(
         if (hasInlineFab) {
             val fabShape = if (isNothing) RoundedCornerShape(18.dp) else CircleShape
             val fabIcon = if (activeTab == 2) Icons.AutoMirrored.Filled.CompareArrows else Icons.Default.Add
-            val fabDescription = when (activeTab) {
-                2 -> "Internal Transfer"
-                3 -> "Track Stock"
+            val fabDescription = when {
+                isQuickCaptureExpanded && supportsQuickCaptureMenu -> "Close Quick Capture Menu"
+                activeTab == 2 -> "Internal Transfer"
+                activeTab == 3 -> "Track Stock"
                 else -> "Add Expense"
             }
             Box(
@@ -442,7 +549,13 @@ fun FloatingBottomNavBar(
                         when (activeTab) {
                             2 -> onOpenTransfer?.invoke()
                             3 -> onAddStock?.invoke()
-                            else -> onAddExpense?.invoke()
+                            else -> {
+                                if (supportsQuickCaptureMenu) {
+                                    isQuickCaptureExpanded = !isQuickCaptureExpanded
+                                } else {
+                                    onAddExpense?.invoke()
+                                }
+                            }
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -451,7 +564,67 @@ fun FloatingBottomNavBar(
                     imageVector = fabIcon,
                     contentDescription = fabDescription,
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer { rotationZ = fabRotation }
+                )
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun QuickCaptureMenuRow(
+    label: String,
+    icon: ImageVector,
+    accentColor: Color,
+    isNothing: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(if (isNothing) 16.dp else 24.dp)
+    val bgColor = when {
+        isNothing -> Color(0xFF141414)
+        isDark -> Color(0xFF241E33)
+        else -> Color.White
+    }
+    val borderColor = if (isNothing) Color.White.copy(alpha = 0.2f) else accentColor.copy(alpha = 0.22f)
+    val textColor = if (isDark || isNothing) Color.White else MaterialTheme.colorScheme.onSurface
+
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = bgColor,
+        shadowElevation = if (isNothing) 6.dp else 10.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+        modifier = Modifier.height(48.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = if (isNothing) label.uppercase() else label,
+                fontSize = 13.sp,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(if (isNothing) RoundedCornerShape(12.dp) else CircleShape)
+                    .background(accentColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

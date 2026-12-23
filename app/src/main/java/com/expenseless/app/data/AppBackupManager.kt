@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 data class AppBackupSnapshot(
     val schemaVersion: Int = AppBackupManager.CURRENT_SCHEMA_VERSION,
-    val appVersion: String = "4.3.0",
+    val appVersion: String = "4.6.1",
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val cycleSetting: CycleSettingEntity? = null,
     val cards: List<CardEntity> = emptyList(),
@@ -25,12 +25,26 @@ data class AppBackupSnapshot(
     val taxMilestones: List<TaxMilestoneEntity> = emptyList(),
     val rentalProperties: List<RentalPropertyEntity> = emptyList(),
     val merchantRules: List<MerchantRuleEntity> = emptyList(),
-    val savedSearchFilters: List<SavedSearchFilterEntity> = emptyList()
+    val savedSearchFilters: List<SavedSearchFilterEntity> = emptyList(),
+    val receiptAttachments: List<ReceiptAttachmentEntity> = emptyList(),
+    val pendingBankDetections: List<PendingBankDetectionEntity> = emptyList(),
+    val categoryEnvelopes: List<CategoryEnvelopeEntity> = emptyList(),
+    val envelopeCycleSnapshots: List<EnvelopeCycleSnapshotEntity> = emptyList(),
+    val impulseItems: List<ImpulseItemEntity> = emptyList(),
+    val mileageEntries: List<MileageEntryEntity> = emptyList(),
+    val fxRatesCache: List<FxRateCacheEntity> = emptyList(),
+    val splitGroups: List<SplitGroupEntity> = emptyList(),
+    val splitParticipants: List<SplitParticipantEntity> = emptyList(),
+    val splitLedgerEntries: List<SplitLedgerEntryEntity> = emptyList(),
+    val statementImportBatches: List<StatementImportBatchEntity> = emptyList(),
+    val accountReconciliations: List<AccountReconciliationEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val savingsGoalContributions: List<SavingsGoalContributionEntity> = emptyList()
 )
 
 object AppBackupManager {
 
-    const val CURRENT_SCHEMA_VERSION = 15
+    const val CURRENT_SCHEMA_VERSION = 16
 
     fun exportJson(snapshot: AppBackupSnapshot): String {
         val sb = StringBuilder(4096)
@@ -302,6 +316,265 @@ object AppBackupManager {
                 "annualPropertyTax" to jsonNumber(prop.annualPropertyTax),
                 "annualInsurance" to jsonNumber(prop.annualInsurance),
                 "isActive" to prop.isActive.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "merchant_rules", snapshot.merchantRules) { r ->
+            listOf(
+                "id" to jsonString(r.id),
+                "name" to jsonString(r.name),
+                "matchField" to jsonString(r.matchField),
+                "matchMode" to jsonString(r.matchMode),
+                "pattern" to jsonString(r.pattern),
+                "targetCategoryId" to jsonNullableString(r.targetCategoryId),
+                "targetCardId" to jsonNullableString(r.targetCardId),
+                "targetTripTag" to jsonNullableString(r.targetTripTag),
+                "setIsNdf" to (r.setIsNdf?.toString() ?: "null"),
+                "priority" to r.priority.toString(),
+                "isEnabled" to r.isEnabled.toString(),
+                "matchCount" to r.matchCount.toString(),
+                "createdAtEpochMs" to r.createdAtEpochMs.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "saved_search_filters", snapshot.savedSearchFilters) { f ->
+            listOf(
+                "id" to jsonString(f.id),
+                "name" to jsonString(f.name),
+                "queryText" to jsonString(f.queryText),
+                "cardIdsCsv" to jsonString(f.cardIdsCsv),
+                "categoryIdsCsv" to jsonString(f.categoryIdsCsv),
+                "tripTag" to jsonNullableString(f.tripTag),
+                "ndfFilter" to jsonString(f.ndfFilter),
+                "minAmount" to jsonNullableDouble(f.minAmount),
+                "maxAmount" to jsonNullableDouble(f.maxAmount),
+                "startEpochDay" to (f.startEpochDay?.toString() ?: "null"),
+                "endEpochDay" to (f.endEpochDay?.toString() ?: "null"),
+                "sortOrder" to f.sortOrder.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "receipt_attachments", snapshot.receiptAttachments) { r ->
+            listOf(
+                "id" to jsonString(r.id),
+                "transactionId" to jsonNullableString(r.transactionId),
+                "splitGroupId" to jsonNullableString(r.splitGroupId),
+                "localFilePath" to jsonString(r.localFilePath),
+                "thumbnailPath" to jsonNullableString(r.thumbnailPath),
+                "mimeType" to jsonString(r.mimeType),
+                "fileSizeBytes" to r.fileSizeBytes.toString(),
+                "ocrSource" to jsonString(r.ocrSource),
+                "ocrRawText" to jsonString(r.ocrRawText),
+                "extractedMerchant" to jsonNullableString(r.extractedMerchant),
+                "extractedTotal" to jsonNullableDouble(r.extractedTotal),
+                "extractedVatTotal" to jsonNullableDouble(r.extractedVatTotal),
+                "createdAtEpochMs" to r.createdAtEpochMs.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "pending_bank_detections", snapshot.pendingBankDetections) { p ->
+            listOf(
+                "id" to jsonString(p.id),
+                "eventType" to jsonString(p.eventType),
+                "sourcePackage" to jsonString(p.sourcePackage),
+                "rawTitle" to jsonString(p.rawTitle),
+                "rawText" to jsonString(p.rawText),
+                "parsedAmount" to jsonNumber(p.parsedAmount),
+                "parsedCurrency" to jsonString(p.parsedCurrency),
+                "parsedMerchant" to jsonString(p.parsedMerchant),
+                "matchedCardId" to jsonNullableString(p.matchedCardId),
+                "matchedCategoryId" to jsonNullableString(p.matchedCategoryId),
+                "matchedIncomeEntryId" to jsonNullableString(p.matchedIncomeEntryId),
+                "detectedAtEpochMs" to p.detectedAtEpochMs.toString(),
+                "status" to jsonString(p.status),
+                "dedupKey" to jsonString(p.dedupKey)
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "category_envelopes", snapshot.categoryEnvelopes) { e ->
+            listOf(
+                "id" to jsonString(e.id),
+                "categoryId" to jsonString(e.categoryId),
+                "monthlyCap" to jsonNumber(e.monthlyCap),
+                "rolloverMode" to jsonString(e.rolloverMode),
+                "rolloverCap" to jsonNullableDouble(e.rolloverCap),
+                "sinkingTargetAmount" to jsonNullableDouble(e.sinkingTargetAmount),
+                "sinkingTargetDateEpochDay" to (e.sinkingTargetDateEpochDay?.toString() ?: "null"),
+                "sinkingLinkedAccountId" to jsonNullableString(e.sinkingLinkedAccountId),
+                "currentBalanceCarryover" to jsonNumber(e.currentBalanceCarryover),
+                "isActive" to e.isActive.toString(),
+                "sortOrder" to e.sortOrder.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "envelope_cycle_snapshots", snapshot.envelopeCycleSnapshots) { s ->
+            listOf(
+                "id" to jsonString(s.id),
+                "envelopeId" to jsonString(s.envelopeId),
+                "cycleStartEpochDay" to s.cycleStartEpochDay.toString(),
+                "cycleEndEpochDay" to s.cycleEndEpochDay.toString(),
+                "cycleLabel" to jsonString(s.cycleLabel),
+                "openingCarryover" to jsonNumber(s.openingCarryover),
+                "allocatedCap" to jsonNumber(s.allocatedCap),
+                "spentAmount" to jsonNumber(s.spentAmount),
+                "closingCarryover" to jsonNumber(s.closingCarryover),
+                "settledAtEpochMs" to s.settledAtEpochMs.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "impulse_items", snapshot.impulseItems) { i ->
+            listOf(
+                "id" to jsonString(i.id),
+                "title" to jsonString(i.title),
+                "estimatedAmount" to jsonNumber(i.estimatedAmount),
+                "categoryId" to jsonNullableString(i.categoryId),
+                "preferredCardId" to jsonNullableString(i.preferredCardId),
+                "merchantUrlOrNote" to jsonString(i.merchantUrlOrNote),
+                "reasonNote" to jsonString(i.reasonNote),
+                "coolingDays" to i.coolingDays.toString(),
+                "addedAtEpochDay" to i.addedAtEpochDay.toString(),
+                "unlockAtEpochDay" to i.unlockAtEpochDay.toString(),
+                "status" to jsonString(i.status),
+                "resolvedAtEpochDay" to (i.resolvedAtEpochDay?.toString() ?: "null"),
+                "linkedTransactionId" to jsonNullableString(i.linkedTransactionId)
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "mileage_entries", snapshot.mileageEntries) { m ->
+            listOf(
+                "id" to jsonString(m.id),
+                "dateEpochDay" to m.dateEpochDay.toString(),
+                "fiscalYear" to m.fiscalYear.toString(),
+                "origin" to jsonString(m.origin),
+                "destination" to jsonString(m.destination),
+                "isRoundTrip" to m.isRoundTrip.toString(),
+                "oneWayDistanceKm" to jsonNumber(m.oneWayDistanceKm),
+                "totalDistanceKm" to jsonNumber(m.totalDistanceKm),
+                "vehicleType" to jsonString(m.vehicleType),
+                "fiscalHorsepowerCv" to m.fiscalHorsepowerCv.toString(),
+                "isElectric" to m.isElectric.toString(),
+                "ytdKmBeforeEntry" to jsonNumber(m.ytdKmBeforeEntry),
+                "calculatedAmountEur" to jsonNumber(m.calculatedAmountEur),
+                "purposeNote" to jsonString(m.purposeNote),
+                "ndfBatchId" to jsonNullableString(m.ndfBatchId),
+                "linkedTransactionId" to jsonNullableString(m.linkedTransactionId),
+                "tripTag" to jsonNullableString(m.tripTag)
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "fx_rates_cache", snapshot.fxRatesCache) { fx ->
+            listOf(
+                "pairKey" to jsonString(fx.pairKey),
+                "rate" to jsonNumber(fx.rate),
+                "rateDateIso" to jsonString(fx.rateDateIso),
+                "fetchedAtEpochMs" to fx.fetchedAtEpochMs.toString(),
+                "source" to jsonString(fx.source)
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "split_groups", snapshot.splitGroups) { g ->
+            listOf(
+                "id" to jsonString(g.id),
+                "name" to jsonString(g.name),
+                "currency" to jsonString(g.currency),
+                "linkedTripTag" to jsonNullableString(g.linkedTripTag),
+                "defaultRatioMePercent" to jsonNumber(g.defaultRatioMePercent),
+                "createdAtEpochMs" to g.createdAtEpochMs.toString(),
+                "updatedAtEpochMs" to g.updatedAtEpochMs.toString(),
+                "originDeviceId" to jsonString(g.originDeviceId),
+                "isDeleted" to g.isDeleted.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "split_participants", snapshot.splitParticipants) { p ->
+            listOf(
+                "id" to jsonString(p.id),
+                "groupId" to jsonString(p.groupId),
+                "displayName" to jsonString(p.displayName),
+                "isSelf" to p.isSelf.toString(),
+                "defaultWeight" to jsonNumber(p.defaultWeight),
+                "updatedAtEpochMs" to p.updatedAtEpochMs.toString(),
+                "originDeviceId" to jsonString(p.originDeviceId),
+                "isDeleted" to p.isDeleted.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "split_ledger_entries", snapshot.splitLedgerEntries) { e ->
+            listOf(
+                "id" to jsonString(e.id),
+                "groupId" to jsonString(e.groupId),
+                "paidByParticipantId" to jsonString(e.paidByParticipantId),
+                "amount" to jsonNumber(e.amount),
+                "dateEpochDay" to e.dateEpochDay.toString(),
+                "title" to jsonString(e.title),
+                "splitMode" to jsonString(e.splitMode),
+                "sharesJson" to jsonString(e.sharesJson),
+                "linkedTransactionId" to jsonNullableString(e.linkedTransactionId),
+                "updatedAtEpochMs" to e.updatedAtEpochMs.toString(),
+                "originDeviceId" to jsonString(e.originDeviceId),
+                "isDeleted" to e.isDeleted.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "statement_import_batches", snapshot.statementImportBatches) { b ->
+            listOf(
+                "id" to jsonString(b.id),
+                "accountId" to jsonNullableString(b.accountId),
+                "cardId" to jsonNullableString(b.cardId),
+                "sourceFormat" to jsonString(b.sourceFormat),
+                "bankPreset" to jsonString(b.bankPreset),
+                "fileName" to jsonString(b.fileName),
+                "importedAtEpochMs" to b.importedAtEpochMs.toString(),
+                "rowCount" to b.rowCount.toString(),
+                "importedCount" to b.importedCount.toString(),
+                "mergedCount" to b.mergedCount.toString(),
+                "skippedCount" to b.skippedCount.toString(),
+                "statementStartEpochDay" to (b.statementStartEpochDay?.toString() ?: "null"),
+                "statementEndEpochDay" to (b.statementEndEpochDay?.toString() ?: "null"),
+                "statementClosingBalance" to jsonNullableDouble(b.statementClosingBalance)
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "account_reconciliations", snapshot.accountReconciliations) { r ->
+            listOf(
+                "id" to jsonString(r.id),
+                "accountId" to jsonString(r.accountId),
+                "statementDateEpochDay" to r.statementDateEpochDay.toString(),
+                "statementClosingBalance" to jsonNumber(r.statementClosingBalance),
+                "trackedBalanceAtClose" to jsonNumber(r.trackedBalanceAtClose),
+                "differenceAmount" to jsonNumber(r.differenceAmount),
+                "adjustmentTransactionId" to jsonNullableString(r.adjustmentTransactionId),
+                "reconciledAtEpochMs" to r.reconciledAtEpochMs.toString(),
+                "status" to jsonString(r.status)
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "savings_goals", snapshot.savingsGoals) { g ->
+            listOf(
+                "id" to jsonString(g.id),
+                "name" to jsonString(g.name),
+                "iconName" to jsonString(g.iconName),
+                "colorHex" to jsonString(g.colorHex),
+                "targetAmount" to jsonNumber(g.targetAmount),
+                "currentAmount" to jsonNumber(g.currentAmount),
+                "monthlyContributionTarget" to jsonNullableDouble(g.monthlyContributionTarget),
+                "targetDateEpochDay" to (g.targetDateEpochDay?.toString() ?: "null"),
+                "linkedAccountId" to jsonNullableString(g.linkedAccountId),
+                "assumedAnnualYieldPercent" to jsonNumber(g.assumedAnnualYieldPercent),
+                "isArchived" to g.isArchived.toString(),
+                "sortOrder" to g.sortOrder.toString(),
+                "createdAtEpochMs" to g.createdAtEpochMs.toString()
+            )
+        }
+        sb.append(",\n")
+        appendObjectArray(sb, "savings_goal_contributions", snapshot.savingsGoalContributions) { c ->
+            listOf(
+                "id" to jsonString(c.id),
+                "goalId" to jsonString(c.goalId),
+                "amount" to jsonNumber(c.amount),
+                "dateEpochDay" to c.dateEpochDay.toString(),
+                "note" to jsonString(c.note),
+                "linkedTransferId" to jsonNullableString(c.linkedTransferId)
             )
         }
         sb.append("\n}")
@@ -646,6 +919,273 @@ object AppBackupManager {
             emptyList()
         }
 
+        val merchantRules = root.arrayOfObjects("merchant_rules").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            MerchantRuleEntity(
+                id = id,
+                name = obj.stringOr("name", "Rule"),
+                matchField = obj.stringOr("matchField", "MERCHANT"),
+                matchMode = obj.stringOr("matchMode", "CONTAINS"),
+                pattern = obj.stringOr("pattern", ""),
+                targetCategoryId = obj.stringOrNull("targetCategoryId"),
+                targetCardId = obj.stringOrNull("targetCardId"),
+                targetTripTag = obj.stringOrNull("targetTripTag"),
+                setIsNdf = obj["setIsNdf"] as? Boolean,
+                priority = obj.intOr("priority", 100),
+                isEnabled = obj.booleanOr("isEnabled", true),
+                matchCount = obj.intOr("matchCount", 0),
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt)
+            )
+        }
+        val savedSearchFilters = root.arrayOfObjects("saved_search_filters").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SavedSearchFilterEntity(
+                id = id,
+                name = obj.stringOr("name", "Filter"),
+                queryText = obj.stringOr("queryText", ""),
+                cardIdsCsv = obj.stringOr("cardIdsCsv", ""),
+                categoryIdsCsv = obj.stringOr("categoryIdsCsv", ""),
+                tripTag = obj.stringOrNull("tripTag"),
+                ndfFilter = obj.stringOr("ndfFilter", "ALL"),
+                minAmount = obj.doubleOrNull("minAmount"),
+                maxAmount = obj.doubleOrNull("maxAmount"),
+                startEpochDay = obj.longOrNull("startEpochDay"),
+                endEpochDay = obj.longOrNull("endEpochDay"),
+                sortOrder = obj.intOr("sortOrder", 0)
+            )
+        }
+        val receiptAttachments = root.arrayOfObjects("receipt_attachments").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val path = obj.stringOrNull("localFilePath") ?: return@mapNotNull null
+            ReceiptAttachmentEntity(
+                id = id,
+                transactionId = obj.stringOrNull("transactionId"),
+                splitGroupId = obj.stringOrNull("splitGroupId"),
+                localFilePath = path,
+                thumbnailPath = obj.stringOrNull("thumbnailPath"),
+                mimeType = obj.stringOr("mimeType", "image/jpeg"),
+                fileSizeBytes = obj.longOr("fileSizeBytes", 0L),
+                ocrSource = obj.stringOr("ocrSource", "MLKIT"),
+                ocrRawText = obj.stringOr("ocrRawText", ""),
+                extractedMerchant = obj.stringOrNull("extractedMerchant"),
+                extractedTotal = obj.doubleOrNull("extractedTotal"),
+                extractedVatTotal = obj.doubleOrNull("extractedVatTotal"),
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt)
+            )
+        }
+        val pendingBankDetections = root.arrayOfObjects("pending_bank_detections").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            PendingBankDetectionEntity(
+                id = id,
+                eventType = obj.stringOr("eventType", "DEBIT"),
+                sourcePackage = obj.stringOr("sourcePackage", ""),
+                rawTitle = obj.stringOr("rawTitle", ""),
+                rawText = obj.stringOr("rawText", ""),
+                parsedAmount = obj.doubleOr("parsedAmount", 0.0),
+                parsedCurrency = obj.stringOr("parsedCurrency", "EUR"),
+                parsedMerchant = obj.stringOr("parsedMerchant", ""),
+                matchedCardId = obj.stringOrNull("matchedCardId"),
+                matchedCategoryId = obj.stringOrNull("matchedCategoryId"),
+                matchedIncomeEntryId = obj.stringOrNull("matchedIncomeEntryId"),
+                detectedAtEpochMs = obj.longOr("detectedAtEpochMs", exportedAt),
+                status = obj.stringOr("status", "PENDING"),
+                dedupKey = obj.stringOr("dedupKey", id)
+            )
+        }
+        val categoryEnvelopes = root.arrayOfObjects("category_envelopes").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val catId = obj.stringOrNull("categoryId") ?: return@mapNotNull null
+            CategoryEnvelopeEntity(
+                id = id,
+                categoryId = catId,
+                monthlyCap = obj.doubleOr("monthlyCap", 0.0),
+                rolloverMode = obj.stringOr("rolloverMode", "RESET_MONTHLY"),
+                rolloverCap = obj.doubleOrNull("rolloverCap"),
+                sinkingTargetAmount = obj.doubleOrNull("sinkingTargetAmount"),
+                sinkingTargetDateEpochDay = obj.longOrNull("sinkingTargetDateEpochDay"),
+                sinkingLinkedAccountId = obj.stringOrNull("sinkingLinkedAccountId"),
+                currentBalanceCarryover = obj.doubleOr("currentBalanceCarryover", 0.0),
+                isActive = obj.booleanOr("isActive", true),
+                sortOrder = obj.intOr("sortOrder", 0)
+            )
+        }
+        val envelopeCycleSnapshots = root.arrayOfObjects("envelope_cycle_snapshots").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val envId = obj.stringOrNull("envelopeId") ?: return@mapNotNull null
+            EnvelopeCycleSnapshotEntity(
+                id = id,
+                envelopeId = envId,
+                cycleStartEpochDay = obj.longOr("cycleStartEpochDay", 0L),
+                cycleEndEpochDay = obj.longOr("cycleEndEpochDay", 0L),
+                cycleLabel = obj.stringOr("cycleLabel", ""),
+                openingCarryover = obj.doubleOr("openingCarryover", 0.0),
+                allocatedCap = obj.doubleOr("allocatedCap", 0.0),
+                spentAmount = obj.doubleOr("spentAmount", 0.0),
+                closingCarryover = obj.doubleOr("closingCarryover", 0.0),
+                settledAtEpochMs = obj.longOr("settledAtEpochMs", exportedAt)
+            )
+        }
+        val impulseItems = root.arrayOfObjects("impulse_items").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            ImpulseItemEntity(
+                id = id,
+                title = obj.stringOr("title", ""),
+                estimatedAmount = obj.doubleOr("estimatedAmount", 0.0),
+                categoryId = obj.stringOrNull("categoryId"),
+                preferredCardId = obj.stringOrNull("preferredCardId"),
+                merchantUrlOrNote = obj.stringOr("merchantUrlOrNote", ""),
+                reasonNote = obj.stringOr("reasonNote", ""),
+                coolingDays = obj.intOr("coolingDays", 14),
+                addedAtEpochDay = obj.longOr("addedAtEpochDay", 0L),
+                unlockAtEpochDay = obj.longOr("unlockAtEpochDay", 0L),
+                status = obj.stringOr("status", "COOLING"),
+                resolvedAtEpochDay = obj.longOrNull("resolvedAtEpochDay"),
+                linkedTransactionId = obj.stringOrNull("linkedTransactionId")
+            )
+        }
+        val mileageEntries = root.arrayOfObjects("mileage_entries").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            MileageEntryEntity(
+                id = id,
+                dateEpochDay = obj.longOr("dateEpochDay", 0L),
+                fiscalYear = obj.intOr("fiscalYear", 2026),
+                origin = obj.stringOr("origin", ""),
+                destination = obj.stringOr("destination", ""),
+                isRoundTrip = obj.booleanOr("isRoundTrip", false),
+                oneWayDistanceKm = obj.doubleOr("oneWayDistanceKm", 0.0),
+                totalDistanceKm = obj.doubleOr("totalDistanceKm", 0.0),
+                vehicleType = obj.stringOr("vehicleType", "CAR"),
+                fiscalHorsepowerCv = obj.intOr("fiscalHorsepowerCv", 5),
+                isElectric = obj.booleanOr("isElectric", false),
+                ytdKmBeforeEntry = obj.doubleOr("ytdKmBeforeEntry", 0.0),
+                calculatedAmountEur = obj.doubleOr("calculatedAmountEur", 0.0),
+                purposeNote = obj.stringOr("purposeNote", ""),
+                ndfBatchId = obj.stringOrNull("ndfBatchId"),
+                linkedTransactionId = obj.stringOrNull("linkedTransactionId"),
+                tripTag = obj.stringOrNull("tripTag")
+            )
+        }
+        val fxRatesCache = root.arrayOfObjects("fx_rates_cache").mapNotNull { obj ->
+            val key = obj.stringOrNull("pairKey")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            FxRateCacheEntity(
+                pairKey = key,
+                rate = obj.doubleOr("rate", 1.0),
+                rateDateIso = obj.stringOr("rateDateIso", ""),
+                fetchedAtEpochMs = obj.longOr("fetchedAtEpochMs", exportedAt),
+                source = obj.stringOr("source", "FRANKFURTER_ECB")
+            )
+        }
+        val splitGroups = root.arrayOfObjects("split_groups").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SplitGroupEntity(
+                id = id,
+                name = obj.stringOr("name", "Group"),
+                currency = obj.stringOr("currency", "EUR"),
+                linkedTripTag = obj.stringOrNull("linkedTripTag"),
+                defaultRatioMePercent = obj.doubleOr("defaultRatioMePercent", 50.0),
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt),
+                updatedAtEpochMs = obj.longOr("updatedAtEpochMs", exportedAt),
+                originDeviceId = obj.stringOr("originDeviceId", "local"),
+                isDeleted = obj.booleanOr("isDeleted", false)
+            )
+        }
+        val splitParticipants = root.arrayOfObjects("split_participants").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val groupId = obj.stringOrNull("groupId") ?: return@mapNotNull null
+            SplitParticipantEntity(
+                id = id,
+                groupId = groupId,
+                displayName = obj.stringOr("displayName", ""),
+                isSelf = obj.booleanOr("isSelf", false),
+                defaultWeight = obj.doubleOr("defaultWeight", 1.0),
+                updatedAtEpochMs = obj.longOr("updatedAtEpochMs", exportedAt),
+                originDeviceId = obj.stringOr("originDeviceId", "local"),
+                isDeleted = obj.booleanOr("isDeleted", false)
+            )
+        }
+        val splitLedgerEntries = root.arrayOfObjects("split_ledger_entries").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val groupId = obj.stringOrNull("groupId") ?: return@mapNotNull null
+            SplitLedgerEntryEntity(
+                id = id,
+                groupId = groupId,
+                paidByParticipantId = obj.stringOr("paidByParticipantId", ""),
+                amount = obj.doubleOr("amount", 0.0),
+                dateEpochDay = obj.longOr("dateEpochDay", 0L),
+                title = obj.stringOr("title", ""),
+                splitMode = obj.stringOr("splitMode", "EQUAL"),
+                sharesJson = obj.stringOr("sharesJson", "{}"),
+                linkedTransactionId = obj.stringOrNull("linkedTransactionId"),
+                updatedAtEpochMs = obj.longOr("updatedAtEpochMs", exportedAt),
+                originDeviceId = obj.stringOr("originDeviceId", "local"),
+                isDeleted = obj.booleanOr("isDeleted", false)
+            )
+        }
+        val statementImportBatches = root.arrayOfObjects("statement_import_batches").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            StatementImportBatchEntity(
+                id = id,
+                accountId = obj.stringOrNull("accountId"),
+                cardId = obj.stringOrNull("cardId"),
+                sourceFormat = obj.stringOr("sourceFormat", "OFX"),
+                bankPreset = obj.stringOr("bankPreset", "AUTO"),
+                fileName = obj.stringOr("fileName", ""),
+                importedAtEpochMs = obj.longOr("importedAtEpochMs", exportedAt),
+                rowCount = obj.intOr("rowCount", 0),
+                importedCount = obj.intOr("importedCount", 0),
+                mergedCount = obj.intOr("mergedCount", 0),
+                skippedCount = obj.intOr("skippedCount", 0),
+                statementStartEpochDay = obj.longOrNull("statementStartEpochDay"),
+                statementEndEpochDay = obj.longOrNull("statementEndEpochDay"),
+                statementClosingBalance = obj.doubleOrNull("statementClosingBalance")
+            )
+        }
+        val accountReconciliations = root.arrayOfObjects("account_reconciliations").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val accountId = obj.stringOrNull("accountId") ?: return@mapNotNull null
+            AccountReconciliationEntity(
+                id = id,
+                accountId = accountId,
+                statementDateEpochDay = obj.longOr("statementDateEpochDay", 0L),
+                statementClosingBalance = obj.doubleOr("statementClosingBalance", 0.0),
+                trackedBalanceAtClose = obj.doubleOr("trackedBalanceAtClose", 0.0),
+                differenceAmount = obj.doubleOr("differenceAmount", 0.0),
+                adjustmentTransactionId = obj.stringOrNull("adjustmentTransactionId"),
+                reconciledAtEpochMs = obj.longOr("reconciledAtEpochMs", exportedAt),
+                status = obj.stringOr("status", "BALANCED")
+            )
+        }
+        val savingsGoals = root.arrayOfObjects("savings_goals").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SavingsGoalEntity(
+                id = id,
+                name = obj.stringOr("name", "Goal"),
+                iconName = obj.stringOr("iconName", "savings"),
+                colorHex = obj.stringOr("colorHex", "#10B981"),
+                targetAmount = obj.doubleOr("targetAmount", 0.0),
+                currentAmount = obj.doubleOr("currentAmount", 0.0),
+                monthlyContributionTarget = obj.doubleOrNull("monthlyContributionTarget"),
+                targetDateEpochDay = obj.longOrNull("targetDateEpochDay"),
+                linkedAccountId = obj.stringOrNull("linkedAccountId"),
+                assumedAnnualYieldPercent = obj.doubleOr("assumedAnnualYieldPercent", 0.0),
+                isArchived = obj.booleanOr("isArchived", false),
+                sortOrder = obj.intOr("sortOrder", 0),
+                createdAtEpochMs = obj.longOr("createdAtEpochMs", exportedAt)
+            )
+        }
+        val savingsGoalContributions = root.arrayOfObjects("savings_goal_contributions").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val goalId = obj.stringOrNull("goalId") ?: return@mapNotNull null
+            SavingsGoalContributionEntity(
+                id = id,
+                goalId = goalId,
+                amount = obj.doubleOr("amount", 0.0),
+                dateEpochDay = obj.longOr("dateEpochDay", 0L),
+                note = obj.stringOr("note", ""),
+                linkedTransferId = obj.stringOrNull("linkedTransferId")
+            )
+        }
+
         return AppBackupSnapshot(
             schemaVersion = schemaVersion,
             appVersion = appVersion,
@@ -665,7 +1205,23 @@ object AppBackupManager {
             incomeEntries = incomeEntries,
             netWorthSnapshots = netWorthSnapshots,
             taxMilestones = taxMilestones,
-            rentalProperties = rentalProperties
+            rentalProperties = rentalProperties,
+            merchantRules = merchantRules,
+            savedSearchFilters = savedSearchFilters,
+            receiptAttachments = receiptAttachments,
+            pendingBankDetections = pendingBankDetections,
+            categoryEnvelopes = categoryEnvelopes,
+            envelopeCycleSnapshots = envelopeCycleSnapshots,
+            impulseItems = impulseItems,
+            mileageEntries = mileageEntries,
+            fxRatesCache = fxRatesCache,
+            splitGroups = splitGroups,
+            splitParticipants = splitParticipants,
+            splitLedgerEntries = splitLedgerEntries,
+            statementImportBatches = statementImportBatches,
+            accountReconciliations = accountReconciliations,
+            savingsGoals = savingsGoals,
+            savingsGoalContributions = savingsGoalContributions
         )
     }
 

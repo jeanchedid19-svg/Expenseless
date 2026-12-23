@@ -52,16 +52,44 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Home Screen App Widget -->
+        <!-- Home Screen App Widget (Safe Daily Allowance) -->
         <receiver
             android:name=".widget.ExpenselessWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="Expenseless Safe Allowance">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.expenseless.app.ACTION_TOGGLE_WIDGET_PRIVACY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_expenseless_info" />
+        </receiver>
+
+        <!-- Category Envelopes Home Screen Widget -->
+        <receiver
+            android:name=".widget.EnvelopesWidgetProvider"
+            android:exported="true"
+            android:label="Expenseless Envelopes">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_expenseless_info" />
+                android:resource="@xml/widget_envelopes_info" />
+        </receiver>
+
+        <!-- Net Worth / Cycle Sparkline Home Screen Widget -->
+        <receiver
+            android:name=".widget.NetWorthSparklineWidgetProvider"
+            android:exported="true"
+            android:label="Expenseless Net Worth">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_net_worth_info" />
         </receiver>
 
         <!-- Daily Spending Summary Alarm & Reboot Rescheduler -->

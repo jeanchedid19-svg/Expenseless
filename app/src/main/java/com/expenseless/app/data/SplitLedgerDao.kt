@@ -37,4 +37,31 @@ interface SplitLedgerDao {
 
     @Update
     suspend fun updateEntry(entry: SplitLedgerEntryEntity)
+
+    @Query("SELECT * FROM split_groups ORDER BY updatedAtEpochMs DESC")
+    suspend fun getAllGroupsOnce(): List<SplitGroupEntity>
+
+    @Query("SELECT * FROM split_participants")
+    suspend fun getAllParticipantsOnce(): List<SplitParticipantEntity>
+
+    @Query("SELECT * FROM split_ledger_entries ORDER BY dateEpochDay DESC")
+    suspend fun getAllEntriesOnce(): List<SplitLedgerEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllGroups(groups: List<SplitGroupEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllParticipants(participants: List<SplitParticipantEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllEntries(entries: List<SplitLedgerEntryEntity>)
+
+    @Query("DELETE FROM split_groups")
+    suspend fun clearAllGroups()
+
+    @Query("DELETE FROM split_participants")
+    suspend fun clearAllParticipants()
+
+    @Query("DELETE FROM split_ledger_entries")
+    suspend fun clearAllEntries()
 }

@@ -15,4 +15,10 @@ interface FxRateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: FxRateCacheEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<FxRateCacheEntity>)
+
+    @Query("DELETE FROM fx_rates_cache")
+    suspend fun clearAll()
 }

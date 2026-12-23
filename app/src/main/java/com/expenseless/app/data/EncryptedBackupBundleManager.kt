@@ -1,6 +1,5 @@
 package com.expenseless.app.data
 
-import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -79,17 +78,20 @@ object EncryptedBackupBundleManager {
 
         val zipOut = ByteArrayOutputStream()
         ZipOutputStream(zipOut).use { zos ->
-            val manifest = JSONObject().apply {
-                put("formatVersion", 1)
-                put("appVersion", appVersion)
-                put("schemaVersion", schemaVersion)
-                put("createdAtEpochMs", System.currentTimeMillis())
-                put("receiptCount", existingReceipts.size)
-                put("encrypted", passphrase != null && passphrase.isNotEmpty())
-                put("sha256Checksum", sha256)
-            }
+            val safeAppVersion = appVersion.replace("\\", "\\\\").replace("\"", "\\\"")
+            val manifestJson = """
+                {
+                  "formatVersion": 1,
+                  "appVersion": "$safeAppVersion",
+                  "schemaVersion": $schemaVersion,
+                  "createdAtEpochMs": ${System.currentTimeMillis()},
+                  "receiptCount": ${existingReceipts.size},
+                  "encrypted": ${passphrase != null && passphrase.isNotEmpty()},
+                  "sha256Checksum": "$sha256"
+                }
+            """.trimIndent()
             zos.putNextEntry(ZipEntry("manifest.json"))
-            zos.write(manifest.toString(2).toByteArray(StandardCharsets.UTF_8))
+            zos.write(manifestJson.toByteArray(StandardCharsets.UTF_8))
             zos.closeEntry()
 
             zos.putNextEntry(ZipEntry("backup.json"))
@@ -152,15 +154,21 @@ object EncryptedBackupBundleManager {
                             val out = readBounded(zis, 1024L * 1024L)
                             totalExtractedBytes += out.size
                             runCatching {
-                                val obj = JSONObject(String(out, StandardCharsets.UTF_8))
+                                val raw = String(out, StandardCharsets.UTF_8)
+                                fun strField(key: String, default: String): String =
+                                    Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(raw)?.groupValues?.get(1) ?: default
+                                fun longField(key: String, default: Long): Long =
+                                    Regex("\"$key\"\\s*:\\s*(\\d+)").find(raw)?.groupValues?.get(1)?.toLongOrNull() ?: default
+                                fun boolField(key: String, default: Boolean): Boolean =
+                                    Regex("\"$key\"\\s*:\\s*(true|false)").find(raw)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: default
                                 manifest = BundleManifest(
-                                    formatVersion = obj.optInt("formatVersion", 1),
-                                    appVersion = obj.optString("appVersion", "unknown"),
-                                    schemaVersion = obj.optInt("schemaVersion", 0),
-                                    createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L),
-                                    receiptCount = obj.optInt("receiptCount", 0),
-                                    encrypted = obj.optBoolean("encrypted", false),
-                                    sha256Checksum = obj.optString("sha256Checksum", "")
+                                    formatVersion = longField("formatVersion", 1L).toInt(),
+                                    appVersion = strField("appVersion", "unknown"),
+                                    schemaVersion = longField("schemaVersion", 0L).toInt(),
+                                    createdAtEpochMs = longField("createdAtEpochMs", 0L),
+                                    receiptCount = longField("receiptCount", 0L).toInt(),
+                                    encrypted = boolField("encrypted", false),
+                                    sha256Checksum = strField("sha256Checksum", "")
                                 )
                             }
                         }

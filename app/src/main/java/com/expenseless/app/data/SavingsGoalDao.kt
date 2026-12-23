@@ -29,4 +29,19 @@ interface SavingsGoalDao {
 
     @Query("UPDATE savings_goals SET currentAmount = currentAmount + :delta WHERE id = :goalId")
     suspend fun addContributionAmount(goalId: String, delta: Double)
+
+    @Query("SELECT * FROM savings_goal_contributions ORDER BY dateEpochDay DESC")
+    suspend fun getAllContributionsOnce(): List<SavingsGoalContributionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllGoals(goals: List<SavingsGoalEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllContributions(contributions: List<SavingsGoalContributionEntity>)
+
+    @Query("DELETE FROM savings_goals")
+    suspend fun clearAllGoals()
+
+    @Query("DELETE FROM savings_goal_contributions")
+    suspend fun clearAllContributions()
 }

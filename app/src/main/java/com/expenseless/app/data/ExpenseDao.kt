@@ -102,6 +102,18 @@ interface ExpenseDao {
     @Query("SELECT * FROM transactions ORDER BY dateEpochDay DESC, id DESC")
     suspend fun getAllTransactionEntitiesOnce(): List<TransactionEntity>
 
+    @Query("DELETE FROM transactions WHERE id IN (:ids)")
+    suspend fun deleteTransactionsByIds(ids: List<String>)
+
+    @Query("UPDATE transactions SET categoryId = :categoryId WHERE id IN (:ids)")
+    suspend fun bulkUpdateCategory(ids: List<String>, categoryId: String?)
+
+    @Query("UPDATE transactions SET tripTag = :tripTag WHERE id IN (:ids)")
+    suspend fun bulkUpdateTripTag(ids: List<String>, tripTag: String?)
+
+    @Query("UPDATE transactions SET isNdf = :isNdf, ndfStatus = :ndfStatus WHERE id IN (:ids)")
+    suspend fun bulkUpdateNdfStatus(ids: List<String>, isNdf: Boolean, ndfStatus: String)
+
     @Query("DELETE FROM transactions")
     suspend fun deleteAllTransactions()
 

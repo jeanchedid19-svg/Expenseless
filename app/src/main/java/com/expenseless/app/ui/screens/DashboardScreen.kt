@@ -147,6 +147,41 @@ fun DashboardScreen(
     val isNothing = LocalIsNothingTheme.current
     @Suppress("UNUSED_VARIABLE")
     val activeCurrency = LocalCurrencySymbol.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences(com.expenseless.app.data.PreferencesKeys.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+    }
+    var layoutConfig by remember {
+        mutableStateOf(
+            com.expenseless.app.domain.DashboardLayoutConfig.fromJson(
+                prefs.getString(com.expenseless.app.data.PreferencesKeys.DASHBOARD_LAYOUT_JSON, null)
+            )
+        )
+    }
+    var showCustomizer by remember { mutableStateOf(false) }
+    var showCalendarSheet by remember { mutableStateOf(false) }
+    var showGoalsSheet by remember { mutableStateOf(false) }
+    var showRulesSheet by remember { mutableStateOf(false) }
+
+    if (showCustomizer) {
+        com.expenseless.app.ui.sheets.OverviewCustomizerSheet(
+            config = layoutConfig,
+            onConfigChange = { next ->
+                layoutConfig = next
+                prefs.edit().putString(com.expenseless.app.data.PreferencesKeys.DASHBOARD_LAYOUT_JSON, next.toJson()).apply()
+            },
+            onDismiss = { showCustomizer = false }
+        )
+    }
+    if (showCalendarSheet) {
+        com.expenseless.app.ui.sheets.BillCalendarSheet(onDismiss = { showCalendarSheet = false })
+    }
+    if (showGoalsSheet) {
+        com.expenseless.app.ui.sheets.SavingsGoalsSheet(onDismiss = { showGoalsSheet = false })
+    }
+    if (showRulesSheet) {
+        com.expenseless.app.ui.sheets.MerchantRulesSheetHost(onDismiss = { showRulesSheet = false })
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -167,123 +202,139 @@ fun DashboardScreen(
             )
         }
 
-        item(key = "budget_hero") {
-            BudgetHeroCard(summary = summary)
-        }
-
-        item(key = "cycle_highlights") {
-            CycleHighlightsStrip(summary = summary)
-        }
-
-        item(key = "category_donut") {
-            CategoryDonutSection(
-                categoryBreakdowns = summary.categoryBreakdowns,
-                isDark = isDark,
-                onDrillDownToCategory = onDrillDownToCategory
-            )
-        }
-
-        item(key = "quick_tools_rail") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isNothing) "QUICK TOOLS" else "Quick Tools",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isNothing) "ALL HUBS ›" else "All hubs ›",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { onOpenHubs() }
-                    )
+        layoutConfig.sections.filter { it.visible }.forEach { sectionConfig ->
+            when (sectionConfig.id) {
+                com.expenseless.app.domain.DashboardSectionId.HERO_BUDGET -> {
+                    item(key = "budget_hero") {
+                        BudgetHeroCard(summary = summary)
+                    }
                 }
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "GEMINI AI" else "Gemini AI",
-                            accent = if (isNothing) NothingRed else WarmViolet,
-                            isNothing = isNothing,
-                            onClick = onOpenGeminiAdvisor
-                        )
+                com.expenseless.app.domain.DashboardSectionId.KPI_HIGHLIGHTS -> {
+                    item(key = "cycle_highlights") {
+                        CycleHighlightsStrip(summary = summary)
                     }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "SUMMARY" else "Daily Summary",
-                            accent = if (isNothing) Color.White else WarmAmber,
-                            isNothing = isNothing,
-                            onClick = onOpenDailySummary
-                        )
-                    }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "ENVELOPES" else "Envelopes",
-                            accent = if (isNothing) Color.White else WarmEmerald,
-                            isNothing = isNothing,
-                            onClick = onOpenHubs
-                        )
-                    }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "PAY IN X" else "Pay in X",
-                            accent = if (isNothing) NothingRed else WarmCoral,
-                            isNothing = isNothing,
-                            onClick = onOpenInstallmentHub
-                        )
-                    }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "SUBS" else "Subscriptions",
-                            accent = if (isNothing) Color.White else WarmViolet,
-                            isNothing = isNothing,
-                            onClick = onOpenSubscriptionHub
-                        )
-                    }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "TRIPS" else "Trips",
-                            accent = if (isNothing) Color.White else WarmAmber,
-                            isNothing = isNothing,
-                            onClick = onOpenTripHub
-                        )
-                    }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "NDF" else "Work Expenses",
-                            accent = if (isNothing) Color.White else WarmTeal,
-                            isNothing = isNothing,
-                            onClick = onOpenNdfHub
-                        )
-                    }
-                    item {
-                        QuickToolChip(
-                            label = if (isNothing) "LOANS" else "Loans",
-                            accent = if (isNothing) Color.White else WarmIndigo,
-                            isNothing = isNothing,
-                            onClick = onOpenLoanHub
+                }
+                com.expenseless.app.domain.DashboardSectionId.CATEGORY_DONUT -> {
+                    item(key = "category_donut") {
+                        CategoryDonutSection(
+                            categoryBreakdowns = summary.categoryBreakdowns,
+                            isDark = isDark,
+                            onDrillDownToCategory = onDrillDownToCategory
                         )
                     }
                 }
-            }
-        }
+                com.expenseless.app.domain.DashboardSectionId.QUICK_TOOLS -> {
+                    item(key = "quick_tools_rail") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isNothing) "QUICK TOOLS" else "Quick Tools",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isNothing) "CUSTOMIZE" else "Customize",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.clickable { showCustomizer = true }
+                                    )
+                                    Text(
+                                        text = if (isNothing) "ALL HUBS ›" else "All hubs ›",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable { onOpenHubs() }
+                                    )
+                                }
+                            }
 
-        if (!isSetupChecklistDismissed && setupChecklistSummary.items.isNotEmpty()) {
-            item(key = "setup_checklist_card") {
-                SetupChecklistCard(
-                    summary = setupChecklistSummary,
-                    isNothing = isNothing,
-                    onDismiss = onDismissSetupChecklist,
-                    onItemClick = onSetupChecklistItemClick
-                )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                layoutConfig.pinnedQuickTools.forEach { tool ->
+                                    item(key = tool.name) {
+                                        val (label, accent, action) = when (tool) {
+                                            com.expenseless.app.domain.QuickToolId.NDF ->
+                                                Triple(if (isNothing) "NDF" else "Work Expenses", if (isNothing) Color.White else WarmTeal, onOpenNdfHub)
+                                            com.expenseless.app.domain.QuickToolId.SPLIT_IN_X ->
+                                                Triple(if (isNothing) "PAY IN X" else "Pay in X", if (isNothing) NothingRed else WarmCoral, onOpenInstallmentHub)
+                                            com.expenseless.app.domain.QuickToolId.ENVELOPES ->
+                                                Triple(if (isNothing) "ENVELOPES" else "Envelopes", if (isNothing) Color.White else WarmEmerald, onOpenHubs)
+                                            com.expenseless.app.domain.QuickToolId.WHAT_IF ->
+                                                Triple(if (isNothing) "WHAT-IF" else "What-If", if (isNothing) Color.White else WarmViolet, onOpenHubs)
+                                            com.expenseless.app.domain.QuickToolId.COOL_OFF ->
+                                                Triple(if (isNothing) "COOL-OFF" else "Cool-Off", if (isNothing) Color.White else WarmAmber, onOpenHubs)
+                                            com.expenseless.app.domain.QuickToolId.SPLITS ->
+                                                Triple(if (isNothing) "SPLITS" else "Splits", if (isNothing) Color.White else WarmIndigo, onOpenHubs)
+                                            com.expenseless.app.domain.QuickToolId.MILEAGE ->
+                                                Triple(if (isNothing) "MILEAGE" else "Mileage", if (isNothing) Color.White else WarmTeal, onOpenHubs)
+                                            com.expenseless.app.domain.QuickToolId.FX ->
+                                                Triple(if (isNothing) "FX" else "Travel FX", if (isNothing) Color.White else WarmAmber, onOpenTripHub)
+                                            com.expenseless.app.domain.QuickToolId.CALENDAR ->
+                                                Triple(if (isNothing) "CALENDAR" else "Calendar", if (isNothing) NothingRed else WarmIndigo) { showCalendarSheet = true }
+                                            com.expenseless.app.domain.QuickToolId.GOALS ->
+                                                Triple(if (isNothing) "GOALS" else "Goals", if (isNothing) Color.White else WarmEmerald) { showGoalsSheet = true }
+                                            com.expenseless.app.domain.QuickToolId.RULES ->
+                                                Triple(if (isNothing) "RULES" else "Rules", if (isNothing) Color.White else WarmViolet) { showRulesSheet = true }
+                                        }
+                                        QuickToolChip(
+                                            label = label,
+                                            accent = accent,
+                                            isNothing = isNothing,
+                                            onClick = action
+                                        )
+                                    }
+                                }
+                                item(key = "gemini_ai_shortcut") {
+                                    QuickToolChip(
+                                        label = if (isNothing) "GEMINI AI" else "Gemini AI",
+                                        accent = if (isNothing) NothingRed else WarmViolet,
+                                        isNothing = isNothing,
+                                        onClick = onOpenGeminiAdvisor
+                                    )
+                                }
+                                item(key = "daily_summary_shortcut") {
+                                    QuickToolChip(
+                                        label = if (isNothing) "SUMMARY" else "Daily Summary",
+                                        accent = if (isNothing) Color.White else WarmAmber,
+                                        isNothing = isNothing,
+                                        onClick = onOpenDailySummary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                com.expenseless.app.domain.DashboardSectionId.SETUP_CHECKLIST -> {
+                    if (!isSetupChecklistDismissed && setupChecklistSummary.items.isNotEmpty()) {
+                        item(key = "setup_checklist_card") {
+                            SetupChecklistCard(
+                                summary = setupChecklistSummary,
+                                isNothing = isNothing,
+                                onDismiss = onDismissSetupChecklist,
+                                onItemClick = onSetupChecklistItemClick
+                            )
+                        }
+                    }
+                }
+                com.expenseless.app.domain.DashboardSectionId.CARD_SPEND -> {
+                    item(key = "card_spend") {
+                        CardSpendSection(
+                            cardBreakdowns = summary.cardBreakdowns,
+                            isDark = isDark
+                        )
+                    }
+                }
             }
         }
 
@@ -362,13 +413,6 @@ fun DashboardScreen(
                     onOptimizeSubscription = onOptimizeSubscription
                 )
             }
-        }
-
-        item(key = "card_spend") {
-            CardSpendSection(
-                cardBreakdowns = summary.cardBreakdowns,
-                isDark = isDark
-            )
         }
 
         item(key = "bottom_spacer") {

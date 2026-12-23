@@ -72,6 +72,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.room.withTransaction
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1261,6 +1262,41 @@ fun SettingsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
+                    val settingsContext = androidx.compose.ui.platform.LocalContext.current
+                    val settingsPrefs = remember(settingsContext) {
+                        settingsContext.getSharedPreferences(com.expenseless.app.data.PreferencesKeys.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    }
+                    var geminiVoiceOptIn by remember {
+                        mutableStateOf(
+                            settingsPrefs.getBoolean(com.expenseless.app.data.PreferencesKeys.GEMINI_VOICE_ENABLED, true)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isNothing) "GEMINI NATIVE AUDIO VOICE" else "Gemini Native Audio Voice Entry",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Short audio clips are sent to Google AI Studio and deleted immediately after parsing. Off = Android speech fallback.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = geminiVoiceOptIn,
+                            onCheckedChange = { enabled ->
+                                geminiVoiceOptIn = enabled
+                                settingsPrefs.edit().putBoolean(com.expenseless.app.data.PreferencesKeys.GEMINI_VOICE_ENABLED, enabled).apply()
+                            }
+                        )
+                    }
+
                     Text(
                         text = if (isNothing) "THINKING LEVEL" else "Thinking level",
                         style = MaterialTheme.typography.labelSmall,
@@ -1964,6 +2000,13 @@ fun SettingsSheet(
                 }
             }
 
+            // v4.6.1: Encrypted ZIP (.exbak) Backup Bundle, Merchant Rules & Widgets/Automation Hub
+            SettingsV461ExtrasCard(
+                isNothing = isNothing,
+                buttonCorner = buttonCorner,
+                buttonFont = buttonFont
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2537,4 +2580,437 @@ private fun ThemeOptionCard(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsV461ExtrasCard(
+    isNothing: Boolean,
+    buttonCorner: androidx.compose.ui.unit.Dp,
+    buttonFont: FontFamily
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember(context) {
+        context.getSharedPreferences(com.expenseless.app.data.PreferencesKeys.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+    }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var showEncryptDialog by remember { mutableStateOf(false) }
+    var showRestorePassDialog by remember { mutableStateOf(false) }
+    var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var passphrase by remember { mutableStateOf("") }
+    var passphraseConfirm by remember { mutableStateOf("") }
+    var includeReceipts by remember { mutableStateOf(true) }
+    var showMerchantRulesSheet by remember { mutableStateOf(false) }
+    var activeRuleCount by remember { mutableStateOf(0) }
+    var maskWidgets by remember { mutableStateOf(prefs.getBoolean(com.expenseless.app.data.PreferencesKeys.WIDGET_MASK_AMOUNTS, false)) }
+    var sparklineMetric by remember { mutableStateOf(prefs.getString(com.expenseless.app.data.PreferencesKeys.WIDGET_SPARKLINE_METRIC, "NET_WORTH") ?: "NET_WORTH") }
+    var showUris by remember { mutableStateOf(false) }
+
+    val receiptsDir = remember(context) { java.io.File(context.filesDir, "receipts") }
+    val receiptStats = remember(receiptsDir, statusText) {
+        val files = receiptsDir.listFiles()?.filter { it.isFile } ?: emptyList()
+        val totalMb = files.sumOf { it.length() } / (1024.0 * 1024.0)
+        files.size to String.format(Locale.US, "%.1f MB", totalMb)
+    }
+
+    LaunchedEffect(showMerchantRulesSheet) {
+        activeRuleCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.expenseless.app.data.AppDatabase.getInstance(context).merchantRuleDao().getAll().count { it.isEnabled }
+        }
+    }
+
+    if (showMerchantRulesSheet) {
+        com.expenseless.app.ui.sheets.MerchantRulesSheetHost(onDismiss = { showMerchantRulesSheet = false })
+    }
+
+    val exportExbakLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val pwdChars = passphrase.toCharArray().takeIf { it.isNotEmpty() }
+                try {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val db = com.expenseless.app.data.AppDatabase.getInstance(context)
+                        val dao = db.expenseDao()
+                        val snapshot = com.expenseless.app.data.AppBackupSnapshot(
+                            cycleSetting = dao.getCycleSettingOnce(),
+                            cards = dao.getAllCardsOnce(),
+                            categories = dao.getAllCategoriesOnce(),
+                            installmentPlans = dao.getAllInstallmentPlansOnce(),
+                            installmentSlices = dao.getAllInstallmentSlicesOnce(),
+                            subscriptions = dao.getAllSubscriptionsOnce(),
+                            loans = dao.getAllLoansOnce(),
+                            transactions = dao.getAllTransactionEntitiesOnce(),
+                            incomeSources = dao.getAllIncomeSourcesOnce(),
+                            trackedStocks = dao.getAllTrackedStocksOnce(),
+                            accounts = dao.getAllAccountsOnce(),
+                            accountTransfers = dao.getAllAccountTransfersOnce(),
+                            incomeEntries = dao.getAllIncomeEntriesOnce(),
+                            netWorthSnapshots = dao.getAllNetWorthSnapshotsOnce(),
+                            taxMilestones = dao.getAllTaxMilestonesOnce(),
+                            rentalProperties = dao.getAllRentalPropertiesOnce(),
+                            merchantRules = db.merchantRuleDao().getAll(),
+                            savedSearchFilters = db.savedFilterDao().getAll(),
+                            receiptAttachments = db.receiptDao().getAllOnce(),
+                            pendingBankDetections = db.pendingDetectionDao().getAllOnce(),
+                            categoryEnvelopes = db.envelopeDao().getAllOnce(),
+                            envelopeCycleSnapshots = db.envelopeDao().getAllSnapshotsOnce(),
+                            impulseItems = db.impulseDao().getAllOnce(),
+                            mileageEntries = db.mileageDao().getAllOnce(),
+                            fxRatesCache = db.fxRateDao().getAllOnce(),
+                            splitGroups = db.splitLedgerDao().getAllGroupsOnce(),
+                            splitParticipants = db.splitLedgerDao().getAllParticipantsOnce(),
+                            splitLedgerEntries = db.splitLedgerDao().getAllEntriesOnce(),
+                            statementImportBatches = db.statementImportDao().getBatchesOnce(),
+                            accountReconciliations = db.statementImportDao().getAllReconciliationsOnce(),
+                            savingsGoals = db.savingsGoalDao().getAllGoalsOnce(),
+                            savingsGoalContributions = db.savingsGoalDao().getAllContributionsOnce()
+                        )
+                        val json = com.expenseless.app.data.AppBackupManager.exportJson(snapshot)
+                        val receiptFiles = if (includeReceipts) {
+                            receiptsDir.listFiles()?.filter { it.isFile } ?: emptyList()
+                        } else emptyList()
+                        val bytes = com.expenseless.app.data.EncryptedBackupBundleManager.createBundle(
+                            backupJson = json,
+                            receiptFiles = receiptFiles,
+                            appVersion = "4.6.1",
+                            schemaVersion = com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION,
+                            passphrase = pwdChars
+                        )
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        bytes.size
+                    }
+                    statusText = "Saved .exbak bundle (${result / 1024} KB)"
+                } catch (e: Exception) {
+                    statusText = "Export failed: ${e.message}"
+                } finally {
+                    pwdChars?.fill('\u0000')
+                    passphrase = ""
+                    passphraseConfirm = ""
+                }
+            }
+        }
+    }
+
+    val importExbakLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } ?: return@launch
+                if (com.expenseless.app.data.EncryptedBackupBundleManager.isEncryptedBundle(bytes)) {
+                    pendingRestoreBytes = bytes
+                    passphrase = ""
+                    showRestorePassDialog = true
+                } else {
+                    try {
+                        val json = if (com.expenseless.app.data.EncryptedBackupBundleManager.isZipBundle(bytes)) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.expenseless.app.data.EncryptedBackupBundleManager.unpackBundle(bytes, receiptsDir, null).backupJson
+                            }
+                        } else String(bytes, Charsets.UTF_8)
+                        val parsed = com.expenseless.app.data.AppBackupManager.importJson(json)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            restoreFullSnapshotToDb(context, parsed)
+                        }
+                        statusText = "Restored backup v${parsed.schemaVersion} (${parsed.transactions.size} tx, ${parsed.savingsGoals.size} goals)"
+                    } catch (e: Exception) {
+                        statusText = "Restore failed: ${e.message}"
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEncryptDialog) {
+        AlertDialog(
+            onDismissRequest = { showEncryptDialog = false },
+            title = { Text("Export .exbak Bundle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = includeReceipts, onCheckedChange = { includeReceipts = it })
+                        Text("Include receipts (${receiptStats.first} files · ${receiptStats.second})", style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedTextField(
+                        value = passphrase,
+                        onValueChange = { passphrase = it },
+                        label = { Text("Passphrase (optional, AES-256-GCM)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = passphraseConfirm,
+                        onValueChange = { passphraseConfirm = it },
+                        label = { Text("Confirm passphrase") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (passphrase.isNotEmpty()) {
+                        val strength = when {
+                            passphrase.length >= 12 -> "Strong"
+                            passphrase.length >= 8 -> "Medium"
+                            else -> "Weak"
+                        }
+                        Text("Strength: $strength · Lost passphrases cannot be recovered.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (passphrase != passphraseConfirm) {
+                            statusText = "Passphrases do not match"
+                            return@Button
+                        }
+                        showEncryptDialog = false
+                        exportExbakLauncher.launch("expenseless_backup_v4.6.1.exbak")
+                    }
+                ) { Text("Export") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEncryptDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRestorePassDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestorePassDialog = false },
+            title = { Text("Decrypt .exbak Backup") },
+            text = {
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = { Text("Backup passphrase") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val bytes = pendingRestoreBytes ?: return@Button
+                    val pwdChars = passphrase.toCharArray()
+                    showRestorePassDialog = false
+                    scope.launch {
+                        try {
+                            val unpacked = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.expenseless.app.data.EncryptedBackupBundleManager.unpackBundle(bytes, receiptsDir, pwdChars)
+                            }
+                            val parsed = com.expenseless.app.data.AppBackupManager.importJson(unpacked.backupJson)
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                restoreFullSnapshotToDb(context, parsed)
+                            }
+                            statusText = "Restored v${parsed.schemaVersion}: ${parsed.transactions.size} tx, ${unpacked.restoredReceiptFiles} receipts"
+                        } catch (e: Exception) {
+                            statusText = "Decrypt failed: ${e.message}"
+                        } finally {
+                            pwdChars.fill('\u0000')
+                            passphrase = ""
+                            pendingRestoreBytes = null
+                        }
+                    }
+                }) { Text("Unlock") }
+            },
+            dismissButton = { TextButton(onClick = { showRestorePassDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Encrypted ZIP Backup (.exbak)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { showEncryptDialog = true },
+                shape = RoundedCornerShape(buttonCorner),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (isNothing) "EXPORT .EXBAK" else "Export .exbak", fontFamily = buttonFont, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { importExbakLauncher.launch(arrayOf("*/*")) },
+                shape = RoundedCornerShape(buttonCorner),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (isNothing) "CHECK .EXBAK" else "Restore .exbak", fontFamily = buttonFont, maxLines = 1)
+            }
+        }
+        Text(
+            text = "Receipts folder: ${receiptStats.first} files · ${receiptStats.second} · Backup schema v${com.expenseless.app.data.AppBackupManager.CURRENT_SCHEMA_VERSION} (32 tables)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        statusText?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+
+        // Merchant Rules Shortcut
+        OutlinedButton(
+            onClick = { showMerchantRulesSheet = true },
+            shape = RoundedCornerShape(buttonCorner),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (isNothing) "MERCHANT RULES ($activeRuleCount ACTIVE)" else "Merchant Rules ($activeRuleCount active)", fontFamily = buttonFont)
+        }
+
+        // Widgets & Automation Hub
+        Text(
+            text = if (isNothing) "WIDGETS & AUTOMATION" else "Widgets & Automation",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold
+        )
+        val pinWidget: (Class<*>) -> Unit = { cls ->
+            val mgr = android.appwidget.AppWidgetManager.getInstance(context)
+            if (mgr.isRequestPinAppWidgetSupported) {
+                mgr.requestPinAppWidget(android.content.ComponentName(context, cls), null, null)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = false, onClick = { pinWidget(com.expenseless.app.widget.ExpenselessWidgetProvider::class.java) }, label = { Text("+ Safe Allowance") })
+            FilterChip(selected = false, onClick = { pinWidget(com.expenseless.app.widget.QuickLogWidgetProvider::class.java) }, label = { Text("+ Quick-Log") })
+            FilterChip(selected = false, onClick = { pinWidget(com.expenseless.app.widget.EnvelopesWidgetProvider::class.java) }, label = { Text("+ Envelopes") })
+            FilterChip(selected = false, onClick = { pinWidget(com.expenseless.app.widget.NetWorthSparklineWidgetProvider::class.java) }, label = { Text("+ Net Worth") })
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Mask amounts on home widgets", style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = maskWidgets,
+                onCheckedChange = {
+                    maskWidgets = it
+                    prefs.edit().putBoolean(com.expenseless.app.data.PreferencesKeys.WIDGET_MASK_AMOUNTS, it).apply()
+                    com.expenseless.app.widget.WidgetCoordinator.updateAllWidgets(context)
+                }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = sparklineMetric == "NET_WORTH",
+                onClick = {
+                    sparklineMetric = "NET_WORTH"
+                    prefs.edit().putString(com.expenseless.app.data.PreferencesKeys.WIDGET_SPARKLINE_METRIC, "NET_WORTH").apply()
+                    com.expenseless.app.widget.WidgetCoordinator.updateAllWidgets(context)
+                },
+                label = { Text("Sparkline: Net Worth") }
+            )
+            FilterChip(
+                selected = sparklineMetric == "CYCLE_SPEND",
+                onClick = {
+                    sparklineMetric = "CYCLE_SPEND"
+                    prefs.edit().putString(com.expenseless.app.data.PreferencesKeys.WIDGET_SPARKLINE_METRIC, "CYCLE_SPEND").apply()
+                    com.expenseless.app.widget.WidgetCoordinator.updateAllWidgets(context)
+                },
+                label = { Text("Cycle Spend") }
+            )
+        }
+        TextButton(onClick = { showUris = !showUris }) {
+            Text(if (showUris) "Hide Routine URIs" else "Show Tasker / Routine URIs")
+        }
+        if (showUris) {
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            listOf(
+                "com.expenseless.app://quick-add?amount=15&place=Lunch",
+                "com.expenseless.app://voice-add",
+                "com.expenseless.app://scan-receipt",
+                "com.expenseless.app://travel-fx?enabled=true",
+                "com.expenseless.app://calendar"
+            ).forEach { uri ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(uri, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), maxLines = 1)
+                    TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(uri)) }) { Text("Copy") }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun restoreFullSnapshotToDb(
+    context: android.content.Context,
+    snapshot: com.expenseless.app.data.AppBackupSnapshot
+) {
+    val db = com.expenseless.app.data.AppDatabase.getInstance(context)
+    val dao = db.expenseDao()
+    db.withTransaction {
+        snapshot.cycleSetting?.let { dao.upsertCycleSetting(it) }
+        if (snapshot.accounts.isNotEmpty()) {
+            dao.deleteAllAccounts()
+            dao.insertAccounts(snapshot.accounts)
+        }
+        if (snapshot.cards.isNotEmpty()) {
+            dao.deleteAllCards()
+            dao.insertCards(snapshot.cards)
+        }
+        if (snapshot.categories.isNotEmpty()) {
+            dao.deleteAllCategories()
+            dao.insertCategories(snapshot.categories)
+        }
+        dao.deleteAllInstallmentSlices()
+        dao.deleteAllInstallmentPlans()
+        if (snapshot.installmentPlans.isNotEmpty()) dao.insertInstallmentPlans(snapshot.installmentPlans)
+        if (snapshot.installmentSlices.isNotEmpty()) dao.insertInstallmentSlices(snapshot.installmentSlices)
+        dao.deleteAllSubscriptions()
+        if (snapshot.subscriptions.isNotEmpty()) dao.insertSubscriptions(snapshot.subscriptions)
+        dao.deleteAllLoans()
+        if (snapshot.loans.isNotEmpty()) dao.insertLoans(snapshot.loans)
+        dao.deleteAllTransactions()
+        if (snapshot.transactions.isNotEmpty()) dao.insertTransactions(snapshot.transactions)
+        dao.deleteAllIncomeSources()
+        if (snapshot.incomeSources.isNotEmpty()) dao.insertIncomeSources(snapshot.incomeSources)
+        dao.deleteAllTrackedStocks()
+        if (snapshot.trackedStocks.isNotEmpty()) dao.insertTrackedStocks(snapshot.trackedStocks)
+        dao.deleteAllAccountTransfers()
+        if (snapshot.accountTransfers.isNotEmpty()) dao.insertAccountTransfers(snapshot.accountTransfers)
+        dao.deleteAllIncomeEntries()
+        if (snapshot.incomeEntries.isNotEmpty()) dao.insertIncomeEntries(snapshot.incomeEntries)
+        dao.deleteAllNetWorthSnapshots()
+        if (snapshot.netWorthSnapshots.isNotEmpty()) dao.insertNetWorthSnapshots(snapshot.netWorthSnapshots)
+        dao.deleteAllTaxMilestones()
+        if (snapshot.taxMilestones.isNotEmpty()) dao.insertTaxMilestones(snapshot.taxMilestones)
+        dao.deleteAllRentalProperties()
+        if (snapshot.rentalProperties.isNotEmpty()) dao.insertRentalProperties(snapshot.rentalProperties)
+
+        db.merchantRuleDao().clearAll()
+        if (snapshot.merchantRules.isNotEmpty()) db.merchantRuleDao().insertAll(snapshot.merchantRules)
+        db.savedFilterDao().clearAll()
+        if (snapshot.savedSearchFilters.isNotEmpty()) db.savedFilterDao().insertAll(snapshot.savedSearchFilters)
+        db.receiptDao().clearAll()
+        if (snapshot.receiptAttachments.isNotEmpty()) db.receiptDao().insertAll(snapshot.receiptAttachments)
+        db.pendingDetectionDao().clearAll()
+        if (snapshot.pendingBankDetections.isNotEmpty()) db.pendingDetectionDao().insertAll(snapshot.pendingBankDetections)
+        db.envelopeDao().clearAllSnapshots()
+        db.envelopeDao().clearAll()
+        if (snapshot.categoryEnvelopes.isNotEmpty()) db.envelopeDao().insertAll(snapshot.categoryEnvelopes)
+        if (snapshot.envelopeCycleSnapshots.isNotEmpty()) db.envelopeDao().insertAllSnapshots(snapshot.envelopeCycleSnapshots)
+        db.impulseDao().clearAll()
+        if (snapshot.impulseItems.isNotEmpty()) db.impulseDao().insertAll(snapshot.impulseItems)
+        db.mileageDao().clearAll()
+        if (snapshot.mileageEntries.isNotEmpty()) db.mileageDao().insertAll(snapshot.mileageEntries)
+        db.fxRateDao().clearAll()
+        if (snapshot.fxRatesCache.isNotEmpty()) db.fxRateDao().insertAll(snapshot.fxRatesCache)
+        db.splitLedgerDao().clearAllEntries()
+        db.splitLedgerDao().clearAllParticipants()
+        db.splitLedgerDao().clearAllGroups()
+        if (snapshot.splitGroups.isNotEmpty()) db.splitLedgerDao().insertAllGroups(snapshot.splitGroups)
+        if (snapshot.splitParticipants.isNotEmpty()) db.splitLedgerDao().insertAllParticipants(snapshot.splitParticipants)
+        if (snapshot.splitLedgerEntries.isNotEmpty()) db.splitLedgerDao().insertAllEntries(snapshot.splitLedgerEntries)
+        db.statementImportDao().clearAllBatches()
+        db.statementImportDao().clearAllReconciliations()
+        if (snapshot.statementImportBatches.isNotEmpty()) db.statementImportDao().insertAllBatches(snapshot.statementImportBatches)
+        if (snapshot.accountReconciliations.isNotEmpty()) db.statementImportDao().insertAllReconciliations(snapshot.accountReconciliations)
+        db.savingsGoalDao().clearAllContributions()
+        db.savingsGoalDao().clearAllGoals()
+        if (snapshot.savingsGoals.isNotEmpty()) db.savingsGoalDao().insertAllGoals(snapshot.savingsGoals)
+        if (snapshot.savingsGoalContributions.isNotEmpty()) db.savingsGoalDao().insertAllContributions(snapshot.savingsGoalContributions)
+    }
+    com.expenseless.app.widget.WidgetCoordinator.updateAllWidgets(context)
 }

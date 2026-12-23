@@ -9,5 +9,7 @@ object WidgetCoordinator {
     fun updateAllWidgets(context: Context) {
         ExpenselessWidgetProvider.updateAllWidgets(context)
         QuickLogWidgetProvider.updateAll(context)
+        EnvelopesWidgetProvider.updateAll(context)
+        NetWorthSparklineWidgetProvider.updateAll(context)
     }
 }

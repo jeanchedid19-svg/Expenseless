@@ -24,7 +24,8 @@ data class CashFlowSurplusSummary(
     val unsettledDeferredCardsTotal: Double = 0.0,
     val livretATargetGap: Double = 0.0,
     val waterfallDeployableSurplus: Double = 0.0,
-    val hasAccountsConfigured: Boolean = false
+    val hasAccountsConfigured: Boolean = false,
+    val savingsGoalsMonthlyTotal: Double = 0.0
 )
 
 object CashFlowSurplusCalculator {
@@ -37,7 +38,8 @@ object CashFlowSurplusCalculator {
         safetyBuffer: Double = 300.0,
         accounts: List<AccountEntity> = emptyList(),
         cards: List<CardEntity> = emptyList(),
-        forecastSummary: CashFlowForecastSummary? = null
+        forecastSummary: CashFlowForecastSummary? = null,
+        savingsGoalsMonthlyTotal: Double = 0.0
     ): CashFlowSurplusSummary {
         val voucherAccountIds = accounts
             .filter { !it.isArchived && it.type == "VOUCHER" }
@@ -83,7 +85,8 @@ object CashFlowSurplusCalculator {
             .coerceAtLeast(0.0)
 
         val safeBuffer = safetyBuffer.coerceAtLeast(0.0)
-        val rawSurplus = totalMonthlyIncome - fixedCommitmentsTotal - dayToDaySpend
+        val goalsCommitment = savingsGoalsMonthlyTotal.coerceAtLeast(0.0)
+        val rawSurplus = totalMonthlyIncome - fixedCommitmentsTotal - dayToDaySpend - goalsCommitment
         val investableSurplus = (rawSurplus - safeBuffer).coerceAtLeast(0.0)
         val savingsRatePercent = if (totalMonthlyIncome > 0.0) {
             ((rawSurplus / totalMonthlyIncome) * 100.0).coerceIn(-100.0, 100.0)
@@ -119,7 +122,8 @@ object CashFlowSurplusCalculator {
             unsettledDeferredCardsTotal = unsettledDeferred,
             livretATargetGap = livretGap,
             waterfallDeployableSurplus = waterfallDeployable,
-            hasAccountsConfigured = hasAccounts
+            hasAccountsConfigured = hasAccounts,
+            savingsGoalsMonthlyTotal = goalsCommitment
         )
     }
 }

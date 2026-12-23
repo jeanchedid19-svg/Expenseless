@@ -96,6 +96,8 @@ fun AddTransactionSheet(
     initialComments: String = "",
     initialTripTag: String = "",
     initialStartInInstallmentMode: Boolean = false,
+    autoStartVoice: Boolean = false,
+    isDeepLinkPrefill: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (
         date: LocalDate,
@@ -279,6 +281,124 @@ fun AddTransactionSheet(
                 )
             }
 
+            if (isDeepLinkPrefill && !isEditMode) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Text(
+                        text = "Prefilled from Shortcut / Routine",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            val startVoiceFlow: () -> Unit = {
+                val apiKey = geminiPrefs.getString(
+                    com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_API_KEY,
+                    ""
+                ).orEmpty().trim()
+                val geminiVoiceEnabled = geminiPrefs.getBoolean(
+                    com.expenseless.app.data.PreferencesKeys.GEMINI_VOICE_ENABLED,
+                    true
+                )
+                if (apiKey.isNotBlank() && geminiVoiceEnabled) {
+                    if (isRecordingGeminiVoice) {
+                        isRecordingGeminiVoice = false
+                        val audioFile = voiceRecorder.stopRecording()
+                        if (audioFile != null) {
+                            isParsingGeminiVoice = true
+                            voiceStatusHint = "Gemini parsing audio…"
+                            voiceScope.launch {
+                                try {
+                                    val modelId = geminiPrefs.getString(
+                                        com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_MODEL_ID,
+                                        com.expenseless.app.data.GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID
+                                    ) ?: com.expenseless.app.data.GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID
+                                    val result = com.expenseless.app.data.GeminiAdvisorService.extractExpenseFromAudio(
+                                        apiKey = apiKey,
+                                        audioFile = audioFile,
+                                        cardOptions = cards.map { it.id to it.name },
+                                        categoryOptions = categories.map { it.id to it.name },
+                                        modelId = modelId
+                                    )
+                                    result.onSuccess { items ->
+                                        val first = items.firstOrNull()
+                                        if (first != null) {
+                                            amountText = String.format(java.util.Locale.US, "%.2f", first.amount)
+                                            place = first.place
+                                            first.categoryId?.let { selectedCategoryId = it }
+                                            first.cardId?.let { selectedCardId = it }
+                                            first.tripTag?.let { tripTagInput = it }
+                                            if (first.isNdf && !comments.contains("#ndf", ignoreCase = true)) {
+                                                comments = listOf(comments, "#ndf").filter { it.isNotBlank() }.joinToString(" ")
+                                            }
+                                            first.dateIso?.let { iso ->
+                                                try {
+                                                    selectedDate = java.time.LocalDate.parse(iso)
+                                                } catch (_: Exception) {}
+                                            }
+                                            if (first.comments.isNotBlank()) comments = first.comments
+                                            voiceStatusHint = if (items.size > 1) {
+                                                "Gemini filled #1 of ${items.size} expenses"
+                                            } else {
+                                                "Gemini Helium filled expense"
+                                            }
+                                        } else {
+                                            voiceStatusHint = "No expense detected in audio"
+                                        }
+                                    }.onFailure { err ->
+                                        android.util.Log.e("ExpenselessVoice", "Gemini Voice failed", err)
+                                        voiceStatusHint = err.message ?: "Gemini Voice failed"
+                                    }
+                                } finally {
+                                    voiceRecorder.deleteTempFile(audioFile)
+                                    isParsingGeminiVoice = false
+                                }
+                            }
+                        } else {
+                            voiceStatusHint = "Recording was empty"
+                        }
+                    } else {
+                        val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
+                            voiceContext,
+                            android.Manifest.permission.RECORD_AUDIO
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            runCatching {
+                                voiceRecorder.startRecording()
+                                isRecordingGeminiVoice = true
+                                voiceStatusHint = "Listening… tap mic again to parse"
+                            }.onFailure {
+                                voiceStatusHint = "Could not start microphone"
+                            }
+                        } else {
+                            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                } else {
+                    val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak expense (e.g. 15€ Lunch Edenred)")
+                    }
+                    try {
+                        voiceLauncher.launch(intent)
+                    } catch (_: Exception) {
+                        voiceStatusHint = "Speech recognizer unavailable on device"
+                    }
+                }
+            }
+
+            var autoVoiceTriggered by remember { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(autoStartVoice) {
+                if (autoStartVoice && !autoVoiceTriggered && !isEditMode) {
+                    autoVoiceTriggered = true
+                    startVoiceFlow()
+                }
+            }
+
             if (!isEditMode) {
                 val liveParsed = remember(quickEntryText, cards, categories) {
                     if (quickEntryText.isBlank()) null
@@ -298,97 +418,7 @@ fun AddTransactionSheet(
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
-                                onClick = {
-                                    val apiKey = geminiPrefs.getString(
-                                        com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_API_KEY,
-                                        ""
-                                    ).orEmpty().trim()
-                                    if (apiKey.isNotBlank()) {
-                                        if (isRecordingGeminiVoice) {
-                                            isRecordingGeminiVoice = false
-                                            val audioFile = voiceRecorder.stopRecording()
-                                            if (audioFile != null) {
-                                                isParsingGeminiVoice = true
-                                                voiceStatusHint = "Gemini parsing audio…"
-                                                voiceScope.launch {
-                                                    try {
-                                                        val modelId = geminiPrefs.getString(
-                                                            com.expenseless.app.data.GeminiAdvisorService.PREF_GEMINI_MODEL_ID,
-                                                            com.expenseless.app.data.GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID
-                                                        ) ?: com.expenseless.app.data.GeminiAdvisorService.FAST_EXTRACTION_MODEL_ID
-                                                        val result = com.expenseless.app.data.GeminiAdvisorService.extractExpenseFromAudio(
-                                                            apiKey = apiKey,
-                                                            audioFile = audioFile,
-                                                            cardOptions = cards.map { it.id to it.name },
-                                                            categoryOptions = categories.map { it.id to it.name },
-                                                            modelId = modelId
-                                                        )
-                                                        result.onSuccess { items ->
-                                                            val first = items.firstOrNull()
-                                                            if (first != null) {
-                                                                amountText = String.format(java.util.Locale.US, "%.2f", first.amount)
-                                                                place = first.place
-                                                                first.categoryId?.let { selectedCategoryId = it }
-                                                                first.cardId?.let { selectedCardId = it }
-                                                                first.tripTag?.let { tripTagInput = it }
-                                                                if (first.isNdf && !comments.contains("#ndf", ignoreCase = true)) {
-                                                                    comments = listOf(comments, "#ndf").filter { it.isNotBlank() }.joinToString(" ")
-                                                                }
-                                                                first.dateIso?.let { iso ->
-                                                                    try {
-                                                                        selectedDate = java.time.LocalDate.parse(iso)
-                                                                    } catch (_: Exception) {}
-                                                                }
-                                                                if (first.comments.isNotBlank()) comments = first.comments
-                                                                voiceStatusHint = if (items.size > 1) {
-                                                                    "Gemini filled #1 of ${items.size} expenses"
-                                                                } else {
-                                                                    "Gemini Helium filled expense"
-                                                                }
-                                                            } else {
-                                                                voiceStatusHint = "No expense detected in audio"
-                                                            }
-                                                        }.onFailure { err ->
-                                                            android.util.Log.e("ExpenselessVoice", "Gemini Voice failed", err)
-                                                            voiceStatusHint = err.message ?: "Gemini Voice failed"
-                                                        }
-                                                    } finally {
-                                                        voiceRecorder.deleteTempFile(audioFile)
-                                                        isParsingGeminiVoice = false
-                                                    }
-                                                }
-                                            } else {
-                                                voiceStatusHint = "Recording was empty"
-                                            }
-                                        } else {
-                                            val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
-                                                voiceContext,
-                                                android.Manifest.permission.RECORD_AUDIO
-                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                            if (hasMic) {
-                                                runCatching {
-                                                    voiceRecorder.startRecording()
-                                                    isRecordingGeminiVoice = true
-                                                    voiceStatusHint = "Listening… tap mic again to parse"
-                                                }.onFailure {
-                                                    voiceStatusHint = "Could not start microphone"
-                                                }
-                                            } else {
-                                                audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                            }
-                                        }
-                                    } else {
-                                        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak expense (e.g. 15€ Lunch Edenred)")
-                                        }
-                                        try {
-                                            voiceLauncher.launch(intent)
-                                        } catch (_: Exception) {
-                                            // Speech recognizer unavailable on device
-                                        }
-                                    }
-                                },
+                                onClick = startVoiceFlow,
                                 enabled = !isParsingGeminiVoice
                             ) {
                                 Icon(

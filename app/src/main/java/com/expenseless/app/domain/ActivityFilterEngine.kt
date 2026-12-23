@@ -19,7 +19,8 @@ object ActivityFilterEngine {
         val minAmount: Double? = null,
         val maxAmount: Double? = null,
         val startEpochDay: Long? = null,
-        val endEpochDay: Long? = null
+        val endEpochDay: Long? = null,
+        val onlyUnreconciled: Boolean = false
     ) {
         val isActive: Boolean
             get() = queryText.isNotBlank() ||
@@ -30,7 +31,8 @@ object ActivityFilterEngine {
                 minAmount != null ||
                 maxAmount != null ||
                 startEpochDay != null ||
-                endEpochDay != null
+                endEpochDay != null ||
+                onlyUnreconciled
 
         val activeBadgeCount: Int
             get() = listOf(
@@ -39,7 +41,8 @@ object ActivityFilterEngine {
                 !tripTag.isNullOrBlank(),
                 ndfFilter != "ALL",
                 minAmount != null || maxAmount != null,
-                startEpochDay != null || endEpochDay != null
+                startEpochDay != null || endEpochDay != null,
+                onlyUnreconciled
             ).count { it }
     }
 
@@ -92,6 +95,8 @@ object ActivityFilterEngine {
         if (tripFilter != null && !tx.tripTag.orEmpty().equals(tripFilter, ignoreCase = true)) {
             return false
         }
+
+        if (criteria.onlyUnreconciled && tx.isReconciled) return false
 
         when (criteria.ndfFilter.uppercase()) {
             "NDF_ONLY" -> if (!tx.isNdf && tx.ndfStatus == "NONE") return false

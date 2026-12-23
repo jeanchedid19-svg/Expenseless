@@ -217,6 +217,9 @@ class MainActivity : ComponentActivity() {
                 var editingHoldingStock by remember { mutableStateOf<TrackedStockEntity?>(null) }
                 var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
                 var startAddInInstallmentMode by remember { mutableStateOf(false) }
+                var autoStartAddVoice by remember { mutableStateOf(false) }
+                var isDeepLinkPrefill by remember { mutableStateOf(false) }
+                var showReceiptCaptureSheet by remember { mutableStateOf(false) }
                 var lockStatusMessage by remember { mutableStateOf<String?>(null) }
                 var autoPromptedThisLockCycle by remember { mutableStateOf(false) }
 
@@ -248,6 +251,7 @@ class MainActivity : ComponentActivity() {
                     if (externalQuickAddTrigger) {
                         editingTransaction = null
                         startAddInInstallmentMode = false
+                        isDeepLinkPrefill = prefillAmount != null || prefillPlace.isNotBlank() || prefillComments.isNotBlank()
                         showAddSheet = true
                         externalQuickAddTrigger = false
                     }
@@ -725,7 +729,19 @@ class MainActivity : ComponentActivity() {
                             onAddExpense = {
                                 editingTransaction = null
                                 startAddInInstallmentMode = false
+                                autoStartAddVoice = false
+                                isDeepLinkPrefill = false
                                 showAddSheet = true
+                            },
+                            onAddExpenseByVoice = {
+                                editingTransaction = null
+                                startAddInInstallmentMode = false
+                                autoStartAddVoice = true
+                                isDeepLinkPrefill = false
+                                showAddSheet = true
+                            },
+                            onAddExpenseByCamera = {
+                                showReceiptCaptureSheet = true
                             },
                             onOpenTransfer = { showTransferSheet = true },
                             onAddStock = {
@@ -735,6 +751,26 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
+                }
+
+                if (showReceiptCaptureSheet) {
+                    com.expenseless.app.ui.sheets.ReceiptCaptureSheet(
+                        onDismiss = { showReceiptCaptureSheet = false },
+                        onApplyDraft = { draft, _ ->
+                            clearPrefillState()
+                            prefillAmount = draft.totalAmount
+                            prefillPlace = draft.merchant.orEmpty()
+                            prefillComments = draft.totalVatAmount?.let { vat ->
+                                "TVA: ${String.format(java.util.Locale.US, "%.2f €", vat)}"
+                            }.orEmpty()
+                            showReceiptCaptureSheet = false
+                            editingTransaction = null
+                            startAddInInstallmentMode = false
+                            autoStartAddVoice = false
+                            isDeepLinkPrefill = false
+                            showAddSheet = true
+                        }
+                    )
                 }
 
                 if (showAddSheet) {
@@ -753,10 +789,14 @@ class MainActivity : ComponentActivity() {
                         initialComments = prefillComments,
                         initialTripTag = prefillTripTag.ifEmpty { uiState.selectedTripFilterTag.orEmpty() },
                         initialStartInInstallmentMode = startAddInInstallmentMode,
+                        autoStartVoice = autoStartAddVoice,
+                        isDeepLinkPrefill = isDeepLinkPrefill,
                         onDismiss = {
                             showAddSheet = false
                             editingTransaction = null
                             startAddInInstallmentMode = false
+                            autoStartAddVoice = false
+                            isDeepLinkPrefill = false
                             clearPrefillState()
                         },
                         onSave = { date, place, comments, amount, cardId, categoryId, isInstallment, installmentCount, isAmountTotal, autoScheduleFuture, tripTag, propertyId ->
@@ -1248,11 +1288,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 reconcilingAccount?.let { acc ->
-                    ReconcileAccountDialog(
+                    com.expenseless.app.ui.sheets.AccountReconciliationSheet(
                         account = acc,
-                        currencySymbol = uiState.currencySymbol,
-                        onConfirm = { newBalance ->
-                            viewModel.reconcileAccountBalance(acc.id, newBalance)
+                        onReconciled = { msg ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         },
                         onDismiss = { reconcilingAccount = null }
                     )

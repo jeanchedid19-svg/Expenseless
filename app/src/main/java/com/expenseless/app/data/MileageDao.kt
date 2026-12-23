@@ -27,4 +27,10 @@ interface MileageDao {
 
     @Delete
     suspend fun delete(entry: MileageEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<MileageEntryEntity>)
+
+    @Query("DELETE FROM mileage_entries")
+    suspend fun clearAll()
 }

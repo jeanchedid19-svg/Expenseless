@@ -46,7 +46,69 @@ import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.MerchantRuleEntity
 import com.expenseless.app.data.TransactionEntity
 import com.expenseless.app.domain.MerchantRuleEngine
+import kotlinx.coroutines.launch
 import java.util.UUID
+
+@Composable
+fun MerchantRulesSheetHost(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val db = remember(context) { com.expenseless.app.data.AppDatabase.getInstance(context) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var rules by remember { mutableStateOf<List<MerchantRuleEntity>>(emptyList()) }
+    var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var cards by remember { mutableStateOf<List<CardEntity>>(emptyList()) }
+    var transactions by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rules = db.merchantRuleDao().getAll()
+            categories = db.expenseDao().getAllCategoriesOnce()
+            cards = db.expenseDao().getAllCardsOnce()
+            transactions = db.expenseDao().getAllTransactionEntitiesOnce()
+        }
+    }
+
+    MerchantRulesSheet(
+        rules = rules,
+        categories = categories,
+        cards = cards,
+        transactions = transactions,
+        onUpsertRule = { rule ->
+            scope.launch {
+                db.merchantRuleDao().upsert(rule)
+                rules = db.merchantRuleDao().getAll()
+            }
+        },
+        onDeleteRule = { rule ->
+            scope.launch {
+                db.merchantRuleDao().delete(rule)
+                rules = db.merchantRuleDao().getAll()
+            }
+        },
+        onBulkApplyRule = { rule ->
+            scope.launch {
+                val updated = transactions.mapNotNull { tx ->
+                    if (MerchantRuleEngine.matches(rule, tx.place, tx.comments)) {
+                        tx.copy(
+                            categoryId = rule.targetCategoryId ?: tx.categoryId,
+                            cardId = rule.targetCardId ?: tx.cardId,
+                            tripTag = rule.targetTripTag ?: tx.tripTag,
+                            isNdf = rule.setIsNdf ?: tx.isNdf,
+                            ndfStatus = if (rule.setIsNdf == true && tx.ndfStatus == "NONE") "OPEN" else tx.ndfStatus
+                        )
+                    } else null
+                }
+                if (updated.isNotEmpty()) {
+                    db.expenseDao().insertTransactions(updated)
+                    db.merchantRuleDao().incrementMatchCount(rule.id, updated.size)
+                    transactions = db.expenseDao().getAllTransactionEntitiesOnce()
+                    rules = db.merchantRuleDao().getAll()
+                }
+            }
+        },
+        onDismiss = onDismiss
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -18,7 +18,13 @@ object PreferencesKeys {
     const val QUICK_LOG_CARD_ID = "pref_quick_log_card_id"
     const val DAILY_VOUCHER_CAP_EUR = "pref_daily_voucher_cap_eur"
     const val GEMINI_API_KEY = "gemini_api_key"
+    const val GEMINI_VOICE_ENABLED = "pref_gemini_voice_enabled"
     const val RECEIPT_GEMINI_VISION_ENABLED = "pref_receipt_gemini_vision_enabled"
+
+    // Layout & Widgets (v4.6.1)
+    const val DASHBOARD_LAYOUT_JSON = "pref_dashboard_layout_v1"
+    const val WIDGET_SPARKLINE_METRIC = "pref_widget_sparkline_metric" // "NET_WORTH" or "CYCLE_SPEND"
+    const val WIDGET_MASK_AMOUNTS = "pref_widget_mask_amounts"
 
     // Defaults
     const val DEFAULT_MICRO_1 = 5.0

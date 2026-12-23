@@ -30,4 +30,10 @@ interface ImpulseDao {
 
     @Delete
     suspend fun delete(item: ImpulseItemEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<ImpulseItemEntity>)
+
+    @Query("DELETE FROM impulse_items")
+    suspend fun clearAll()
 }
