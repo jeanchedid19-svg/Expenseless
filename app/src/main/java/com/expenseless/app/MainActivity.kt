@@ -561,7 +561,7 @@ class MainActivity : ComponentActivity() {
                                     transactions = uiState.filteredTransactions,
                                     cards = uiState.cards,
                                     categories = uiState.categories,
-                                    searchQuery = uiState.searchQuery,
+                                    searchQuery = viewModel.activitySearchQuery,
                                     selectedCardFilterId = uiState.selectedCardFilterId,
                                     selectedCategoryFilterId = uiState.selectedCategoryFilterId,
                                     selectedTripFilterTag = uiState.selectedTripFilterTag,

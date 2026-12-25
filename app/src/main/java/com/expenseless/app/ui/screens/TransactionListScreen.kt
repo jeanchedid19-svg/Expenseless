@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -52,12 +54,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.expenseless.app.data.AppDatabase
 import com.expenseless.app.data.CardEntity
@@ -113,6 +117,7 @@ fun TransactionListScreen(
     val isNothing = LocalIsNothingTheme.current
     val isDark = LocalIsDarkTheme.current
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val db = remember(context) { AppDatabase.getInstance(context) }
     val scope = rememberCoroutineScope()
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
@@ -141,14 +146,13 @@ fun TransactionListScreen(
 
     LaunchedEffect(searchQuery, advancedCriteria.onlyUnreconciled) {
         val q = searchQuery.trim()
+        sqlPagedResults = emptyList()
+        sqlPagedTotalCount = 0
+        sqlPageIndex = 0
         if (q.length < 2) {
-            sqlPagedResults = emptyList()
-            sqlPagedTotalCount = 0
-            sqlPageIndex = 0
             return@LaunchedEffect
         }
         kotlinx.coroutines.delay(180L)
-        sqlPageIndex = 0
         val count = db.expenseDao().countMatchingTransactions(
             query = q,
             onlyUnreconciled = advancedCriteria.onlyUnreconciled
@@ -349,6 +353,8 @@ fun TransactionListScreen(
                 }
             },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             shape = RoundedCornerShape(if (isNothing) 10.dp else 16.dp)
         )
 
@@ -480,15 +486,22 @@ fun TransactionListScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (transactions.isEmpty()) {
+        if (displayTransactions.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val hasActiveQuery = searchQuery.isNotBlank() || advancedCriteria.isActive
                 Text(
-                    text = if (isNothing) {
+                    text = if (hasActiveQuery) {
+                        if (isNothing) {
+                            "NO MATCHING TRANSACTIONS FOUND."
+                        } else {
+                            "No matching transactions found."
+                        }
+                    } else if (isNothing) {
                         "NO TRANSACTIONS FOUND.\nTAP + CREATE OR IMPORT CSV."
                     } else {
                         "No expenses yet for this period.\nTap Add Expense or import a CSV."

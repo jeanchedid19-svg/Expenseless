@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -104,12 +107,15 @@ import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.widget.ExpenselessWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -243,7 +249,13 @@ class ExpenselessViewModel(
 ) : AndroidViewModel(application) {
 
     private val cycleOffsetFlow = MutableStateFlow(0)
+    var activitySearchQuery by mutableStateOf("")
+        private set
     private val searchQueryFlow = MutableStateFlow("")
+    @OptIn(FlowPreview::class)
+    private val debouncedSearchQueryFlow = searchQueryFlow
+        .debounce { if (it.isBlank()) 0L else 150L }
+        .distinctUntilChanged()
     private val selectedCardFilterFlow = MutableStateFlow<String?>(null)
     private val selectedCategoryFilterFlow = MutableStateFlow<String?>(null)
     private val selectedTripFilterFlow = MutableStateFlow<String?>(null)
@@ -322,7 +334,7 @@ class ExpenselessViewModel(
 
     private val filterFlow = combine(
         cycleOffsetFlow,
-        searchQueryFlow,
+        debouncedSearchQueryFlow,
         activeEntityFiltersFlow,
         statusMessageFlow
     ) { offset, query, entityFilters, statusMsg ->
@@ -2765,18 +2777,23 @@ class ExpenselessViewModel(
         }
     }
 
+    private fun setSearchQueryInternal(query: String) {
+        activitySearchQuery = query
+        searchQueryFlow.value = query
+    }
+
     fun drillDownToCategory(categoryId: String?) {
         selectedCategoryFilterFlow.value = categoryId
         selectedCardFilterFlow.value = null
         selectedTripFilterFlow.value = null
-        searchQueryFlow.value = ""
+        setSearchQueryInternal("")
     }
 
     fun drillDownToTripTag(tag: String?) {
         selectedTripFilterFlow.value = TripClusterCalculator.normalizeTripTag(tag)
         selectedCardFilterFlow.value = null
         selectedCategoryFilterFlow.value = null
-        searchQueryFlow.value = ""
+        setSearchQueryInternal("")
     }
 
     fun clearTripFilter() {
@@ -2796,7 +2813,7 @@ class ExpenselessViewModel(
     }
 
     fun updateSearchQuery(query: String) {
-        searchQueryFlow.value = query
+        setSearchQueryInternal(query)
     }
 
     fun toggleCardFilter(cardId: String?) {
@@ -3714,7 +3731,7 @@ class ExpenselessViewModel(
     }
 
     suspend fun exportFullBackupJson(): String {
-        return syncRepository.exportFullBackupJson(appVersion = "5.4.0")
+        return syncRepository.exportFullBackupJson(appVersion = "5.4.2")
     }
 
     fun importFullBackupJson(jsonContent: String) {
@@ -3727,7 +3744,7 @@ class ExpenselessViewModel(
                 selectedCardFilterFlow.value = null
                 selectedCategoryFilterFlow.value = null
                 selectedTripFilterFlow.value = null
-                searchQueryFlow.value = ""
+                setSearchQueryInternal("")
                 statusMessageFlow.value =
                     "Backup restored: ${snapshot.transactions.size} transactions, $accountsCount accounts"
                 notifyDataChanged()
