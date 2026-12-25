@@ -45,6 +45,7 @@ import com.expenseless.app.data.repository.NdfRepository
 import com.expenseless.app.data.repository.PortfolioRepository
 import com.expenseless.app.data.repository.SyncRepository
 import com.expenseless.app.domain.AccountResolutionHelper
+import com.expenseless.app.domain.BankNotificationParser
 import com.expenseless.app.domain.BillingCycleCalculator
 import com.expenseless.app.domain.CardRewardsCalculator
 import com.expenseless.app.domain.CardRewardsSummary
@@ -145,6 +146,7 @@ data class ExpenselessUiState(
     val statusBannerMessage: String? = null,
     val isOngoingNotificationEnabled: Boolean = false,
     val isAutoDetectNotificationsEnabled: Boolean = true,
+    val notificationAllowedPackages: Set<String> = BankNotificationParser.DEFAULT_ALLOWED_PACKAGES,
     val isAppLockEnabled: Boolean = false,
     val appThemeStyle: String = "WARM_LIGHT",
     val isNothingTheme: Boolean = false,
@@ -339,7 +341,12 @@ class ExpenselessViewModel(
         prefs.getBoolean("pref_ongoing_quick_add", false)
     )
     private val autoDetectFlow = MutableStateFlow(
-        prefs.getBoolean("pref_auto_detect_bank_notifications", true)
+        prefs.getBoolean(PreferencesKeys.AUTO_DETECT_BANK_NOTIFICATIONS, true)
+    )
+    private val notificationAllowedPackagesFlow = MutableStateFlow(
+        BankNotificationParser.parseAllowedPackagesCsv(
+            prefs.getString(PreferencesKeys.NOTIFICATION_ALLOWED_PACKAGES_CSV, null)
+        )
     )
     private val appLockEnabledFlow = MutableStateFlow(
         prefs.getBoolean("pref_app_lock_enabled", false)
@@ -778,6 +785,7 @@ class ExpenselessViewModel(
     private data class PrefsAndSuggestions(
         val isOngoing: Boolean,
         val isAutoDetect: Boolean,
+        val notificationAllowedPackages: Set<String>,
         val isAppLockEnabled: Boolean,
         val appThemeStyle: String,
         val currencySymbol: String,
@@ -807,16 +815,24 @@ class ExpenselessViewModel(
         )
     }
 
+    private val autoDetectPrefsPairFlow = combine(
+        autoDetectFlow,
+        notificationAllowedPackagesFlow
+    ) { isAutoDetect, allowedPackages ->
+        Pair(isAutoDetect, allowedPackages)
+    }
+
     private val notificationPrefsFlow = combine(
         ongoingNotificationFlow,
-        autoDetectFlow,
+        autoDetectPrefsPairFlow,
         appLockEnabledFlow,
         appearanceAndOnboardingFlow,
         dao.observeMerchantSuggestions()
-    ) { isOngoing, isAutoDetect, isAppLockEnabled, appearanceBundle, suggestions ->
+    ) { isOngoing, autoDetectPair, isAppLockEnabled, appearanceBundle, suggestions ->
         PrefsAndSuggestions(
             isOngoing = isOngoing,
-            isAutoDetect = isAutoDetect,
+            isAutoDetect = autoDetectPair.first,
+            notificationAllowedPackages = autoDetectPair.second,
             isAppLockEnabled = isAppLockEnabled,
             appThemeStyle = appearanceBundle.themeStyle,
             currencySymbol = appearanceBundle.currencySymbol,
@@ -899,7 +915,7 @@ class ExpenselessViewModel(
     ) { core, phase3, subLoan, filterPair, notifBundle ->
         val (filters, phase5And6) = filterPair
         val (dailyPrefs, geminiState, phase6, wealth) = phase5And6
-        val (isOngoing, isAutoDetect, isAppLockEnabled, themeStyle, currencySymbol, onboardingMeta, isPrivacyBlurEnabled, isPrivacyBlurAutoOnLaunch, suggestions) = notifBundle
+        val (isOngoing, isAutoDetect, notificationAllowedPackages, isAppLockEnabled, themeStyle, currencySymbol, onboardingMeta, isPrivacyBlurEnabled, isPrivacyBlurAutoOnLaunch, suggestions) = notifBundle
         val isOnboardingCompleted = onboardingMeta.isOnboardingCompleted
         val (window, budget) = core.cycleWindowAndBudget
         val today = LocalDate.now()
@@ -1226,6 +1242,7 @@ class ExpenselessViewModel(
             statusBannerMessage = filters.statusMsg,
             isOngoingNotificationEnabled = isOngoing,
             isAutoDetectNotificationsEnabled = isAutoDetect,
+            notificationAllowedPackages = notificationAllowedPackages,
             isAppLockEnabled = isAppLockEnabled,
             appThemeStyle = themeStyle,
             isNothingTheme = themeStyle == "NOTHING",
@@ -1370,8 +1387,28 @@ class ExpenselessViewModel(
     }
 
     fun toggleAutoDetectNotifications(enabled: Boolean) {
-        prefs.edit().putBoolean("pref_auto_detect_bank_notifications", enabled).apply()
+        prefs.edit().putBoolean(PreferencesKeys.AUTO_DETECT_BANK_NOTIFICATIONS, enabled).apply()
         autoDetectFlow.value = enabled
+    }
+
+    fun setNotificationAllowedPackages(packages: Set<String>) {
+        val csv = BankNotificationParser.formatAllowedPackagesCsv(packages)
+        val normalized = BankNotificationParser.parseAllowedPackagesCsv(csv)
+        prefs.edit().putString(PreferencesKeys.NOTIFICATION_ALLOWED_PACKAGES_CSV, csv).apply()
+        notificationAllowedPackagesFlow.value = normalized
+    }
+
+    fun toggleNotificationAllowedPackage(packageName: String, enabled: Boolean) {
+        val normalizedPkg = BankNotificationParser.normalizePackageName(packageName)
+        if (normalizedPkg.isBlank()) return
+        val updated = notificationAllowedPackagesFlow.value.toMutableSet().apply {
+            if (enabled) add(normalizedPkg) else remove(normalizedPkg)
+        }
+        setNotificationAllowedPackages(updated)
+    }
+
+    fun resetNotificationAllowedPackagesToDefault() {
+        setNotificationAllowedPackages(BankNotificationParser.DEFAULT_ALLOWED_PACKAGES)
     }
 
     fun toggleAppLockEnabled(enabled: Boolean) {

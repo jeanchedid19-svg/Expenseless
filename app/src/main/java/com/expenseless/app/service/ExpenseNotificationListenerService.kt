@@ -6,6 +6,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.expenseless.app.data.AppDatabase
 import com.expenseless.app.data.PendingBankDetectionEntity
+import com.expenseless.app.data.PreferencesKeys
 import com.expenseless.app.domain.BankEventType
 import com.expenseless.app.domain.BankNotificationParser
 import com.expenseless.app.domain.MerchantRuleEngine
@@ -16,9 +17,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Notification listener strictly scoped to **Google Wallet**
- * (`com.google.android.apps.walletnfcrel`). Every other app's notification is
- * dropped immediately before reading `notification.extras` or touching Room.
+ * Notification listener gated by the user's configurable package allowlist
+ * (defaults to **Google Wallet**, `com.google.android.apps.walletnfcrel`).
+ * Notifications from non-selected apps are dropped immediately BEFORE reading
+ * `notification.extras` or touching Room.
  */
 class ExpenseNotificationListenerService : NotificationListenerService() {
 
@@ -32,13 +34,16 @@ class ExpenseNotificationListenerService : NotificationListenerService() {
         // Ignore group summary notifications to avoid duplicate triggers
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
 
-        val prefs = getSharedPreferences("expenseless_preferences", Context.MODE_PRIVATE)
-        val isAutoDetectEnabled = prefs.getBoolean("pref_auto_detect_bank_notifications", true)
+        val prefs = getSharedPreferences(PreferencesKeys.PREFS_NAME, Context.MODE_PRIVATE)
+        val isAutoDetectEnabled = prefs.getBoolean(PreferencesKeys.AUTO_DETECT_BANK_NOTIFICATIONS, true)
         if (!isAutoDetectEnabled) return
 
+        val allowedPackages = BankNotificationParser.parseAllowedPackagesCsv(
+            prefs.getString(PreferencesKeys.NOTIFICATION_ALLOWED_PACKAGES_CSV, null)
+        )
         val pkgName = sbn.packageName ?: return
-        // Strict early allowlist gate: drop all non-Google Wallet notifications BEFORE reading extras
-        if (!BankNotificationParser.isGoogleWalletPackage(pkgName)) return
+        // Strict early allowlist gate: drop all non-selected apps BEFORE reading extras
+        if (!BankNotificationParser.isAllowedPackage(pkgName, allowedPackages)) return
 
         val extras = notification.extras ?: return
         val title = extras.getString(Notification.EXTRA_TITLE).orEmpty()
@@ -61,7 +66,8 @@ class ExpenseNotificationListenerService : NotificationListenerService() {
                     title = title,
                     text = bodyText,
                     cards = userCards,
-                    categories = userCategories
+                    categories = userCategories,
+                    allowedPackages = allowedPackages
                 ) ?: return@launch
 
                 if (parsed.eventType == BankEventType.IGNORED_SECURITY) {

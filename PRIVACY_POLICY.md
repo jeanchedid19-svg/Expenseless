@@ -33,9 +33,9 @@ Expenseless uses `android.permission.INTERNET` strictly for user-initiated featu
 
 ## 4. Other Permissions We Request & Why
 
-- **Post Notifications (`POST_NOTIFICATIONS` — Optional):** Used for the persistent Quick Add shade shortcut, detected Google Wallet payment prompts, and your configured Daily Spending Summary notification.
+- **Post Notifications (`POST_NOTIFICATIONS` — Optional):** Used for the persistent Quick Add shade shortcut, detected payment prompts from your selected notification source apps (default: Google Wallet), and your configured Daily Spending Summary notification.
 - **Boot Completed (`RECEIVE_BOOT_COMPLETED`):** Used solely to reschedule your local Daily Spending Summary alarm automatically after your phone restarts.
-- **Notification Listener Access (`BIND_NOTIFICATION_LISTENER_SERVICE` — Optional):** Off by default unless you manually grant Notification Access in Android Settings. When enabled, Expenseless **strictly filters to Google Wallet (`com.google.android.apps.walletnfcrel`)** and parses its payment alerts **in memory on-device** to suggest 1-tap logging. All notifications from every other app (banking apps, SMS, email, messaging) are dropped immediately before reading their content. Raw notifications are never uploaded or logged.
+- **Notification Listener Access (`BIND_NOTIFICATION_LISTENER_SERVICE` — Optional):** Off by default unless you manually grant Notification Access in Android Settings. When enabled, Expenseless **strictly filters to user-selected apps (defaulting to Google Wallet `com.google.android.apps.walletnfcrel` only)** and parses their payment alerts **in memory on-device** to suggest 1-tap logging. All notifications from every non-selected app are dropped immediately before reading their content. Raw notifications are never uploaded or logged.
 
 ## 5. App Privacy Lock
 

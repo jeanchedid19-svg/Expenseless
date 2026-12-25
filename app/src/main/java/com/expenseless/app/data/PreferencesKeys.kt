@@ -19,6 +19,8 @@ object PreferencesKeys {
 
     // Notifications & Daily Summary
     const val ONGOING_QUICK_ADD = "pref_ongoing_quick_add"
+    const val AUTO_DETECT_BANK_NOTIFICATIONS = "pref_auto_detect_bank_notifications"
+    const val NOTIFICATION_ALLOWED_PACKAGES_CSV = "pref_notification_allowed_packages_csv"
     const val DAILY_SUMMARY_ENABLED = "pref_daily_summary_enabled"
     const val DAILY_SUMMARY_HOUR = "pref_daily_summary_hour"
     const val DAILY_SUMMARY_MINUTE = "pref_daily_summary_minute"

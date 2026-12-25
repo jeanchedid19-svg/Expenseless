@@ -227,7 +227,7 @@
         "Add your own Google AI Studio key in Settings to unlock Budget & Invest Advisors.",
         "Sync Expenseless_Finance_Brief.md (with 7-day rolling window) to Google Drive.",
         "Export/import full JSON backups (schema v7) or CSV spreadsheets anytime.",
-        "Enable Biometric/PIN App Lock and optional bank notification listener.",
+        "Enable Biometric/PIN App Lock and choose exact notification source apps (default: Google Wallet only).",
       ],
       dockIndex: 0,
       tabLabel: "SETTINGS // PRIVACY & AI",
@@ -483,6 +483,11 @@
       cat: "Privacy & UX",
       title: "Keystore API Key Encryption & Migration Suite",
       desc: "Gemini API keys are encrypted at rest via Android Keystore AES-256-GCM with automatic legacy migration, backed by Room v22 / Backup v21 and automated migration-chain unit tests.",
+    },
+    {
+      cat: "Privacy & UX",
+      title: "Selectable Notification Source Apps",
+      desc: "Choose which installed apps Expenseless reads payment notifications from (default: Google Wallet only) with search, All | Selected | Finance filters, manual package entry, early drop before reading extras, and 90s cross-app deduplication.",
     },
   ];
 

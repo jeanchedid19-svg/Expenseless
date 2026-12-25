@@ -76,6 +76,7 @@ import androidx.room.withTransaction
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -95,11 +96,13 @@ import com.expenseless.app.data.CategoryEntity
 import com.expenseless.app.data.GeminiAdvisorService
 import com.expenseless.app.data.IncomeSourceEntity
 import com.expenseless.app.data.SubscriptionEntity
+import com.expenseless.app.domain.BankNotificationParser
 import com.expenseless.app.domain.CardRewardsSummary
 import com.expenseless.app.domain.DriveConnectionMode
 import com.expenseless.app.domain.DriveSyncState
 import com.expenseless.app.domain.SetupHubSection
 import com.expenseless.app.ui.components.formatMaskedAmount
+import com.expenseless.app.ui.sheets.NotificationAppsPickerSheet
 import com.expenseless.app.ui.theme.CurrencyFormatConfig
 import com.expenseless.app.ui.theme.LocalIsNothingTheme
 import com.expenseless.app.ui.theme.NothingRed
@@ -129,6 +132,9 @@ fun SettingsSheet(
     onReplayOnboarding: () -> Unit = {},
     onToggleOngoingNotification: (Boolean) -> Unit,
     onToggleAutoDetectNotifications: (Boolean) -> Unit,
+    notificationAllowedPackages: Set<String> = BankNotificationParser.DEFAULT_ALLOWED_PACKAGES,
+    onToggleNotificationAllowedPackage: (String, Boolean) -> Unit = { _, _ -> },
+    onResetNotificationAllowedPackages: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     isPrivacyBlurAutoOnLaunch: Boolean = false,
     onTogglePrivacyBlurAutoOnLaunch: (Boolean) -> Unit = {},
@@ -211,6 +217,7 @@ fun SettingsSheet(
     var renameAccountDraft by remember { mutableStateOf("") }
     var newCategoryName by remember { mutableStateOf("") }
     var showRestoreBackupConfirm by remember { mutableStateOf(false) }
+    var showNotificationAppsPicker by remember { mutableStateOf(false) }
 
     var geminiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
     var geminiModelDraft by remember(geminiModelId) { mutableStateOf(geminiModelId) }
@@ -755,7 +762,7 @@ fun SettingsSheet(
             // GROUP 2: AUTOMATION & SECURITY
             SetupHubGroupBanner(
                 stepLabel = if (isNothing) "GROUP 02 // AUTOMATION & SECURITY" else "Group 2 • Automation & Security",
-                subtitle = "Quick-add widget, Google Wallet alerts, daily digest & biometric lock",
+                subtitle = "Quick-add widget, payment alerts, daily digest & biometric lock",
                 accent = WarmIndigo,
                 isNothing = isNothing,
                 modifier = Modifier.onGloballyPositioned { coords ->
@@ -851,7 +858,7 @@ fun SettingsSheet(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-                    // Row 2: Auto-detect bank payments
+                    // Row 2: Auto-detect payment notifications
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -859,12 +866,12 @@ fun SettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Auto-Detect Google Wallet Payments",
+                                text = "Auto-Detect Payment Notifications",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Only reads notifications from Google Wallet (com.google.android.apps.walletnfcrel). All other apps' notifications are ignored before reading content.",
+                                text = "Default: Google Wallet only. Only selected apps are read; all others are ignored before reading content.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -877,6 +884,80 @@ fun SettingsSheet(
                                 checkedTrackColor = primaryAccent.copy(alpha = 0.4f)
                             )
                         )
+                    }
+
+                    // Row 2b: Notification Source Apps picker trigger
+                    val normalizedAllowed = remember(notificationAllowedPackages) {
+                        notificationAllowedPackages
+                            .map(BankNotificationParser::normalizePackageName)
+                            .filter(String::isNotBlank)
+                            .toSet()
+                    }
+                    val sourceAppsBadgeText = when {
+                        normalizedAllowed.isEmpty() -> "No apps selected"
+                        normalizedAllowed == BankNotificationParser.DEFAULT_ALLOWED_PACKAGES -> "Google Wallet"
+                        normalizedAllowed.size == 1 -> "1 app selected"
+                        else -> "${normalizedAllowed.size} apps selected"
+                    }
+                    val sourceAppsBadgeColor = if (normalizedAllowed.isEmpty()) {
+                        NothingRed
+                    } else {
+                        primaryAccent
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (isAutoDetectNotificationsEnabled) 1f else 0.55f)
+                            .clip(RoundedCornerShape(buttonCorner))
+                            .clickable { showNotificationAppsPicker = true }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Notification Source Apps",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Surface(
+                                shape = RoundedCornerShape(if (isNothing) 4.dp else 8.dp),
+                                color = sourceAppsBadgeColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, sourceAppsBadgeColor.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = if (isNothing) sourceAppsBadgeText.uppercase() else sourceAppsBadgeText,
+                                    fontFamily = buttonFont,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isNothing && normalizedAllowed.isNotEmpty()) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        sourceAppsBadgeColor
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showNotificationAppsPicker = true },
+                            shape = RoundedCornerShape(buttonCorner),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isNothing) MaterialTheme.colorScheme.outline else primaryAccent.copy(alpha = 0.45f)
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (isNothing) MaterialTheme.colorScheme.onSurface else primaryAccent
+                            )
+                        ) {
+                            Text(
+                                text = if (isNothing) "CHOOSE APPS ›" else "Choose Apps ›",
+                                fontFamily = buttonFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = if (isNothing) 11.sp else 12.sp
+                            )
+                        }
                     }
 
                     val context = LocalContext.current
@@ -2181,6 +2262,15 @@ fun SettingsSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showNotificationAppsPicker) {
+        NotificationAppsPickerSheet(
+            selectedPackages = notificationAllowedPackages,
+            onTogglePackage = onToggleNotificationAllowedPackage,
+            onResetToDefault = onResetNotificationAllowedPackages,
+            onDismiss = { showNotificationAppsPicker = false }
+        )
     }
 
     if (previewSnapshotMarkdown != null) {
